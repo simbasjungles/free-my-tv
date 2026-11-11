@@ -1,7 +1,10 @@
 package io.freemytv;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -44,14 +47,67 @@ public class HomeActivity extends Activity {
         setContentView(home);
         getWindow().setBackgroundDrawable(null);
         if (getIntent().getBooleanExtra(EXTRA_ALL_APPS, false)) home.showAllApps();
-        // At power-on "Live TV" (#346): the first time the home screen comes up after a full start, in Free My TV mode.
-        if (HomeMode.noteHomeShown(this) && SystemClock.elapsedRealtime() < 240_000 && "live".equals(Prefs.powerOn())) {
+        // At power-on "Live TV" (#346) or an HDMI input: the first time the home screen comes up after a full start,
+        // in Free My TV mode.
+        boolean firstStart = HomeMode.noteHomeShown(this) && SystemClock.elapsedRealtime() < 240_000;
+        if (firstStart && "live".equals(Prefs.powerOn())) {
             org.json.JSONObject s = HomeMode.state(this);
             if (HomeMode.FREE.equals(s.optString("mode")) && !s.optBoolean("homeReverted")) home.postDelayed(powerOnLive, 10_000);
+        } else if (firstStart && Prefs.powerOnInput() != null) {
+            home.postDelayed(powerOnInput, 10_000);
+        }
+        if (Prefs.powerOnInput() != null) {
+            // Waking from standby (or from the screen's timeout): the display comes back on, and the input follows.
+            IntentFilter f = new IntentFilter();
+            f.addAction(Intent.ACTION_SCREEN_ON);
+            f.addAction(Intent.ACTION_SCREEN_OFF);
+            try {
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenCallback, f, Context.RECEIVER_NOT_EXPORTED);
+                else registerReceiver(screenCallback, f);
+                screenRegistered = true;
+            } catch (RuntimeException ignored) {
+            }
         }
     }
 
     private boolean resumed, keyPressed;
+    private boolean screenOff, wakePending, screenRegistered;
+    private long wokeAt;   // when the display came back on (elapsedRealtime)
+
+    /** The display went off (standby) and came back: an HDMI input at power-on opens, as after a full start. */
+    private final BroadcastReceiver screenCallback = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent intent) {
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                screenOff = true;
+                if (home != null) home.removeCallbacks(powerOnInput);
+            } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction()) && screenOff) {
+                screenOff = false;
+                wokeAt = SystemClock.elapsedRealtime();
+                if (resumed) wakePowerOnInput(); else wakePending = true;
+            }
+        }
+    };
+
+    private void wakePowerOnInput() {
+        wakePending = false;
+        if (home == null || Prefs.powerOnInput() == null) return;
+        home.removeCallbacks(powerOnInput);
+        keyPressed = false;
+        home.postDelayed(powerOnInput, 5_000);
+    }
+
+    /** The chosen HDMI input, unless a key came first or the home screen isn't the one in front. */
+    private final Runnable powerOnInput = () -> {
+        String id = Prefs.powerOnInput();
+        if (id == null || !resumed || keyPressed || home == null || !home.hasWindowFocus()) return;
+        for (HomeApps.Item it : HomeApps.hdmiInputs(this)) {
+            if (id.equals(it.inputId)) {
+                AppLog.w("at power-on: " + it.label);
+                HomeApps.open(this, it, null);
+                return;
+            }
+        }
+    };
 
     /** Live TV, unless a key came first or something else is in front by then. */
     private final Runnable powerOnLive = () -> {
@@ -75,11 +131,19 @@ public class HomeActivity extends Activity {
         }
         if (home != null) home.resume();
         Updates.tellOnce(this);   // an update the week's check got ready: said once
+        if (wakePending) {   // the screen came on before we were in front
+            boolean fresh = SystemClock.elapsedRealtime() - wokeAt < 3_000;
+            wakePending = false;
+            if (fresh) wakePowerOnInput();
+        }
     }
 
     @Override protected void onPause() {
         resumed = false;
-        if (home != null) home.pause();
+        if (home != null) {
+            home.removeCallbacks(powerOnInput);   // not from behind another app
+            home.pause();
+        }
         super.onPause();
     }
 
@@ -105,7 +169,15 @@ public class HomeActivity extends Activity {
     @Override protected void onDestroy() {
         if (home != null) {
             home.removeCallbacks(powerOnLive);
+            home.removeCallbacks(powerOnInput);
             home.destroy();
+        }
+        if (screenRegistered) {
+            try {
+                unregisterReceiver(screenCallback);
+            } catch (RuntimeException ignored) {
+            }
+            screenRegistered = false;
         }
         super.onDestroy();
     }

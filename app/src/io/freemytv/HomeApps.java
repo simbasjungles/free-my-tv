@@ -507,6 +507,11 @@ final class HomeApps {
         return out;
     }
 
+    /** Every HDMI input, with or without a device on it (Home Settings > At power-on). */
+    static List<Item> hdmiInputs(Context c) {
+        return inputs(c, true);
+    }
+
     /** Allwinner's live TV player (HY300 and HY320 projectors), the stock home screen's way to HDMI. */
     private static final ComponentName ALLWINNER_TV = new ComponentName("com.softwinner.awlivetv", "com.softwinner.awlivetv.MainActivity");
     /** Xiaomi's own source player (MIUI TV, the Chinese firmware): it takes the port as a number of its own. */
