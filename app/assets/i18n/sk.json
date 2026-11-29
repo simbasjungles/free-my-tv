@@ -326,6 +326,7 @@
  "This TV has no live TV (antenna or cable) to open.": "Tento televízor nemá živé vysielanie (anténa alebo kábel).",
  "This TV has no supported app store to open.": "Tento televízor nemá podporovaný obchod s aplikáciami, ktorý sa dá otvoriť.",
  "This TV stays awake, so no screensaver starts.": "Tento televízor zostáva stále zapnutý, takže sa šetrič obrazovky nespustí.",
+ "This TV's firmware doesn't run screensavers, so none starts.": "Firmvér tohto televízora nespúšťa šetriče obrazovky, takže žiadny nezačne.",
  "This TV's remote has no app buttons that Free My TV knows.": "Ovládač tohto televízora nemá tlačidlá aplikácií, ktoré Free My TV pozná.",
  "This code has expired.": "Platnosť kódu vypršala.",
  "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Používa API TMDB bez schválenia či certifikácie od TMDB.",

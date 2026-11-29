@@ -326,6 +326,7 @@
  "This TV has no live TV (antenna or cable) to open.": "ทีวีนี้ไม่มีรายการสด (เสาอากาศหรือเคเบิล) ให้เปิด",
  "This TV has no supported app store to open.": "ทีวีเครื่องนี้ไม่มีร้านแอปที่รองรับให้เปิด",
  "This TV stays awake, so no screensaver starts.": "ทีวีนี้เปิดทำงานอยู่ตลอดเวลา จึงไม่มีสกรีนเซฟเวอร์เริ่มทำงาน",
+ "This TV's firmware doesn't run screensavers, so none starts.": "เฟิร์มแวร์ของทีวีนี้ไม่เปิดสกรีนเซฟเวอร์ จึงไม่มีตัวไหนเริ่มทำงาน",
  "This TV's remote has no app buttons that Free My TV knows.": "รีโมตของทีวีนี้ไม่มีปุ่มแอปที่ Free My TV รู้จัก",
  "This code has expired.": "รหัสนี้หมดอายุแล้ว",
  "This product uses the TMDB API but is not endorsed or certified by TMDB.": "ผลิตภัณฑ์นี้ใช้ TMDB API แต่ไม่ได้รับการรับรองจาก TMDB",

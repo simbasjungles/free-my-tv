@@ -326,6 +326,7 @@
  "This TV has no live TV (antenna or cable) to open.": "Esta TV não tem TV ao vivo (antena ou cabo) para abrir.",
  "This TV has no supported app store to open.": "Esta TV não tem uma loja de aplicativos compatível para abrir.",
  "This TV stays awake, so no screensaver starts.": "Esta TV fica sempre ativa, então a tela de descanso não inicia.",
+ "This TV's firmware doesn't run screensavers, so none starts.": "O firmware desta TV não executa protetores de tela, então nenhum inicia.",
  "This TV's remote has no app buttons that Free My TV knows.": "O controle desta TV não tem botões de app que o Free My TV reconheça.",
  "This code has expired.": "Este código expirou.",
  "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Usa a API do TMDB, sem endosso ou certificação do TMDB.",

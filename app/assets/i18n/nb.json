@@ -326,6 +326,7 @@
  "This TV has no live TV (antenna or cable) to open.": "Denne TV-en har ikke direkte-TV (antenne eller kabel) å åpne.",
  "This TV has no supported app store to open.": "Denne TV-en har ingen støttet appbutikk å åpne.",
  "This TV stays awake, so no screensaver starts.": "Denne TV-en holder seg alltid våken, så ingen skjermsparer starter.",
+ "This TV's firmware doesn't run screensavers, so none starts.": "Fastvaren på denne TV-en kjører ikke skjermsparere, så ingen starter.",
  "This TV's remote has no app buttons that Free My TV knows.": "Fjernkontrollen til denne TV-en har ingen app-knapper som Free My TV kjenner.",
  "This code has expired.": "Koden har utløpt.",
  "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Bruker TMDB-API-et uten godkjenning eller sertifisering fra TMDB.",

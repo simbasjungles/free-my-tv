@@ -326,6 +326,7 @@
  "This TV has no live TV (antenna or cable) to open.": "У цього телевізора немає ефірного ТБ (антени чи кабелю).",
  "This TV has no supported app store to open.": "На цьому телевізорі немає підтримуваного магазину застосунків, який можна відкрити.",
  "This TV stays awake, so no screensaver starts.": "Цей телевізор завжди залишається активним, тому заставка не запускається.",
+ "This TV's firmware doesn't run screensavers, so none starts.": "Прошивка цього телевізора не запускає заставки, тож жодна не вмикається.",
  "This TV's remote has no app buttons that Free My TV knows.": "На пульті цього телевізора немає кнопок застосунків, які знає Free My TV.",
  "This code has expired.": "Термін дії коду минув.",
  "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Використовує API TMDB без схвалення чи сертифікації TMDB.",

@@ -326,6 +326,7 @@
  "This TV has no live TV (antenna or cable) to open.": "Acest televizor nu are TV în direct (antenă sau cablu) de deschis.",
  "This TV has no supported app store to open.": "Acest televizor nu are un magazin de aplicații compatibil care să poată fi deschis.",
  "This TV stays awake, so no screensaver starts.": "Acest televizor rămâne mereu activ, așa că niciun screensaver nu pornește.",
+ "This TV's firmware doesn't run screensavers, so none starts.": "Firmware-ul acestui televizor nu pornește economizoare de ecran, deci nu pornește niciunul.",
  "This TV's remote has no app buttons that Free My TV knows.": "Telecomanda acestui televizor nu are butoane de aplicații cunoscute de Free My TV.",
  "This code has expired.": "Codul a expirat.",
  "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Folosește API-ul TMDB, fără aprobarea sau certificarea TMDB.",
