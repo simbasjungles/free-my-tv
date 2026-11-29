@@ -1448,6 +1448,8 @@ public class SettingsActivity extends Activity {
                 appLabels.add(Ui.tr("All Apps"));
             }
             for (String[] f : found) {
+                // #581: on CVTE the TV's own settings app is the "TV settings" choice above; not listed twice
+                if (RemoteKeys.CVTE && f[0].equals("com.android.tv.settings")) continue;
                 appPkgs.add(f[0]);
                 appLabels.add(f[1]);
             }
