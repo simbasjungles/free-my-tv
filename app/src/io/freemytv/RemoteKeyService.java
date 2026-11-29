@@ -68,7 +68,14 @@ public class RemoteKeyService extends AccessibilityService {
                     record();
                     return true;
                 case Prefs.CVTE_TV_SETTINGS:
-                    startComponent("com.cvte.tv.setting", "com.cvte.tv.setting.TvSettingActivity", Ui.tr("TV settings"));
+                    // The same intent as the drawer's TV Settings (HomeApps.tvSettings). The firmware's own
+                    // TvSettingActivity opens the channel list instead, so it is not used here.
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    } catch (RuntimeException e) {
+                        notice(Ui.trf("Couldn't open {app}.", "app", Ui.tr("TV settings")));
+                    }
                     return true;
                 default:
                     return launch(target);
