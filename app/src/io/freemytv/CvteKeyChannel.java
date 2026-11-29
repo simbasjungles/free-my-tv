@@ -32,6 +32,8 @@ final class CvteKeyChannel {
 
     private static RemoteKeyService service;
     private static ServiceConnection connection;
+    private static int attempts;
+    private static final int MAX_ATTEMPTS = 5;
     /** The scan code of the key-down we consumed, so its key-up and repeats are consumed too. */
     private static volatile int consumedScan;
 
@@ -39,9 +41,25 @@ final class CvteKeyChannel {
 
     /** Registers the listener from the key service. Does nothing on boards that are not CVTE. */
     static synchronized void start(RemoteKeyService s) {
-        if (!RemoteKeys.CVTE || connection != null) return;
-        service = s;
-        connect();
+        if (!RemoteKeys.CVTE) return;
+        service = s;   // always the live instance, even when a binding exists
+        if (connection == null) {
+            attempts = 0;
+            connect();
+        }
+    }
+
+    /** Free My TV's key service is going away (Original, or the service disabled): release the TV API. */
+    static synchronized void stop() {
+        if (connection != null && service != null) {
+            try {
+                service.unbindService(connection);
+            } catch (Throwable ignored) {
+                // already unbound
+            }
+        }
+        connection = null;
+        service = null;
     }
 
     private static synchronized void connect() {
@@ -104,6 +122,10 @@ final class CvteKeyChannel {
                 // never bound, or already gone
             }
             connection = null;
+        }
+        if (++attempts > MAX_ATTEMPTS) {
+            Log.w(TAG, "key channel: giving up after " + MAX_ATTEMPTS + " attempts; the firmware keeps the keys");
+            return;
         }
         MAIN.postDelayed(() -> {
             synchronized (CvteKeyChannel.class) {

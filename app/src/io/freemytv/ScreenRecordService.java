@@ -53,8 +53,9 @@ public class ScreenRecordService extends Service {
             stopRecording();
             return START_NOT_STICKY;
         }
-        if (!ACTION_START.equals(intent.getAction()) || recording) return START_NOT_STICKY;
+        if (!ACTION_START.equals(intent.getAction())) return START_NOT_STICKY;
         startForegroundCompat();   // first thing: Android requires it within seconds of a foreground start
+        if (recording) return START_NOT_STICKY;
         if (Build.VERSION.SDK_INT < 29) {
             Log.w("FreeMyTV", "screen recording needs Android 10 or later");
             stopRecording();

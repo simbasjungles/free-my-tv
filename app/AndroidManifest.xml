@@ -244,8 +244,7 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
-        <!-- The remote's app buttons from inside any app (Settings > Remote Buttons). Its own process: the system waits for it on
-             every key, so the home screen must never be able to slow it down. -->
+        <!-- Shows a short notice from the key service: a toast is blocked while another app is in front. -->
         <activity
             android:name=".NoticeActivity"
             android:exported="false"
@@ -260,6 +259,8 @@
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- The remote's app buttons from inside any app (Settings > Remote Buttons). Its own process: the system waits for it on
+             every key, so the home screen must never be able to slow it down. -->
         <service
             android:name=".RemoteKeyService"
             android:process=":keys"

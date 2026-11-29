@@ -86,7 +86,12 @@ public class RemoteKeyService extends AccessibilityService {
             notice(Ui.tr("Screen recording needs Android 10"));
         } else if (!consentPending) {
             consentPending = true;
-            startActivity(new Intent(this, RecordConsentActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            try {
+                startActivity(new Intent(this, RecordConsentActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException e) {
+                consentPending = false;   // not shown: the next REC press asks again
+                throw e;
+            }
         }
     }
 
@@ -147,6 +152,7 @@ public class RemoteKeyService extends AccessibilityService {
 
             @Override public void onFailure(int errorCode) {
                 AppLog.w("screenshot failed: " + errorCode);
+                notice(Ui.tr("Screenshot failed"));
             }
         });
     }
@@ -155,6 +161,16 @@ public class RemoteKeyService extends AccessibilityService {
     private void notice(String text) {
         startActivity(new Intent(this, NoticeActivity.class).putExtra(NoticeActivity.EXTRA_TEXT, text)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    @Override public boolean onUnbind(android.content.Intent intent) {
+        CvteKeyChannel.stop();   // Original turns this service off: release the TV API listener
+        return super.onUnbind(intent);
+    }
+
+    @Override public void onDestroy() {
+        CvteKeyChannel.stop();
+        super.onDestroy();
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {}
