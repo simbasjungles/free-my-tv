@@ -129,7 +129,7 @@ final class Prefs {
                     KEY_XIAOMI_YOUTUBE}
             : RemoteKeys.XIAOMI ? new int[] {KEY_MI, KEY_YOUTUBE, KEY_XIAOMI_PATCHWALL, KEY_XIAOMI_OKKO, KEY_XIAOMI_VK,
                     KEY_XIAOMI_RUTUBE, KEY_XIAOMI_KION, KEY_XIAOMI_WINK, KEY_XIAOMI_IVI}
-            : RemoteKeys.CVTE ? new int[] {CvteRemote.KEY_NETFLIX, CvteRemote.KEY_YOUTUBE, CvteRemote.KEY_PRIME}
+            : RemoteKeys.CVTE ? CvteRemote.KEYS
             : new int[] {KEY_NETFLIX, KEY_YOUTUBE, KEY_PRIME, KEY_TCL_CHANNEL, KEY_TCL_SETTINGS};
 
     /** Bumped by every change: screens compare it to know when to redraw. */
@@ -529,10 +529,18 @@ final class Prefs {
 
     // MARK: - Remote buttons
 
+    /** Choices that are not apps, for the CVTE remote (#581). The channel acts on them; see CvteKeyChannel. */
+    static final String CVTE_INPUTS = "fmtv:inputs", CVTE_TV_INPUTS = "tv:inputs", CVTE_SCREENSHOT = "fmtv:screenshot",
+            CVTE_RECORD = "fmtv:record", CVTE_TV_SETTINGS = "tv:settings", CVTE_CURSOR = "tv:cursor";
+
     private static String defaultApp(int keyCode) {
-        if (RemoteKeys.CVTE) {   // #581: Netflix and YouTube open their apps; the rest starts at Nothing
+        if (RemoteKeys.CVTE) {   // #581: Netflix and YouTube open their apps; the others have the defaults below
             return keyCode == CvteRemote.KEY_NETFLIX ? "com.netflix.ninja"
-                    : keyCode == CvteRemote.KEY_YOUTUBE ? "com.google.android.youtube.tv" : "";
+                    : keyCode == CvteRemote.KEY_YOUTUBE ? "com.google.android.youtube.tv"
+                    : keyCode == CvteRemote.KEY_SOURCE ? CVTE_INPUTS
+                    : keyCode == CvteRemote.KEY_ZOOM ? CVTE_SCREENSHOT
+                    : keyCode == CvteRemote.KEY_REC ? CVTE_RECORD
+                    : keyCode == CvteRemote.KEY_POINTER ? CVTE_CURSOR : "";
         }
         if (RemoteKeys.CHROMECAST_SABRINA) {
             return keyCode == SabrinaRemote.KEY_YOUTUBE ? "com.google.android.youtube.tv" : "";

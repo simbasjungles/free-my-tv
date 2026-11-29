@@ -9,7 +9,13 @@ public class CvteRemoteTest {
         check(CvteRemote.keyFor(0x045f) == CvteRemote.KEY_NETFLIX, "Netflix scan code");
         check(CvteRemote.keyFor(0x045e) == CvteRemote.KEY_YOUTUBE, "YouTube scan code");
         check(CvteRemote.keyFor(0x0461) == CvteRemote.KEY_PRIME, "Prime Video scan code");
-        check(CvteRemote.keyFor(0x0475) == 0, "pointer is not in this slice");
+        check(CvteRemote.keyFor(0x0475) == CvteRemote.KEY_POINTER, "pointer");
+        check(CvteRemote.keyFor(0x043b) == CvteRemote.KEY_SOURCE, "source");
+        check(CvteRemote.keyFor(0x046c) == CvteRemote.KEY_SPOTIFY, "spotify");
+        check(CvteRemote.keyFor(0x043d) == CvteRemote.KEY_ZOOM, "zoom");
+        check(CvteRemote.keyFor(362) == CvteRemote.KEY_EPG, "epg");
+        check(CvteRemote.keyFor(167) == CvteRemote.KEY_REC, "record");
+        check(CvteRemote.KEYS.length == 9, "nine keys in Remote Buttons order");
         check(CvteRemote.keyFor(28) == 0, "Enter is not ours");
         check(CvteRemote.KEY_NETFLIX > 100_000, "keys stay clear of Sony's range");
         check(CvteRemote.isBoard(true, "Hisilicon"), "CVTE board");

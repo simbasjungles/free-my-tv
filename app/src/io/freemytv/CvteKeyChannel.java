@@ -99,29 +99,79 @@ final class CvteKeyChannel {
         if (key == 0 || appContext == null || !HomeMode.FREE.equals(HomeMode.state(appContext).optString("mode"))) {
             return false;
         }
-        String pkg = Prefs.keyApp(key);
+        String target = Prefs.keyApp(key);
+        if (Prefs.CVTE_CURSOR.equals(target)) return false;   // the firmware's own pointer
         consumedScan = scan;
-        if (pkg.isEmpty()) {
-            toastNoApp();   // no app set: say so, and keep the key here
-            return true;
+        act(target);
+        return true;
+    }
+
+    /** Does what the user chose for the key: an app, one of Free My TV's functions, or a TV function. */
+    private static void act(String target) {
+        if (target.isEmpty()) {
+            toastNoApp();
+            return;
         }
+        switch (target) {
+            case Prefs.CVTE_INPUTS:
+                appContext.startActivity(new Intent(appContext, HomeActivity.class)
+                        .putExtra(HomeActivity.EXTRA_INPUTS, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            case Prefs.CVTE_TV_INPUTS:
+                startComponent("com.cvte.tv.globalui", "com.cvte.tv.globalui.InputSourceActivity", Ui.tr("TV inputs"));
+                return;
+            case Prefs.CVTE_SCREENSHOT:
+                appContext.startService(new Intent(appContext, RemoteKeyService.class)
+                        .setAction(RemoteKeyService.SCREENSHOT));
+                return;
+            case Prefs.CVTE_RECORD:
+                if (ScreenRecordService.recording) {
+                    appContext.startService(new Intent(appContext, ScreenRecordService.class)
+                            .setAction(ScreenRecordService.ACTION_STOP));
+                } else {
+                    appContext.startActivity(new Intent(appContext, RecordConsentActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                }
+                return;
+            case Prefs.CVTE_TV_SETTINGS:
+                startComponent("com.cvte.tv.setting", "com.cvte.tv.setting.TvSettingActivity", Ui.tr("TV settings"));
+                return;
+            default:
+                launchApp(target);
+        }
+    }
+
+    private static void startComponent(String pkg, String cls, String name) {
+        try {
+            appContext.startActivity(new Intent().setComponent(new ComponentName(pkg, cls))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException ex) {
+            toastCouldNotOpen(name);
+        }
+    }
+
+    private static void launchApp(String pkg) {
         Intent intent = launchIntent(appContext.getPackageManager(), pkg);
-        if (intent != null) {
-            try {
-                appContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (RuntimeException ex) {
-                toastNotInstalled();
-            }
-        } else {
+        if (intent == null) {
+            toastNotInstalled();
+            return;
+        }
+        try {
+            appContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException ex) {
             toastNotInstalled();
         }
-        return true;
     }
 
     /** TV apps often have only the leanback entry point (as RemoteKeys does). */
     private static Intent launchIntent(PackageManager pm, String pkg) {
         Intent intent = pm.getLeanbackLaunchIntentForPackage(pkg);
         return intent != null ? intent : pm.getLaunchIntentForPackage(pkg);
+    }
+
+    private static void toastCouldNotOpen(String name) {
+        new Handler(Looper.getMainLooper()).post(() ->
+                Toast.makeText(appContext, Ui.trf("Couldn't open {app}.", "app", name), Toast.LENGTH_SHORT).show());
     }
 
     private static void toastNoApp() {
