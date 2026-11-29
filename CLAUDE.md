@@ -285,6 +285,8 @@ Then, in the code:
 - Build, install, have them switch on the TV, read `adb logcat -s FreeMyTV`, then have them switch back to
   *Original* once and confirm everything returned.
 
+On a TV whose firmware has `config_dreamsSupported=false` (a CVTE, for one) the screensaver can't start: the row shows Unavailable, and the README's "A TV whose firmware runs no screensavers" section has the manual firmware steps (owner's risk, no script in the repo).
+
 LG and Samsung: the web app above. Other TVs that don't run Google TV or Android TV: the way is a Google TV streamer on
 HDMI (Chromecast with Google TV, Google TV Streamer, onn 4K, NVIDIA Shield). Set Free My TV up on the streamer.
 The onn 4K Streaming Box (Amlogic S905Y4, Google TV 14 tested) ships no promo apps of its own, so `DEBLOAT` has no onn
@@ -643,6 +645,23 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   times out waiting for input data and queues later requests. Live TV opens `com.amazon.tv.livetv/.DttIconWrapperActivity`, the antenna's entry.
   A Fire OS TV restarts quietly into standby when turned off (QHB) once it booted from power; after a reboot from
   software (`adb reboot`) every power-off restarts it with the screen on, until it's unplugged for 30 seconds.
+- CVTE boards (HiSilicon: HQ Screen / Belmicro HQS32NKHM, `TP.SK529ST.PB852A`, Android 14, #577) register no
+  `TvInputService` at all: `dumpsys tv_input` is empty, so `TvInputManager` sees no port and no tuner, Settings >
+  Inputs says *Unavailable* and the drawer has no rows. The TV's own list lives in the shared library
+  `cn.cvte.tv.api` (`/system/framework/cn.cvte.tv.api.jar`, declared `uses-library required="false"`), behind its
+  exported `com.cvte.tv.api.TV_API_SERVICE` (no permission): `HomeApps.cvteRows()` binds it off the UI thread, once
+  per process and at most every 10 s, and `eventSystemInputSourceGetList()` returns `EntityInputSource` — public
+  fields `id`, `name`, `category`, `status`, `appPackageName`, no getters — from which `CvteSources` makes the rows;
+  `eventSystemInputSourceSetInputSource(id)` switches, on its own thread, **and then starts `MAIN + TV_HOME`** — the
+  firmware's own `TvSettingActivity`, which is what actually draws the source: the switch alone only changes the
+  state (issue #577 §2.7). On the measured board: TV 21, AV 1 = 3, HDMI 1 = 9, HDMI 2 = 10, HDMI 3 = 11, with `MEDIA` (the Android layer) not
+  in the list — but the ids are region-configured, so none is compiled in: the list is read. To measure them again,
+  read `adb logcat` while the source menu switches (`TVApiSystemInputSourceImpl::getCurrentInputSource`), or call
+  the two methods from a throwaway app that declares the library. `ACTION_TIF_PLAYER` does *not* switch there
+  (`tune()` needs a TIF input id and aborts on `Device_Id_UnKnown`): the cleanyourtv recipe only works on CVTE
+  boards that do have a TIF, like the Amlogic Vision one. The remote's Input key stays with the TV — its firmware
+  filter opens `com.cvte.tv.globalui/.InputSourceActivity`, which takes no extra.
+- CVTE boards (HiSilicon, `Build.MANUFACTURER` `Hisilicon`, with the firmware's `cn.cvte.tv.api` library) have the HQ LE-7404 remote: its keys reach Android with no key layout, so `CvteRemote` names them by scan code. `CvteKeyChannel` registers a global key listener with the TV API, which the firmware's hotkey module calls before its own rules; in Free My TV mode every key of the remote is consumed in any screen and passed to `RemoteKeyService` (an accessibility service, which may open screens from the background), The pointer key is left to the firmware's own cursor and is not configurable. What a key does is its choice in Remote Buttons: an app, a Free My TV function (inputs, screenshot, screen recording) or a TV function (TV inputs, TV settings). A key with no app set shows "No app set for this button"; an app that is not installed shows "App not installed".
 - Realtek TVs on Hikeen boards (Romsat `D50A114D-U-T2-S`, KIVI; Android 9 tested; their `com.hikeen.*` apps tell
   them) force-stop the app in front as they go to standby (a hook in ActivityManager), so the TV woke on Realtek's
   black `FallbackHome` until Home was pressed, and nothing in the app survives the force-stop (#367).

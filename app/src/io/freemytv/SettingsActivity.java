@@ -79,10 +79,14 @@ public class SettingsActivity extends Activity {
         return true;
     }
 
+    /** The CVTE sources arriving (#577): judge the rows again and draw them (#580 re-review, low 1). */
+    private final Runnable cvteArrived = () -> { if (view != null) view.post(view::sourcesArrived); };
+
     @Override protected void onResume() {
         super.onResume();
         if (view == null) return;
         view.resume();
+        HomeApps.whenCvteArrives(cvteArrived);
         // From ADB: am start -n io.freemytv/.SettingsActivity --ez screensaver true (straight to the preview).
         if (preview == null && getIntent().getBooleanExtra("screensaver", false)) {
             getIntent().removeExtra("screensaver");
@@ -98,6 +102,7 @@ public class SettingsActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        HomeApps.forgetCvteArrives(cvteArrived);
         closePreview();     // before pausing the view: closing the preview resumes it (view.resume)
         if (view != null) view.pause();
         super.onPause();
@@ -177,6 +182,7 @@ public class SettingsActivity extends Activity {
         /** The shelf editor's first row: the order set here or the last one opened first (Prefs.shelfRecent). */
         private static final String ORDER_ROW = "#order";
         private int pickFor, pickCurrent, pickScroll;   // pickFor: the remote button (index + 1)
+        private List<Integer> pickOpts = new ArrayList<>();   // the appPkgs indices the picker lists
         private float touchX, touchY;
         private static final int PICK_CITY = 0, PICK_LANGUAGE = -1, PICK_SLEEP = -2, PICK_PLACE = -3, PICK_PHOTOS = -4,
                 PICK_ALBUM = -5;
@@ -1198,6 +1204,13 @@ public class SettingsActivity extends Activity {
             }
         }
 
+        /** The CVTE sources arrived (#577): forget what the rows were judged by, so this frame sees them. */
+        void sourcesArrived() {
+            whyRows = null;
+            liveButtonText = null;
+            postInvalidate();
+        }
+
         /** Why row `i` can't be used here, for the person to read; null where it works. */
         private String unavailable(int i) {
             int n = rowCount();
@@ -1339,6 +1352,9 @@ public class SettingsActivity extends Activity {
         }
 
         private String[] keyLabels() {
+            if (RemoteKeys.CVTE) return new String[] {Ui.tr("Netflix button"), Ui.tr("YouTube button"),
+                    Ui.tr("Prime Video button"), Ui.tr("Spotify button"), Ui.tr("Source button"), Ui.tr("EPG button"),
+                    Ui.tr("Zoom button"), Ui.tr("Record button")};
             if (RemoteKeys.CHROMECAST_SABRINA) return new String[] {Ui.tr("YouTube button")};
             if (RemoteKeys.GOOGLE_STREAMER) return new String[] {Ui.tr("YouTube button"), Ui.tr("Netflix button"),
                     Ui.tr("Custom button") + " \u2605"};
@@ -1375,6 +1391,25 @@ public class SettingsActivity extends Activity {
             return v;
         }
 
+        /** Indices into appPkgs that a remote key may take. On CVTE the inputs choices belong to Source only (#581). */
+        private List<Integer> choicesFor(int key) {
+            List<Integer> out = new ArrayList<>();
+            for (int i = 0; i < appPkgs.size(); i++) {
+                String p = appPkgs.get(i);
+                if (!RemoteKeys.CVTE) {
+                    out.add(i);
+                    continue;
+                }
+                boolean inputs = p.equals(Prefs.CVTE_INPUTS) || p.equals(Prefs.CVTE_TV_INPUTS);
+                if (key == CvteRemote.KEY_SOURCE) {
+                    if (inputs) out.add(i);
+                } else if (!inputs) {
+                    out.add(i);
+                }
+            }
+            return out;
+        }
+
         /** Installed TV apps, by name, after "Nothing": what a remote button can open. */
         private void loadApps() {
             List<String[]> found = new ArrayList<>();
@@ -1389,6 +1424,18 @@ public class SettingsActivity extends Activity {
             appLabels.add(RemoteKeys.GOOGLE_STREAMER ? Ui.tr("Google default") : RemoteKeys.ONN ? Ui.tr("onn default")
                     : RemoteKeys.SONY ? Ui.tr("Sony default") : RemoteKeys.XIAOMI || RemoteKeys.XIAOMI_AFKR0
                     ? Ui.tr("Xiaomi default") : RemoteKeys.PHILIPS_GTV ? Ui.tr("Philips default") : Ui.tr("Nothing"));
+            if (RemoteKeys.CVTE) {   // #581: what the CVTE remote's keys can do besides opening an app
+                appPkgs.add(Prefs.CVTE_INPUTS);
+                appLabels.add(Ui.tr("Free My TV inputs"));
+                appPkgs.add(Prefs.CVTE_TV_INPUTS);
+                appLabels.add(Ui.tr("Original inputs"));
+                appPkgs.add(Prefs.CVTE_SCREENSHOT);
+                appLabels.add(Ui.tr("Screenshot"));
+                appPkgs.add(Prefs.CVTE_RECORD);
+                appLabels.add(Ui.tr("Screen recording"));
+                appPkgs.add(Prefs.CVTE_TV_SETTINGS);
+                appLabels.add(Ui.tr("TV settings"));
+            }
             if (RemoteKeys.JVC_SKYWORTH) {
                 appPkgs.add(Prefs.TV_SHORTCUTS);
                 appLabels.add(Ui.tr("Inputs"));
@@ -1418,7 +1465,23 @@ public class SettingsActivity extends Activity {
                 appPkgs.add(Prefs.ALL_APPS);
                 appLabels.add(Ui.tr("All Apps"));
             }
+            if (RemoteKeys.CVTE) {   // #581: the remote's apps, when installed, even if the launcher list misses them
+                PackageManager pm = getContext().getPackageManager();
+                for (String pkg : new String[] {"com.netflix.ninja", "com.google.android.youtube.tv",
+                        "com.amazon.amazonvideo.livingroom", "com.globo.globotv", "com.spotify.tv.android"}) {
+                    boolean listed = false;
+                    for (String[] f : found) listed |= f[0].equals(pkg);
+                    if (listed || pm.getLeanbackLaunchIntentForPackage(pkg) == null) continue;
+                    try {
+                        found.add(new String[] {pkg, String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)))});
+                    } catch (PackageManager.NameNotFoundException ignored) {
+                        // not installed after all
+                    }
+                }
+            }
             for (String[] f : found) {
+                // #581: on CVTE the TV's own settings app is the "TV settings" choice above; not listed twice
+                if (RemoteKeys.CVTE && f[0].equals("com.android.tv.settings")) continue;
                 appPkgs.add(f[0]);
                 appLabels.add(f[1]);
             }
@@ -1458,10 +1521,11 @@ public class SettingsActivity extends Activity {
                 return;
             }
             if (screen == REMOTE_KEYS) {
-                int n = appPkgs.size();
-                int at = appPkgs.indexOf(Prefs.keyApp(Prefs.KEYS[focus]));
+                List<Integer> opts = choicesFor(Prefs.KEYS[focus]);
+                int n = opts.size();
+                int at = opts.indexOf(appPkgs.indexOf(Prefs.keyApp(Prefs.KEYS[focus])));
                 int next = at < 0 ? (dir > 0 ? 0 : n - 1) : (at + dir + n) % n;
-                Prefs.setKeyApp(Prefs.KEYS[focus], appPkgs.get(next));
+                Prefs.setKeyApp(Prefs.KEYS[focus], appPkgs.get(opts.get(next)));
                 HomeMode.ensureRemoteService(getContext(), 3_000);   // all on Nothing: the service goes off
                 return;
             }
@@ -2329,8 +2393,9 @@ public class SettingsActivity extends Activity {
                     if (choices.get(i)[0].equals(choiceNow)) pickCurrent = i;
                 }
             } else {
-                pickLabels.addAll(appLabels);
-                pickCurrent = appPkgs.indexOf(Prefs.keyApp(Prefs.KEYS[which - 1]));
+                pickOpts = choicesFor(Prefs.KEYS[which - 1]);
+                for (int i : pickOpts) pickLabels.add(appLabels.get(i));
+                pickCurrent = pickOpts.indexOf(appPkgs.indexOf(Prefs.keyApp(Prefs.KEYS[which - 1])));
             }
             int visible = Math.min(PICK_VISIBLE, pickLabels.size());
             int at = Math.max(0, pickCurrent);
@@ -2470,6 +2535,7 @@ public class SettingsActivity extends Activity {
                         : RemoteKeys.HISENSE ? Ui.tr("Netflix: the TV itself controls that button.")
                         : RemoteKeys.GOOGLE_STREAMER ? Ui.tr("The other buttons: the TV itself controls them.")
                         : RemoteKeys.ONN ? Ui.tr("onn default: the button opens what it always did.")
+                        : RemoteKeys.CVTE ? ""   // #581: Free My TV takes every key on this remote; no note
                         : RemoteKeys.supported() ? Ui.tr("Disney and Globoplay: the TV itself controls those buttons.")
                         : Ui.tr("TCL remote buttons: on this TV they work as always."), LIST_X * k + 30 * k, hy + 38 * k, hint);
                 // No key service on this TV (RemoteKeys.FILTER_SAFE): inside other apps the buttons do nothing.
@@ -2508,7 +2574,7 @@ public class SettingsActivity extends Activity {
                 screen = HOME_SETTINGS;
             } else if (screen == PICKER) {
                 int at = pickScroll + focus;
-                Prefs.setKeyApp(Prefs.KEYS[pickFor - 1], appPkgs.get(at));
+                Prefs.setKeyApp(Prefs.KEYS[pickFor - 1], appPkgs.get(pickOpts.get(at)));
                 HomeMode.ensureRemoteService(c, 3_000);
                 focus = pickFor - 1;
                 screen = REMOTE_KEYS;

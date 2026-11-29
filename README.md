@@ -23,7 +23,7 @@ Open source. Built with Claude Code. One button to undo.
 - **Continue Watching** (Google TV and Android TV). *Home Settings* → *Top of the screen* puts what you left halfway in your apps on top, with its progress, and OK picks it up in its app. Or a big clock, or the picks.
 - **Your TMDB key from your phone.** *Home Settings* → *TMDB key* shows a QR code: scan it and paste the key. On LG and Samsung, type it with the remote.
 - **Weather and markets, one press away.** The hour-by-hour forecast (or the next 5 days), sunrise and sunset, and live crypto prices; on LG and Samsung, also rain in the next two hours, the UV index and the air quality.
-- **Live TV or your box on HDMI, one press away.** *Home Settings* → *Live TV button* picks what the first top button opens: Live TV, as before, or one of the TV's HDMI inputs, shown under the name you gave the input on the TV when it has one (or, on Google TV, Android TV and Fire TV, the name of the device on it). *Home Settings* → *Inputs* picks which inputs the drawer shows, and in what order: OK shows or hides one, ← → moves it, Live TV included — so a TV with no antenna can take its tile out. On Google TV and Android TV, *Settings* → *Inputs* does the same.
+- **Live TV or your box on HDMI, one press away.** *Home Settings* → *Live TV button* picks what the first top button opens: Live TV, as before, or one of the TV's HDMI inputs, shown under the name you gave the input on the TV when it has one (or, on Google TV, Android TV and Fire TV, the name of the device on it). *Home Settings* → *Inputs* picks which inputs the drawer shows, and in what order: OK shows or hides one, ← → moves it, Live TV included — so a TV with no antenna can take its tile out. On Google TV and Android TV, *Settings* → *Inputs* does the same. On CVTE TVs (the board behind many no-name sets) those inputs come from the TV itself, since those firmwares expose no standard list.
 - **What's playing.** Music, a podcast or the radio going on in the background shows on the home screen and the screensaver: the title, the artist and the app, from any app that tells Android what it plays (*Home Settings*, off until you turn it on).
 - **The status at a glance, and a mouse** (Google TV and Android TV). *Home Settings* → *Status icons* puts Wi-Fi or Ethernet, Bluetooth audio and a USB drive at the top of the home screen; off, nothing listens for them. A mouse or an air-mouse remote works too: hover moves the focus, the wheel scrolls, a click picks.
 - **Light by day, dark by night.** It follows your city's real sunset, the way your phone does.
@@ -294,6 +294,50 @@ To remove it for good, switch to *Original* first, then uninstall *Free My TV* (
 Free My TV runs on Google TV and Android TV: TCL, Sony, Hisense, Philips, Xiaomi, Vestel-made TVs (F&U), KTC-made TVs (NextStar) and more, plus streamers like Chromecast with Google TV, the Google TV Streamer, onn 4K, the Xiaomi Mi TV Stick and NVIDIA Shield, and projectors like the Wanbo T2 Ultra. And on [LG](#lg-tvs-webos) and [Samsung](#samsung-tvs-tizen) TVs, as an app.
 
 **Huawei TVs (HarmonyOS) and the Kalley 43G200:** there Free My TV stays an app you open. After the switch, one of each didn't start again (the Huawei came back only with a factory reset), so the switch refuses on them, and one already switched by an older version goes back to *Original* by itself. On Fire TV it's an app too: Amazon's home screen keeps the Home button.
+
+**A TV whose firmware runs no screensavers (some CVTE TVs, for one):** Android starts a screensaver only when the firmware allows *dreams*. On a TV whose firmware turns them off for the whole system, Free My TV's screensaver never starts, so the switch still works, but *Home Settings* shows the screensaver as *Unavailable*, with the reason, and the texts don't promise it. Free My TV doesn't change the firmware. If you want the screensaver there anyway, the steps below change two system files. **That is at your own risk**: there is no script for it in this repository, a mistake can keep the TV from starting, and the backups below are what bring it back.
+
+Before you start, check that the TV allows it:
+
+```bash
+adb root                                   # needs a debuggable build; a retail TV refuses
+adb shell getprop ro.debuggable            # must print 1
+adb shell getprop ro.boot.veritymode       # must print nothing (no verified boot)
+adb shell dumpsys power | grep mDreamsSupportedConfig   # false, on a TV that needs the fix
+```
+
+1. **Back up both files, and note the modification time of the first one:**
+   ```bash
+   adb shell stat -c '%y %s' /system/framework/framework-res.apk
+   adb shell cp -p /system/framework/framework-res.apk /data/local/tmp/framework-res.orig.apk
+   adb shell cp -p /vendor/cvte.prop /data/local/tmp/cvte.prop.orig
+   adb pull /system/framework/framework-res.apk .
+   adb pull /vendor/cvte.prop .
+   ```
+   Keep the copies somewhere safe as well.
+2. **Patch 1: allow dreams in `framework-res.apk`.** In a copy of the file, change the one boolean resource `config_dreamsSupported` from `0` to `1`. Find its entry with `aapt2 dump resources framework-res.apk` and change only its value, then recompute the CRC-32 of the zip entry that holds it, in both its local and its central directory records. Don't change anything else, and don't sign the file again. Then:
+   ```bash
+   adb remount
+   adb push framework-res.patched.apk /system/framework/framework-res.apk
+   adb shell touch -r /data/local/tmp/framework-res.orig.apk /system/framework/framework-res.apk
+   adb reboot
+   ```
+3. **Patch 2: stop the factory screensaver's timer and its sleep hook.** In `/vendor/cvte.prop`, change the line `ro.CVT_EN_SCREEN_SAVER=1` to `ro.CVT_EN_SCREEN_SAVER=0` (it's line 47 on the TV this was made on; find it by name), then:
+   ```bash
+   adb remount
+   adb push cvte.prop.patched /vendor/cvte.prop
+   adb reboot
+   ```
+4. **Settings** (once the TV is back up, through `adb shell` as before):
+   ```bash
+   adb shell settings put secure screensaver_enabled 1
+   adb shell settings put secure screensaver_activate_on_sleep 1
+   ```
+5. **Check:** `adb shell dumpsys power | grep mDreamsSupportedConfig` now says `true`. Set the TV's screen-off timeout to a few minutes, leave it idle, and `adb shell dumpsys dreams` shows `mCurrentDream=io.freemytv/io.freemytv.Screensaver`. *Home Settings* now shows the screensaver as available.
+
+**Rollback:** copy the two backups back (`adb shell cp -p /data/local/tmp/framework-res.orig.apk /system/framework/framework-res.apk`, then `touch -r` with the same backup, and the same for `cvte.prop.orig`), reboot, and set the two `screensaver_*` settings back to `0`.
+
+Two warnings. Never sign `framework-res.apk` again: its signature is the system's, and changing it breaks the permissions of the system apps. Always restore its modification time: Android skips the signature check only while the time matches the one it stored.
 
 **Any other TV:** plug a Google TV streamer into HDMI and free that one. Same steps, same home screen.
 

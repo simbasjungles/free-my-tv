@@ -19,7 +19,10 @@ if [ "$what" = all ] || [ "$what" = android ]; then
   ./build.sh
   bash tools/test-remote.sh
   bash tools/test-order.sh
+  bash tools/test-saver.sh
   bash tools/test-net.sh
+  bash tools/test-boot-home.sh
+  bash tools/test-cvte.sh
 fi
 
 if [ "$what" = all ] || [ "$what" = web ]; then
