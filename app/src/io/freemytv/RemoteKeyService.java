@@ -59,7 +59,7 @@ public class RemoteKeyService extends AccessibilityService {
                             .putExtra(HomeActivity.EXTRA_INPUTS, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     return true;
                 case Prefs.CVTE_TV_INPUTS:
-                    startComponent("com.cvte.tv.globalui", "com.cvte.tv.globalui.InputSourceActivity", Ui.tr("TV inputs"));
+                    startComponent("com.cvte.tv.globalui", "com.cvte.tv.globalui.InputSourceActivity", Ui.tr("Original inputs"));
                     return true;
                 case Prefs.CVTE_SCREENSHOT:
                     screenshot();
