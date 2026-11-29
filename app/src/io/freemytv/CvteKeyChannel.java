@@ -18,32 +18,33 @@ import java.lang.reflect.Proxy;
 /**
  * The remote's keys on CVTE boards (issue #581). The firmware's hotkey module calls the global key listeners before
  * its own rules, and a listener that answers "handled" keeps the rules from running. The listener is the TV API's own
- * (TV_API_SERVICE), used as an input channel only: each key is passed on to RemoteKeyService, which does what the user
- * chose for it, in any screen. Keys that the user has set to the pointer keep going to the firmware.
+ * (TV_API_SERVICE), used as an input channel only. It lives in the key service's process (:keys), which stays alive
+ * while Free My TV mode is on, and each key is acted on there, in any screen. Keys the user has set to the firmware's
+ * pointer keep going to the firmware.
  */
 final class CvteKeyChannel {
     private static final String TAG = "FreeMyTV";
     private static final String LISTENER = "com.cvte.tv.api.aidl.INotifyGlobalKeyListener";
     private static final String ACTION = "com.cvte.tv.api.TV_API_SERVICE", PACKAGE = "com.cvte.tv.api.impl";
     private static final int TRANSACTION_HANDLE_KEY_EVENT = 1;
-    private static final long RECONNECT_MS = 3000;
+    private static final long RETRY_MS = 3000;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
+    private static RemoteKeyService service;
     private static ServiceConnection connection;
-    private static Context appContext;
     /** The scan code of the key-down we consumed, so its key-up and repeats are consumed too. */
     private static volatile int consumedScan;
 
     private CvteKeyChannel() {}
 
-    /** Registers the listener. Does nothing on boards that are not CVTE. */
-    static synchronized void start(Context c) {
+    /** Registers the listener from the key service. Does nothing on boards that are not CVTE. */
+    static synchronized void start(RemoteKeyService s) {
         if (!RemoteKeys.CVTE || connection != null) return;
-        appContext = c.getApplicationContext();
+        service = s;
         connect();
     }
 
-    private static void connect() {
+    private static synchronized void connect() {
         final ServiceConnection[] self = new ServiceConnection[1];
         self[0] = new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -74,33 +75,44 @@ final class CvteKeyChannel {
                     manager.getClass().getMethod("addGlobalKeyListener", iface).invoke(manager, listener);
                 } catch (Throwable t) {
                     Log.w(TAG, "key channel: could not register with the TV API: " + t);
+                    retry();
                 }
             }
 
             @Override public void onServiceDisconnected(ComponentName name) {
                 Log.w(TAG, "key channel: TV API disconnected; reconnecting");
-                synchronized (CvteKeyChannel.class) {
-                    connection = null;
-                }
-                MAIN.postDelayed(() -> {
-                    synchronized (CvteKeyChannel.class) {
-                        if (connection == null) connect();
-                    }
-                }, RECONNECT_MS);
+                retry();
             }
         };
         connection = self[0];
         try {
-            if (!appContext.bindService(new Intent(ACTION).setPackage(PACKAGE), connection, Context.BIND_AUTO_CREATE)) {
-                connection = null;
+            if (!service.bindService(new Intent(ACTION).setPackage(PACKAGE), connection, Context.BIND_AUTO_CREATE)) {
+                retry();
             }
         } catch (Throwable t) {
             Log.w(TAG, "key channel: bind failed: " + t);
-            connection = null;
+            retry();
         }
     }
 
-    /** True when the key is ours and was consumed here. Called on the binder thread. */
+    /** Drops the failed binding and tries again later; the key service keeps running meanwhile. */
+    private static synchronized void retry() {
+        if (connection != null) {
+            try {
+                service.unbindService(connection);
+            } catch (Throwable ignored) {
+                // never bound, or already gone
+            }
+            connection = null;
+        }
+        MAIN.postDelayed(() -> {
+            synchronized (CvteKeyChannel.class) {
+                if (connection == null && service != null) connect();
+            }
+        }, RETRY_MS);
+    }
+
+    /** True when the key is ours and was consumed here. Called on a binder thread. */
     private static boolean handle(KeyEvent e) {
         int scan = e.getScanCode();
         if (e.getAction() == KeyEvent.ACTION_UP) {
@@ -110,16 +122,12 @@ final class CvteKeyChannel {
         }
         if (e.getRepeatCount() > 0) return scan == consumedScan && consumedScan != 0;
         int key = CvteRemote.keyFor(scan);
-        if (key == 0 || appContext == null || !HomeMode.FREE.equals(HomeMode.state(appContext).optString("mode"))) {
-            return false;
-        }
+        if (key == 0 || service == null || !service.inFreeMode()) return false;
         if (Prefs.CVTE_CURSOR.equals(Prefs.keyApp(key))) return false;   // the firmware's own pointer
         consumedScan = scan;
-        try {
-            appContext.startService(new Intent(appContext, RemoteKeyService.class)
-                    .setAction(RemoteKeyService.ACTION_KEY).putExtra(RemoteKeyService.EXTRA_KEY, key));
-        } catch (RuntimeException ex) {
-            Log.w(TAG, "key channel: could not pass the key on: " + ex);
+        if (!service.perform(key)) {
+            consumedScan = 0;   // could not act: give the key back to the firmware
+            return false;
         }
         return true;
     }

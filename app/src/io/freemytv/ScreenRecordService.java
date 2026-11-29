@@ -102,8 +102,12 @@ public class ScreenRecordService extends Service {
     private void stopRecording() {
         boolean started = recording;
         recording = false;
+        boolean clean = false;
         try {
-            if (recorder != null && started) recorder.stop();
+            if (recorder != null && started) {
+                recorder.stop();
+                clean = true;
+            }
         } catch (RuntimeException e) {
             Log.w("FreeMyTV", "screen recording stopped early: " + e);
         }
@@ -119,7 +123,7 @@ public class ScreenRecordService extends Service {
             // already closed
         }
         pfd = null;
-        if (!started && uri != null) getContentResolver().delete(uri, null, null);
+        if (!clean && uri != null) getContentResolver().delete(uri, null, null);   // nothing usable: no empty file
         uri = null;
         stopForeground(true);
         stopSelf();

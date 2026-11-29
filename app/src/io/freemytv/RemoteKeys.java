@@ -145,8 +145,7 @@ final class RemoteKeys {
             }
             return true;   // its key-up too, as for the app keys
         }
-        int keyCode = CVTE && CvteRemote.keyFor(e.getScanCode()) != 0 ? CvteRemote.keyFor(e.getScanCode())
-                : TCL && e.getKeyCode() == KEY_YOUTUBE_TCL ? Prefs.KEY_YOUTUBE : e.getKeyCode();
+        int keyCode = TCL && e.getKeyCode() == KEY_YOUTUBE_TCL ? Prefs.KEY_YOUTUBE : e.getKeyCode();
         if (JVC_SKYWORTH) {
             if (SkyworthRemote.settings(keyCode)) keyCode = Prefs.KEY_JVC_SETTINGS;
             else if (SkyworthRemote.shortcut(keyCode, e.getScanCode())) keyCode = Prefs.KEY_JVC_SHORTCUT;

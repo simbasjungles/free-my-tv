@@ -22,6 +22,11 @@ public class RecordConsentActivity extends Activity {
         startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST);
     }
 
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        RemoteKeyService.consentPending = false;   // answered, cancelled or gone: the next REC asks again
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST && resultCode == RESULT_OK && data != null) {
