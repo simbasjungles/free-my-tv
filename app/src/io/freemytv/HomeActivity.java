@@ -37,6 +37,7 @@ public class HomeActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CvteKeyChannel.start(this);   // #581: only on CVTE boards
         if (!Unlock.isUnlocked(this)) {
             // Direct boot (the boot home screen, opção C): a plain screen until the unlock, and nothing that reads
             // credential-protected storage before it.

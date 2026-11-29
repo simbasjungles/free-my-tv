@@ -129,6 +129,7 @@ final class Prefs {
                     KEY_XIAOMI_YOUTUBE}
             : RemoteKeys.XIAOMI ? new int[] {KEY_MI, KEY_YOUTUBE, KEY_XIAOMI_PATCHWALL, KEY_XIAOMI_OKKO, KEY_XIAOMI_VK,
                     KEY_XIAOMI_RUTUBE, KEY_XIAOMI_KION, KEY_XIAOMI_WINK, KEY_XIAOMI_IVI}
+            : RemoteKeys.CVTE ? new int[] {CvteRemote.KEY_NETFLIX, CvteRemote.KEY_YOUTUBE, CvteRemote.KEY_PRIME}
             : new int[] {KEY_NETFLIX, KEY_YOUTUBE, KEY_PRIME, KEY_TCL_CHANNEL, KEY_TCL_SETTINGS};
 
     /** Bumped by every change: screens compare it to know when to redraw. */
@@ -529,6 +530,10 @@ final class Prefs {
     // MARK: - Remote buttons
 
     private static String defaultApp(int keyCode) {
+        if (RemoteKeys.CVTE) {   // #581: Netflix and YouTube open their apps; the rest starts at Nothing
+            return keyCode == CvteRemote.KEY_NETFLIX ? "com.netflix.ninja"
+                    : keyCode == CvteRemote.KEY_YOUTUBE ? "com.google.android.youtube.tv" : "";
+        }
         if (RemoteKeys.CHROMECAST_SABRINA) {
             return keyCode == SabrinaRemote.KEY_YOUTUBE ? "com.google.android.youtube.tv" : "";
         }

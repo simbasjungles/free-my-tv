@@ -659,6 +659,7 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   (`tune()` needs a TIF input id and aborts on `Device_Id_UnKnown`): the cleanyourtv recipe only works on CVTE
   boards that do have a TIF, like the Amlogic Vision one. The remote's Input key stays with the TV — its firmware
   filter opens `com.cvte.tv.globalui/.InputSourceActivity`, which takes no extra.
+- CVTE boards (HiSilicon, `Build.MANUFACTURER` `Hisilicon`, with the firmware's `cn.cvte.tv.api` library) have the HQ LE-7404 remote: its keys reach Android with no key layout, so `CvteRemote` names them by scan code (Netflix 0x045f, YouTube 0x045e, Prime Video 0x0461). `CvteKeyChannel` registers a global key listener with the TV API, which the firmware's hotkey module calls before its own rules; it consumes only the keys the user has given an app, in any screen. Without an app, the key goes back to the firmware; with an app that is not installed, it shows "App not installed" and is consumed. Only Netflix, YouTube and Prime Video are in this change (#581); the other keys of the remote are a follow-up.
 - Realtek TVs on Hikeen boards (Romsat `D50A114D-U-T2-S`, KIVI; Android 9 tested; their `com.hikeen.*` apps tell
   them) force-stop the app in front as they go to standby (a hook in ActivityManager), so the TV woke on Realtek's
   black `FallbackHome` until Home was pressed, and nothing in the app survives the force-stop (#367).
