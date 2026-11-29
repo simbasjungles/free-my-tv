@@ -1353,7 +1353,7 @@ public class SettingsActivity extends Activity {
         private String[] keyLabels() {
             if (RemoteKeys.CVTE) return new String[] {Ui.tr("Netflix button"), Ui.tr("YouTube button"),
                     Ui.tr("Prime Video button"), Ui.tr("Spotify button"), Ui.tr("Source button"), Ui.tr("EPG button"),
-                    Ui.tr("Zoom button"), Ui.tr("Record button"), Ui.tr("Pointer button")};
+                    Ui.tr("Zoom button"), Ui.tr("Record button")};
             if (RemoteKeys.CHROMECAST_SABRINA) return new String[] {Ui.tr("YouTube button")};
             if (RemoteKeys.GOOGLE_STREAMER) return new String[] {Ui.tr("YouTube button"), Ui.tr("Netflix button"),
                     Ui.tr("Custom button") + " \u2605"};
@@ -1415,8 +1415,6 @@ public class SettingsActivity extends Activity {
                 appLabels.add(Ui.tr("Screen recording"));
                 appPkgs.add(Prefs.CVTE_TV_SETTINGS);
                 appLabels.add(Ui.tr("TV settings"));
-                appPkgs.add(Prefs.CVTE_CURSOR);
-                appLabels.add(Ui.tr("Mouse pointer"));
             }
             if (RemoteKeys.JVC_SKYWORTH) {
                 appPkgs.add(Prefs.TV_SHORTCUTS);

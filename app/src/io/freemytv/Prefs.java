@@ -531,7 +531,7 @@ final class Prefs {
 
     /** Choices that are not apps, for the CVTE remote (#581). The channel acts on them; see CvteKeyChannel. */
     static final String CVTE_INPUTS = "fmtv:inputs", CVTE_TV_INPUTS = "tv:inputs", CVTE_SCREENSHOT = "fmtv:screenshot",
-            CVTE_RECORD = "fmtv:record", CVTE_TV_SETTINGS = "tv:settings", CVTE_CURSOR = "tv:cursor";
+            CVTE_RECORD = "fmtv:record", CVTE_TV_SETTINGS = "tv:settings";
 
     private static String defaultApp(int keyCode) {
         if (RemoteKeys.CVTE) {   // #581: Netflix and YouTube open their apps; the others have the defaults below
@@ -539,8 +539,7 @@ final class Prefs {
                     : keyCode == CvteRemote.KEY_YOUTUBE ? "com.google.android.youtube.tv"
                     : keyCode == CvteRemote.KEY_SOURCE ? CVTE_INPUTS
                     : keyCode == CvteRemote.KEY_ZOOM ? CVTE_SCREENSHOT
-                    : keyCode == CvteRemote.KEY_REC ? CVTE_RECORD
-                    : keyCode == CvteRemote.KEY_POINTER ? CVTE_CURSOR : "";
+                    : keyCode == CvteRemote.KEY_REC ? CVTE_RECORD : "";
         }
         if (RemoteKeys.CHROMECAST_SABRINA) {
             return keyCode == SabrinaRemote.KEY_YOUTUBE ? "com.google.android.youtube.tv" : "";

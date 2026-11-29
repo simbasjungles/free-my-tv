@@ -145,7 +145,6 @@ final class CvteKeyChannel {
         if (e.getRepeatCount() > 0) return scan == consumedScan && consumedScan != 0;
         int key = CvteRemote.keyFor(scan);
         if (key == 0 || service == null || !service.inFreeMode()) return false;
-        if (Prefs.CVTE_CURSOR.equals(Prefs.keyApp(key))) return false;   // the firmware's own pointer
         consumedScan = scan;
         if (!service.perform(key)) {
             consumedScan = 0;   // could not act: give the key back to the firmware
