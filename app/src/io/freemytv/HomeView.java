@@ -3804,7 +3804,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private void move(int dx, int dy) {
-        if (rtl())
+        // The All Apps grid is laid out left-to-right in physical coordinates.
+        // Do not reverse its horizontal DPAD movement with the rest of the RTL home UI.
+        if (rtl() && !sheetOpen)
             dx = -dx;
         if (sheetOpen) {
             moveGrid(dx, dy);
