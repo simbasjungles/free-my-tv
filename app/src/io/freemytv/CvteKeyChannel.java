@@ -21,9 +21,9 @@ import java.lang.reflect.Proxy;
  * its own rules, and a listener that answers "handled" keeps the rules from running. The listener is the TV API's
  * own (TV_API_SERVICE), used as an input channel only: Free My TV decides what each key does.
  *
- * Only keys the user has given an app act here, in any screen (they are shortcuts). A key with Nothing is answered
- * "not handled", so the firmware keeps it. A key whose app is not installed shows a toast and is consumed, so the
- * firmware does not open its own store for it.
+ * Every key of the remote on this channel is a shortcut, in any screen. A key with no app set shows a toast; a key
+ * whose app is not installed shows a toast too. Both are consumed, so the firmware does not run its own rule (the
+ * CVTE store) for them.
  */
 final class CvteKeyChannel {
     private static final String TAG = "FreeMyTV";
@@ -100,8 +100,11 @@ final class CvteKeyChannel {
             return false;
         }
         String pkg = Prefs.keyApp(key);
-        if (pkg.isEmpty()) return false;   // Nothing: the firmware keeps the key
         consumedScan = scan;
+        if (pkg.isEmpty()) {
+            toastNoApp();   // no app set: say so, and keep the key here
+            return true;
+        }
         Intent intent = launchIntent(appContext.getPackageManager(), pkg);
         if (intent != null) {
             try {
@@ -119,6 +122,11 @@ final class CvteKeyChannel {
     private static Intent launchIntent(PackageManager pm, String pkg) {
         Intent intent = pm.getLeanbackLaunchIntentForPackage(pkg);
         return intent != null ? intent : pm.getLaunchIntentForPackage(pkg);
+    }
+
+    private static void toastNoApp() {
+        new Handler(Looper.getMainLooper()).post(() ->
+                Toast.makeText(appContext, Ui.tr("No app set for this button"), Toast.LENGTH_SHORT).show());
     }
 
     private static void toastNotInstalled() {
