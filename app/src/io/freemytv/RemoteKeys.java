@@ -97,8 +97,11 @@ final class RemoteKeys {
     private static int lastKey;
     private static long lastDown;
 
+    /** The HQ LE-7404 on CVTE boards (#581): its keys are read by scan code, see CvteRemote. */
+    static final boolean CVTE = CvteRemote.isBoard(CvteSources.firmwarePresent(), Build.MANUFACTURER);
+
     static boolean supported() {
-        return TCL || STEM_NETFLIX || KTC || SONY || XIAOMI || XIAOMI_AFKR0 || HISENSE || CHROMECAST_SABRINA
+        return CVTE || TCL || STEM_NETFLIX || KTC || SONY || XIAOMI || XIAOMI_AFKR0 || HISENSE || CHROMECAST_SABRINA
                 || GOOGLE_STREAMER || ONN || JVC_SKYWORTH || PHILIPS_GTV;
     }
 
@@ -120,6 +123,7 @@ final class RemoteKeys {
     /** Opens the app for this key on its first press. True if the key is ours and in use (it is then consumed). */
     static boolean onKey(Context c, KeyEvent e) {
         if (!supported()) return false;
+        if (CVTE) return false;   // the CVTE keys come through CvteKeyChannel (#581)
         // BUTTON_3 is also a game controller's button: keys from a gamepad or a joystick are left alone.
         int source = e.getSource();
         if ((source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
