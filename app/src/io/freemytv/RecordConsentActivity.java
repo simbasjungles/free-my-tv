@@ -14,6 +14,10 @@ public class RecordConsentActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {   // recreated: the consent was already asked; do not ask again
+            finish();
+            return;
+        }
         MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
         startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST);
     }

@@ -236,13 +236,16 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
-        <!-- The remote's app buttons from inside any app (Settings > Remote Buttons). Its own process: the system waits for it on
-             every key, so the home screen must never be able to slow it down. -->
-        <!-- Screen recording for the CVTE remote's REC key (#581). Android asks for consent first (RecordConsentActivity). -->
+        <!-- Screen recording for the CVTE remote's REC key (#581). It runs in the key service's process, so the same key
+             that starts a recording stops it. Android asks for consent first (RecordConsentActivity). -->
         <service
             android:name=".ScreenRecordService"
+            android:process=":keys"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <!-- The remote's app buttons from inside any app (Settings > Remote Buttons). Its own process: the system waits for it on
+             every key, so the home screen must never be able to slow it down. -->
         <activity
             android:name=".RecordConsentActivity"
             android:exported="false"
