@@ -295,6 +295,50 @@ Free My TV runs on Google TV and Android TV: TCL, Sony, Hisense, Philips, Xiaomi
 
 **Huawei TVs (HarmonyOS) and the Kalley 43G200:** there Free My TV stays an app you open. After the switch, one of each didn't start again (the Huawei came back only with a factory reset), so the switch refuses on them, and one already switched by an older version goes back to *Original* by itself. On Fire TV it's an app too: Amazon's home screen keeps the Home button.
 
+**A TV whose firmware runs no screensavers (some CVTE TVs, for one):** Android starts a screensaver only when the firmware allows *dreams*. On a TV whose firmware turns them off for the whole system, Free My TV's screensaver never starts, so the switch still works, but *Home Settings* shows the screensaver as *Unavailable*, with the reason, and the texts don't promise it. Free My TV doesn't change the firmware. If you want the screensaver there anyway, the steps below change two system files. **That is at your own risk**: there is no script for it in this repository, a mistake can keep the TV from starting, and the backups below are what bring it back.
+
+Before you start, check that the TV allows it:
+
+```bash
+adb root                                   # needs a debuggable build; a retail TV refuses
+adb shell getprop ro.debuggable            # must print 1
+adb shell getprop ro.boot.veritymode       # must print nothing (no verified boot)
+adb shell dumpsys power | grep mDreamsSupportedConfig   # false, on a TV that needs the fix
+```
+
+1. **Back up both files, and note the modification time of the first one:**
+   ```bash
+   adb shell stat -c '%y %s' /system/framework/framework-res.apk
+   adb shell cp -p /system/framework/framework-res.apk /data/local/tmp/framework-res.orig.apk
+   adb shell cp -p /vendor/cvte.prop /data/local/tmp/cvte.prop.orig
+   adb pull /system/framework/framework-res.apk .
+   adb pull /vendor/cvte.prop .
+   ```
+   Keep the copies somewhere safe as well.
+2. **Patch 1: allow dreams in `framework-res.apk`.** In a copy of the file, change the one boolean resource `config_dreamsSupported` from `0` to `1`. Find its entry with `aapt2 dump resources framework-res.apk` and change only its value, then recompute the CRC-32 of the zip entry that holds it, in both its local and its central directory records. Don't change anything else, and don't sign the file again. Then:
+   ```bash
+   adb remount
+   adb push framework-res.patched.apk /system/framework/framework-res.apk
+   adb shell touch -r /data/local/tmp/framework-res.orig.apk /system/framework/framework-res.apk
+   adb reboot
+   ```
+3. **Patch 2: stop the factory screensaver's timer and its sleep hook.** In `/vendor/cvte.prop`, change the line `ro.CVT_EN_SCREEN_SAVER=1` to `ro.CVT_EN_SCREEN_SAVER=0` (it's line 47 on the TV this was made on; find it by name), then:
+   ```bash
+   adb remount
+   adb push cvte.prop.patched /vendor/cvte.prop
+   adb reboot
+   ```
+4. **Settings** (once the TV is back up, through `adb shell` as before):
+   ```bash
+   adb shell settings put secure screensaver_enabled 1
+   adb shell settings put secure screensaver_activate_on_sleep 1
+   ```
+5. **Check:** `adb shell dumpsys power | grep mDreamsSupportedConfig` now says `true`. Set the TV's screen-off timeout to a few minutes, leave it idle, and `adb shell dumpsys dreams` shows `mCurrentDream=io.freemytv/io.freemytv.Screensaver`. *Home Settings* now shows the screensaver as available.
+
+**Rollback:** copy the two backups back (`adb shell cp -p /data/local/tmp/framework-res.orig.apk /system/framework/framework-res.apk`, then `touch -r` with the same backup, and the same for `cvte.prop.orig`), reboot, and set the two `screensaver_*` settings back to `0`.
+
+Two warnings. Never sign `framework-res.apk` again: its signature is the system's, and changing it breaks the permissions of the system apps. Always restore its modification time: Android skips the signature check only while the time matches the one it stored.
+
 **Any other TV:** plug a Google TV streamer into HDMI and free that one. Same steps, same home screen.
 
 **A different brand or model:** ask Claude. Free My TV is made to be adapted by AI. Open the folder in Claude Code and say *"set it up for my Sony"*: it reads your TV, finds its home screen and its promo apps, updates the lists below and walks you through a test. [CLAUDE.md](CLAUDE.md) tells it how.

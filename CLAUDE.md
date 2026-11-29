@@ -285,6 +285,8 @@ Then, in the code:
 - Build, install, have them switch on the TV, read `adb logcat -s FreeMyTV`, then have them switch back to
   *Original* once and confirm everything returned.
 
+On a TV whose firmware has `config_dreamsSupported=false` (a CVTE, for one) the screensaver can't start: the row shows Unavailable, and the README's "A TV whose firmware runs no screensavers" section has the manual firmware steps (owner's risk, no script in the repo).
+
 LG and Samsung: the web app above. Other TVs that don't run Google TV or Android TV: the way is a Google TV streamer on
 HDMI (Chromecast with Google TV, Google TV Streamer, onn 4K, NVIDIA Shield). Set Free My TV up on the streamer.
 The onn 4K Streaming Box (Amlogic S905Y4, Google TV 14 tested) ships no promo apps of its own, so `DEBLOAT` has no onn
