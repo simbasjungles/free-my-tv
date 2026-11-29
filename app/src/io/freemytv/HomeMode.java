@@ -156,6 +156,8 @@ final class HomeMode {
      */
     static final String[] DEBLOAT = {
         "com.google.android.play.games", "com.google.android.youtube.tvmusic",        // Play Games, YouTube Music
+        // CVTE: the open browser and the maker's app store (#581)
+        "com.metax.browser.cvte", "com.stark.store",
         // TCL
         "com.tcl.magiconnectfree", "com.tcl.miracast",                                // screen mirroring apps
         "com.tcl.messagebox", "com.tcl.usercenter",                                   // TCL messages and account
