@@ -643,6 +643,15 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   times out waiting for input data and queues later requests. Live TV opens `com.amazon.tv.livetv/.DttIconWrapperActivity`, the antenna's entry.
   A Fire OS TV restarts quietly into standby when turned off (QHB) once it booted from power; after a reboot from
   software (`adb reboot`) every power-off restarts it with the screen on, until it's unplugged for 30 seconds.
+- Yandex TV (YNDX-00092, `magritte`, Amlogic S905X4, Android 11 tested): the switch, a restart and the remote (Home,
+  Alice) work as they are; its setup wizard turns its own HOME activity off after setup. The standard passthrough
+  request lands on Yandex's channel player (`com.yandex.devices.player`), which plays the antenna whatever port it
+  names, and two apps answer the channels request (Android asked each time). Its own input picker sends the passthrough
+  address under the `live-tv` scheme to `com.yandex.tv.live/.playback.SourcePlaybackActivity`, which wants
+  `yandex.tv.permission.ACCESS_TV_SOURCE` (normal, so the manifest asks for it); Live TV goes to
+  `.playback.ChannelPlaybackActivity` there. Its home screen's Music section can't be reached: the catalogue lives in
+  `com.yandex.tv.home` (off in our mode), and `com.yandex.tv.music` is only the now-playing screen ("Что-то пошло не
+  так" after 10 s with nothing playing). Alice ("Алиса, включи музыку") still plays it.
 - Realtek TVs on Hikeen boards (Romsat `D50A114D-U-T2-S`, KIVI; Android 9 tested; their `com.hikeen.*` apps tell
   them) force-stop the app in front as they go to standby (a hook in ActivityManager), so the TV woke on Realtek's
   black `FallbackHome` until Home was pressed, and nothing in the app survives the force-stop (#367).
