@@ -641,6 +641,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         glassShader.setFloatUniform("refraction", 14 * k);
         glassShader.setFloatUniform("specular", 1);
         glassShader.setFloatUniform("alpha", alpha);
+        glassShader.setFloatUniform("edgeSoft", edgeSoft(k));
         c.drawRect(g.x, g.y, g.x + g.cover.getWidth(), g.y + g.cover.getHeight(), glassPaint);
     }
 
@@ -662,7 +663,6 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
                 if (gen != generation || !text.equals(glassFor)) return;
                 glass = g;
                 glassShader.setInputShader("slope", nearest(g.slope));
-                glassShader.setInputShader("cover", nearest(g.cover));
                 chromeDirty = true;
                 invalidate();
             });
@@ -690,7 +690,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         cover.getPixels(px, 0, w, 0, 0, w, h);
         int[] alpha = new int[px.length];
         for (int i = 0; i < px.length; i++) alpha[i] = (px[i] >>> 24) * 16;
-        int[] height = blur(alpha, w, h, Math.max(2, Math.round(6 * k)), 3);
+        int[] height = blur(alpha, w, h, heightRadius(k), 3);
         int[] soft = blur(alpha, w, h, Math.max(3, Math.round(12 * k)), 3);
         float max = 1;
         for (int y = 1; y < h - 1; y++) {
@@ -715,6 +715,21 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         int x = Math.round(right - ink.width()) - pad, y = Math.round(top) - pad;
         return new Glass(text, Bitmap.createBitmap(slope, w, h, Bitmap.Config.ARGB_8888), cover,
                 Bitmap.createBitmap(shadow, w, h, Bitmap.Config.ARGB_8888), x, y, pad, Math.max(1, ink.height()));
+    }
+
+    /** The radius of the blur that makes the glass's surface (three passes, see makeGlass). */
+    private static int heightRadius(float k) {
+        return Math.max(2, Math.round(6 * k));
+    }
+
+    /**
+     * How far around the 0.5 level the glass's outline fades, in height units: about 1.5 px. Three box passes of
+     * radius r are close to a Gaussian with variance r(r + 1), whose edge rises 1 / (sigma * sqrt(2 pi)) per px.
+     */
+    private static float edgeSoft(float k) {
+        int r = heightRadius(k);
+        double sigma = Math.sqrt(r * (r + 1.0));
+        return (float) (0.75 / (sigma * Math.sqrt(2 * Math.PI)));
     }
 
     /** Box blur (passes of radius r in both directions); anything outside the image counts as empty. */
