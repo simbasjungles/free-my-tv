@@ -2478,12 +2478,52 @@ public class SettingsActivity extends Activity {
             }
         }
 
+        /** USB debugging is on (Developer options); an unreadable setting counts as on, so it never blocks. */
+        private static boolean debuggingOn(Context c) {
+            return android.provider.Settings.Global.getInt(c.getContentResolver(), android.provider.Settings.Global.ADB_ENABLED, 1) != 0;
+        }
+
+        /** Debugging is off: offers the TV's Developer options, where it is turned on. */
+        private void askDebugging() {
+            new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(Ui.tr("USB debugging is off"))
+                    .setMessage(Ui.tr("Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again."))
+                    .setPositiveButton(Ui.tr("Developer options"), (d, which) -> openDeveloperOptions())
+                    .setNegativeButton(Ui.tr("Cancel"), null)
+                    .show();
+        }
+
+        /**
+         * The TV's Developer options. Some hide them in their settings and still open them by the standard request (a
+         * Yandex TV, YNDX-00092); where nothing answers, About, where pressing Build seven times shows them.
+         */
+        private void openDeveloperOptions() {
+            Context c = getContext();
+            try {
+                c.startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                AppLog.w("no Developer options to open: " + e.getMessage());
+            }
+            try {
+                c.startActivity(new Intent(android.provider.Settings.ACTION_DEVICE_INFO_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                Toast.makeText(c, Ui.tr("Press Build seven times to show Developer options."), Toast.LENGTH_LONG).show();
+            } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                Toast.makeText(c, Ui.tr("This TV doesn't open its Developer options."), Toast.LENGTH_LONG).show();
+            }
+        }
+
         private void activate() {
             Context c = getContext();
             if (tellWhy()) return;
             if (screen == HOME_CHOICE) {
                 boolean wantFree = focus == 0;
                 boolean already = wantFree ? freeActive() : HomeMode.ORIGINAL.equals(state.optString("mode", HomeMode.ORIGINAL));
+                if (!already && !busy() && !debuggingOn(c)) {
+                    // Both ways go through the TV's own debugging: with it off the switch can only fail.
+                    askDebugging();
+                    return;
+                }
                 if (!already && !busy()) {
                     requestedAt = HomeMode.request(c, wantFree ? HomeMode.FREE : HomeMode.ORIGINAL);
                     pendingAt = SystemClock.uptimeMillis();
