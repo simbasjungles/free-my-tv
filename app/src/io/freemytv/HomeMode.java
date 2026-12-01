@@ -436,15 +436,23 @@ final class HomeMode {
     }
 
     private static int homeBacks;
+    private static long homeBacksSince;
 
     /**
      * A package changed (:home's LauncherApps callback). On XGIMI, Google TV's home screen turned back on gets the boot
-     * check's treatment (verifyNow) a few seconds later, so Home stays ours (#544). Not in the first 3 minutes (the boot
-     * check's own), not for our own disable, and at most 10 times per :home process, in case something turns it on
-     * again as soon as it goes off. A separate job, so a check already running isn't cut short.
+     * check's treatment (verifyNow) a few seconds later, so Home stays ours (#544). In the first 3 minutes after a start
+     * it waits until then (the boot check runs first), never for our own disable, and at most 10 times an hour, in case
+     * something turns it on again as soon as it goes off (a projector in standby keeps :home for days). A separate job,
+     * so a check already running isn't cut short.
      */
     static void packageChanged(Context c, String pkg) {
-        if (!XGIMI || !packageOf(GOOGLE_HOME).equals(pkg) || homeBacks >= 10 || SystemClock.elapsedRealtime() < 180_000) return;
+        if (!XGIMI || !packageOf(GOOGLE_HOME).equals(pkg)) return;
+        long now = SystemClock.elapsedRealtime();
+        if (homeBacksSince == 0 || now - homeBacksSince > 3_600_000) {
+            homeBacksSince = now;
+            homeBacks = 0;
+        }
+        if (homeBacks >= 10) return;
         int state;
         try {
             state = c.getPackageManager().getApplicationEnabledSetting(pkg);
@@ -455,7 +463,7 @@ final class HomeMode {
                 || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) return;
         homeBacks++;
         AppLog.w("Google TV's home screen was turned back on: checking Free My TV mode");
-        ModeJob.schedule(c, ModeJob.HOME_BACK, null, 5_000);
+        ModeJob.schedule(c, ModeJob.HOME_BACK, null, Math.max(5_000, 180_000 - now));
     }
 
     /**

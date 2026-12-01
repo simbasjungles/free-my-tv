@@ -654,7 +654,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
 - XGIMI projectors (G0035, MediaTek, Google TV 11, #544): the remote's focus button (`F12`, a global key for
   `com.xgimi.xrmservice`, protected) turns launcherx back on, and Home opens it from then on. On XGIMI, `:home`'s
   LauncherApps callback (`HomeMode.packageChanged`) runs the boot check's `verifyNow` 5 s after launcherx comes back
-  on (a `HOME_BACK` job; not in the first 3 minutes after a start, at most 10 times per process). Untested on the TV.
+  on (a `HOME_BACK` job; in the first 3 minutes after a start it waits until then, at most 10 an hour). Untested on
+  the TV.
 - After any change, `./build.sh` must end with `Built FreeMyTV.apk`.
 - LG and Samsung (`web/`): plain ES5 JavaScript and CSS without variables, grid or backdrop-filter, since older TVs
   (webOS 3 and 4, Tizen 3) run a Chromium from 2015 to 2017 (`tools/check.sh` greps for all of these); only transform
