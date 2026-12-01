@@ -1746,6 +1746,7 @@ public class SettingsActivity extends Activity {
                 case ANDROID_APPS_ROW: Prefs.setAndroidApps(!Prefs.androidApps()); break;
                 case BURN_IN_ROW:
                     Prefs.setBurnIn(!Prefs.burnIn());
+                    return;   // nothing the weather or the prices depend on
                 case FOLDERS_ROW:   // off: the folders made are kept for when it's on again
                     Prefs.setAppFolders(!Prefs.appFolders());
                     return;   // nothing the weather or the prices depend on
