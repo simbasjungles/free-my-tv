@@ -4,3 +4,4 @@ cd "$(dirname "$0")/.."
 node tests/WebPrefsTest.js
 node tests/WebMazeTest.js
 node tests/WebServicesTest.js
+node tests/WebPrimeTest.js
