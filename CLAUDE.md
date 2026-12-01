@@ -402,6 +402,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   not be turned off or raced (#451); the switch's texts leave the screensaver out there, and its rows are Unavailable.
 - Settings rows that need something this TV lacks stay, dimmed as *Unavailable*: `SettingsActivity.need` names what a
   row needs, `Capabilities.missing` says why it's missing (once per screen), and OK on the row shows it in a toast.
+  Choosing a mode with USB and wireless debugging both off and port 5555 closed (`Adb.listening`, off the UI thread)
+  offers Developer options instead of a switch that can only fail (About, "press Build seven times", where none opens).
 - The remote's app buttons (`RemoteKeys`, `RemoteKeyService`) use each brand's key codes: they run only on TCL,
   Vestel, KTC (NextStar), Sony, Xiaomi, Hisense and Philips' Google TV TVs, the JVC G24, Formovie projectors,
   Chromecast with Google TV (Sabrina, YouTube only), the Google TV Streamer and onn streamers; the service is on only

@@ -2478,9 +2478,39 @@ public class SettingsActivity extends Activity {
             }
         }
 
-        /** USB debugging is on (Developer options); an unreadable setting counts as on, so it never blocks. */
+        /**
+         * USB or wireless debugging is on (Developer options); an unreadable setting counts as on, so it never blocks.
+         * Wireless alone is enough where `adb tcpip 5555` opened the port (Chromecast with Google TV, #195).
+         */
         private static boolean debuggingOn(Context c) {
-            return android.provider.Settings.Global.getInt(c.getContentResolver(), android.provider.Settings.Global.ADB_ENABLED, 1) != 0;
+            android.content.ContentResolver r = c.getContentResolver();
+            return android.provider.Settings.Global.getInt(r, android.provider.Settings.Global.ADB_ENABLED, 1) != 0
+                    || android.provider.Settings.Global.getInt(r, "adb_wifi_enabled", 0) != 0;
+        }
+
+        /**
+         * The settings say debugging is off: the dialog only if port 5555 is closed too (firmware whose ADB listens
+         * with the setting off still switches, and *Original* must never be held back by a setting). Off the UI thread.
+         */
+        private void switchOrAsk(String mode) {
+            new Thread(() -> {
+                boolean open = Adb.listening();
+                post(() -> {
+                    if (!open) askDebugging();
+                    else if (screen == HOME_CHOICE && !busy()) startSwitch(mode);
+                });
+            }, "AdbPort").start();
+        }
+
+        private void startSwitch(String mode) {
+            requestedAt = HomeMode.request(getContext(), mode);
+            pendingAt = SystemClock.uptimeMillis();
+            stalled = false;
+            screen = MAIN;
+            focus = 0;
+            for (Spring s : pop) s.snap(0);
+            invalidate();
+            spoken.focusMoved();
         }
 
         /** Debugging is off: offers the TV's Developer options, where it is turned on. */
@@ -2521,7 +2551,7 @@ public class SettingsActivity extends Activity {
                 boolean already = wantFree ? freeActive() : HomeMode.ORIGINAL.equals(state.optString("mode", HomeMode.ORIGINAL));
                 if (!already && !busy() && !debuggingOn(c)) {
                     // Both ways go through the TV's own debugging: with it off the switch can only fail.
-                    askDebugging();
+                    switchOrAsk(wantFree ? HomeMode.FREE : HomeMode.ORIGINAL);
                     return;
                 }
                 if (!already && !busy()) {

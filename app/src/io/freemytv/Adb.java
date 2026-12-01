@@ -67,6 +67,16 @@ final class Adb implements Closeable {
         out = socket.getOutputStream();
     }
 
+    /** Whether anything listens on the TV's ADB port: a bare connection, no handshake (so nothing shows on the TV). */
+    static boolean listening() {
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress("127.0.0.1", 5555), 1000);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
     /** Connects and authenticates. If the TV doesn't know our key yet, waits up to `approvalMs` for you to accept. */
     static Adb connect(Context c, int approvalMs, Approval approval) throws IOException {
         KeyPair keys = keys(c);
