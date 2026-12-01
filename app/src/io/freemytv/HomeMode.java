@@ -679,7 +679,7 @@ final class HomeMode {
                 }
             }
             wakeWatch(adb, true);
-            watchBack(c, adb);
+            regrantWatch(c, adb);
             notice(c, Capabilities.screensaver(c)
                     ? Ui.trf("Free My TV is on: new home screen and screensaver, {n} apps turned off.", "n", disabled.size())
                     : Ui.trf("Free My TV is on: new home screen, {n} apps turned off.", "n", disabled.size()));
@@ -1188,7 +1188,7 @@ final class HomeMode {
      * Continue Watching reads Android TV's Watch Next list, which needs READ_TV_LISTINGS. It is granted only when you
      * pick Continue Watching (Home Settings asks this from :home), through the TV's own ADB so the TV doesn't ask;
      * if that fails, Home Settings falls back to Android's own permission dialog. The switch to Free My TV mode grants
-     * it again while Continue Watching is still picked (watchBack), since Original took it back.
+     * it again while Continue Watching is still picked (regrantWatch), since Original took it back.
      */
     static void requestWatchGrant(Context c) {
         ModeJob.schedule(c, ModeJob.GRANT_WATCH, null, 0);
@@ -1212,7 +1212,7 @@ final class HomeMode {
      * At the switch to Free My TV mode: Original took the permission back, and with Continue Watching still picked the
      * home screen would only say it's missing. Not picked, nothing is granted. It never fails the switch.
      */
-    private static void watchBack(Context c, Adb adb) {
+    private static void regrantWatch(Context c, Adb adb) {
         Prefs.reload();   // Home Settings saves from :home
         if (!Prefs.topContent().equals(Prefs.TOP_CONTINUE) || WatchNext.allowed(c)) return;
         try {
