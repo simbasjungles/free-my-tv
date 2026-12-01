@@ -60,6 +60,12 @@ final class HomeMode {
     static final boolean AMAZON = "Amazon".equalsIgnoreCase(Build.MANUFACTURER) || "Amazon".equalsIgnoreCase(Build.BRAND);
 
     /**
+     * XGIMI projectors (G0035, MediaTek, Google TV 11): the remote's focus button (F12, a global key for
+     * com.xgimi.xrmservice) turns Google TV's home screen back on, and Home opens it from then on (#544).
+     */
+    static final boolean XGIMI = "XGIMI".equalsIgnoreCase(Build.MANUFACTURER) || "XGIMI".equalsIgnoreCase(Build.BRAND);
+
+    /**
      * Where switching the home screen kept a TV from starting again, so the switch refuses Free My TV mode and a TV
      * already in it goes back to Original. Kalley 43G200 turns Google TV's setup app back on at every start: without its
      * home screen the next start looped at the logo, and that TV only came back with a USB reflash (CleanYourTV,
@@ -283,6 +289,7 @@ final class HomeMode {
         // HY300 projectors (Hotack, Allwinner H713; Amlogic txhd2): keystone and projection settings, the HDMI player,
         // Miracast receiver
         "com.htc.htcsettings", "com.softwinner.awlivetv", "com.softwinner.miracastReceiver", "com.softwinner.tcorrection",
+        "com.xgimi.xrmservice",                                                       // XGIMI: the remote's keys, focus, keystone
         // Amazon Fire TV: launcher, settings, setup, remote pairing, inputs, live TV, channel scan, OTA updates, Appstore
         // (every com.amazon.* is refused by mayTurnOff too)
         "com.amazon.tv.launcher", "com.amazon.firehomestarter", "com.amazon.tv.settings.v2", "com.amazon.tv.settings.core",
@@ -690,6 +697,37 @@ final class HomeMode {
     /** After an update of this app: complete Free My TV mode if anything is missing. */
     static void verify(Context c) {
         ModeJob.schedule(c, ModeJob.VERIFY, null, 0);
+    }
+
+    private static int homeBacks;
+    private static long homeBacksSince;
+
+    /**
+     * A package changed (:home's LauncherApps callback). On XGIMI, Google TV's home screen turned back on gets the boot
+     * check's treatment (verifyNow) a few seconds later, so Home stays ours (#544). In the first 3 minutes after a start
+     * it waits until then (the boot check runs first), never for our own disable, and at most 10 times an hour, in case
+     * something turns it on again as soon as it goes off (a projector in standby keeps :home for days). A separate job,
+     * so a check already running isn't cut short.
+     */
+    static void packageChanged(Context c, String pkg) {
+        if (!XGIMI || !packageOf(GOOGLE_HOME).equals(pkg)) return;
+        long now = SystemClock.elapsedRealtime();
+        if (homeBacksSince == 0 || now - homeBacksSince > 3_600_000) {
+            homeBacksSince = now;
+            homeBacks = 0;
+        }
+        if (homeBacks >= 10) return;
+        int state;
+        try {
+            state = c.getPackageManager().getApplicationEnabledSetting(pkg);
+        } catch (IllegalArgumentException e) {   // not installed
+            return;
+        }
+        if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+                || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) return;
+        homeBacks++;
+        AppLog.w("Google TV's home screen was turned back on: checking Free My TV mode");
+        ModeJob.schedule(c, ModeJob.HOME_BACK, null, Math.max(5_000, 180_000 - now));
     }
 
     /**
