@@ -2507,13 +2507,15 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (q.isEmpty() || !canSearch()) return;
         showToast(Ui.trf("Looking for “{words}”…", "words", q));
         int run = ++searchRun;
-        recs.search(q, list -> {
+        recs.search(q, (list, error) -> {
             if (run != searchRun || !isAttachedToWindow()) return;   // Home came first, or a newer home screen took its place
-            if (reordering) cancelReorder(true);   // the tab coming in moves the top buttons' places
             if (list.isEmpty()) {
-                showToast(Ui.trf("None of your apps has “{words}”.", "words", q));
+                showToast(error != null ? error : Ui.trf("None of your apps has “{words}”.", "words", q));
                 return;
             }
+            if (reordering) cancelReorder(true);   // the tab coming in moves the top buttons' places
+            closeMenu(false);   // the focus goes to the titles: nothing stays open over them
+            if (recents != null) recents.close();
             if (sheetOpen) closeSheet();
             if (drawerOpen) closeDrawer();
             searchPicks = list;
@@ -2549,7 +2551,24 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         searchWords = words;
         if (words == null) searchPicks = new ArrayList<>();
         tabKinds = words == null ? TAB_KIND : SEARCH_KIND;
+        int was = tabCount, last = topFocus.length - 1;
         tabCount = tabKinds.length;
+        // The round buttons come after the tabs: each keeps its own focus spring (and the focus its button) as the
+        // tab comes or goes, or a neighbor would flash as focused.
+        if (tabCount > was) {
+            Spring spare = topFocus[last];
+            System.arraycopy(topFocus, was, topFocus, was + 1, last - was);
+            spare.snap(0);
+            topFocus[was] = spare;
+            if (topIndex >= was) topIndex++;
+        } else if (tabCount < was) {
+            Spring gone = topFocus[tabCount];
+            System.arraycopy(topFocus, was, topFocus, tabCount, last - tabCount);
+            gone.snap(0);
+            topFocus[last] = gone;
+            if (topIndex >= was) topIndex--;
+            else if (topIndex == tabCount) topIndex = 0;   // it was on the tab that went
+        }
         tabsGeneration = -1;   // the names again
         layoutLight();
         heroDirty = statusDirty = true;   // the tabs are drawn in the hero's layer, the round buttons in the status's

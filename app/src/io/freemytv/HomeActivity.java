@@ -187,7 +187,12 @@ public class HomeActivity extends Activity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != VOICE) return;
-        java.util.List<String> words = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        java.util.List<String> words = null;
+        try {
+            words = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        } catch (RuntimeException e) {   // another app's extras: a class of its own in them must not count as our crash
+            AppLog.w("voice search: unreadable result, " + e.getClass().getSimpleName());
+        }
         AppLog.w("voice search: result " + resultCode + ", " + (words == null ? "no words" : words.size() + " results"));
         if (resultCode != RESULT_OK || home == null) return;
         if (words != null && !words.isEmpty()) home.search(words.get(0));

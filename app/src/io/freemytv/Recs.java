@@ -56,6 +56,7 @@ final class Recs {
         String tag;             // Trakt: "Up next: S2 E5", "On your watchlist"…, first in the meta; else null
         int mine;               // Trakt: PROGRESS, LIKED (watchlist, recommended) or 0 (TMDB's)
         boolean detailed;
+        boolean asked;          // found by a voice search: its title stays out of the log, as the words do
         java.io.File photo;     // one of your own photos (Photos): no title, no caption
     }
 
@@ -702,15 +703,19 @@ final class Recs {
 
     // MARK: - Voice search (HomeView.search)
 
+    /** A voice search's answer, on the main thread: the titles (none: no app has it), or why TMDB couldn't be asked. */
+    interface Found { void onFound(List<Pick> titles, String error); }
+
     /**
      * Titles for what was said ("dune", "tom hanks"): TMDB's search, a person standing for what they're known for, and
      * only what one of the TV's services has, Prefs.cards() at most in TMDB's order. Cartoons too, even with them
-     * hidden from the picks: they were asked for. `done` gets them on the main thread. The words go only to TMDB, and
-     * never to the log.
+     * hidden from the picks: they were asked for. The words go only to TMDB, and never to the log (nor do the titles
+     * found: Pick.asked). With a Watchmode key the titles shown get their page's link as the picks do, after `done`.
      */
-    void search(String words, java.util.function.Consumer<List<Pick>> done) {
+    void search(String words, Found done) {
         searchIo.execute(() -> {
             List<Pick> out = new ArrayList<>();
+            String error = null;
             try {
                 JSONArray results = get("/search/multi?include_adult=false&language=" + lang() + "&query="
                         + URLEncoder.encode(words, "UTF-8")).getJSONArray("results");
@@ -727,21 +732,36 @@ final class Recs {
                     }
                 }
                 Set<String> seen = new HashSet<>();
-                int max = Math.min(MAX_CARDS, Prefs.cards());
+                int max = Math.min(MAX_CARDS, Prefs.cards()), tried = 0, failed = 0;
+                IOException last = null;
                 for (int i = 0; i < todo.size() && out.size() < max; i++) {
                     Pick p = todo.get(i);
                     if (!seen.add(key(p))) continue;
+                    p.asked = true;
+                    tried++;
                     try {
                         fetchDetails(p);
+                    } catch (IOException e) {
+                        failed++;
+                        last = e;
+                        continue;
                     } catch (Exception e) {
                         continue;
                     }
                     if (p.pkg != null) out.add(p);
                 }
+                if (tried > 0 && failed == tried) throw last;   // the network went: not "none of your apps has it"
+            } catch (IOException e) {   // as checkKey says it; these messages name the host at most, never the request
+                error = REJECTED.equals(e.getMessage()) ? Ui.tr("TMDB refused this key.")
+                        : Ui.trf("Couldn't reach TMDB: {error}", "error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                AppLog.w("voice search: " + e.getClass().getSimpleName());   // not the message, to be sure
             } catch (Exception e) {
+                error = Ui.trf("Couldn't reach TMDB: {error}", "error", e.getClass().getSimpleName());
                 AppLog.w("voice search: " + e.getClass().getSimpleName());   // not the message: it can hold the words
             }
-            main.post(() -> done.accept(out));
+            String why = error;
+            main.post(() -> done.onFound(out, why));
+            for (Pick p : out) findLink(p);   // 2 Watchmode requests a title the first time, as for a pick; then kept
         });
     }
 
@@ -1443,7 +1463,7 @@ final class Recs {
             while (bounds.outWidth / (opts.inSampleSize * 2) >= Backdrop.W) opts.inSampleSize *= 2;
             Bitmap b = BitmapFactory.decodeFile(f.getPath(), opts);
             if (b == null) throw new IOException("unreadable image");
-            AppLog.w("backdrop \u201c" + p.title + "\u201d: " + bounds.outWidth + "×" + bounds.outHeight + " → " + Backdrop.W + "×" + Backdrop.H);
+            AppLog.w("backdrop " + (p.asked ? "of a voice search's title" : "\u201c" + p.title + "\u201d") + ": " + bounds.outWidth + "×" + bounds.outHeight + " → " + Backdrop.W + "×" + Backdrop.H);
             boolean forLight = light;
             Backdrop backdrop = Backdrop.make(b, forLight);
             if (forLight != light) return;   // the design changed midway: this one is stale
