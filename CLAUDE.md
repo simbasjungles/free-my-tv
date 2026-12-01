@@ -600,8 +600,10 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   Google TV 14). A TV's own recognizer joins `RECOGNIZERS`; `<queries>` lists the action so Android 11+ shows them.
   No RECORD_AUDIO: the recognizer listens. Without one, or without a TMDB key, the row is Unavailable
   (`Capabilities.NEED_VOICE`). The words go only to TMDB (`Recs.search`, on its own thread, `/search/multi`, a person
-  standing for what they're known for) and never to the log. The results are a 4th tab (`HomeView.tabCount`: the
-  round buttons' indexes come after the tabs, so never a literal 3) until Home. TCL's RC923 remote sends no key
+  standing for what they're known for) and never to the log, nor do the titles found (`Pick.asked`); with a Watchmode
+  key the ones shown get their link as picks do, and a TMDB failure is said as one, not as "no app has it". The results
+  are a 4th tab (`HomeView.tabCount`: the round buttons' indexes come after the tabs, so never a literal 3, and
+  `setSearchTab` moves their focus springs along) until Home. TCL's RC923 remote sends no key
   for its mic (Google's remote service takes it over Bluetooth), so nothing catches it; its `.kl` maps SEARCH,
   VOICE_ASSIST and ASSIST, which other remotes may send. Only that TCL has run it so far.
 - HY300 projectors (Hotack, Allwinner H713, Android 11 tested; the build claims to be an `askey`/`adt3`): the stock
