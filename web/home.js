@@ -758,6 +758,9 @@
     drawerItems.push({label: tr('All Apps'), symbol: 'apps', run: openApps});
     drawerItems.push({label: tr('Home Settings'), symbol: 'settings', run: openSettings});
     if (TV.canOpenSettings) drawerItems.push({label: tr('TV Settings'), symbol: 'tv_settings', run: tvSettings});
+    // samsung_hub_shortcut: where another tool made Free My TV the TV's Home app, the Home key no longer opens Smart
+    // Hub, so the drawer keeps a way to it. A product name: not translated.
+    if (TV.canOpenHub) drawerItems.push({label: 'Smart Hub', symbol: 'home', run: smartHub});
     var n = drawerItems.length, gap = 18, groupGap = 56, groups = drawerInputs > 0 && drawerInputs < n ? 2 : 1;
     var tw = Math.min(230, (1760 - Math.max(0, n - groups) * gap - (groups - 1) * groupGap) / Math.max(1, n));
     var xPos = 80;
@@ -1690,6 +1693,13 @@
   function tvSettings() {
     TV.settings(function (ok) {
       if (!ok) toast(tr("Couldn't open TV Settings"));
+    });
+  }
+
+  function smartHub() {
+    lookingUp = '';
+    TV.smartHub(function (ok) {
+      if (!ok) toast(trf("Couldn't open {app}.", {app: I18N.name('Smart Hub')}));
     });
   }
 

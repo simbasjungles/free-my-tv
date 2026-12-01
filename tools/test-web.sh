@@ -11,3 +11,4 @@ node tests/WebosAppListTest.js
 node tests/WebInputsTest.js
 node tests/WebKidsTest.js
 node tests/WebHomeButtonTest.js
+node tests/WebHubTest.js

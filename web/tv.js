@@ -225,6 +225,10 @@ var TV = (function () {
   // Samsung's live TV viewer: it shows whichever source the TV is on (the antenna, or the HDMI picked here).
   var SAMSUNG_VIEWER = 'org.tizen.tv-viewer';
 
+  // Smart Hub's own home screen, as an app (samsung_hub_shortcut). Opened from a drawer entry on a 2023 CU7000 (Tizen 9)
+  // where another tool had made Free My TV the Home app; a TV without it answers with an error, and the drawer says so.
+  var SAMSUNG_HUB = 'com.samsung.tv.csfs';
+
   var SAMPLE = [
     ['netflix', 'Netflix', '#E50914'], ['youtube.leanback.v4', 'YouTube', '#FF0033'], ['amazon', 'Prime Video', '#1A98FF'],
     ['com.disney.disneyplus-prod', 'Disney+', '#1838C8'], ['com.hbo.hbomax', 'Max', '#6C3BE0'],
@@ -795,6 +799,16 @@ var TV = (function () {
     /** Samsung: Home pressed in an app opened from here can bring Free My TV back (Home Settings > Home button). */
     canReturnHome: canReturn,
     returnHome: function (on) { back.on = canReturn && !!on; if (!back.on) stopWatch(); },
+
+    /** Samsung, a build made with samsung_hub_shortcut=true: the drawer has a Smart Hub button. */
+    canOpenHub: samsung && (window.CONFIG || {}).smartHub === true,
+    /** Opens Samsung's own home screen; done(ok). Never watched for the Home button (watchBack): Free My TV would come
+     *  back over whatever the person opens from Smart Hub. */
+    smartHub: function (done) {
+      stopWatch();
+      if (samsung) samsungLaunch(SAMSUNG_HUB, done);
+      else if (done) done(false);
+    },
 
     /** Installed apps, as the TV's launcher lists them: [{id, title, icon, color}]. */
     apps: function (done) {
