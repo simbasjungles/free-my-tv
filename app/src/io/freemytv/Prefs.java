@@ -294,6 +294,10 @@ final class Prefs {
     static boolean statusIcons() { return sp().getBoolean("statusicons", false); }
     static void setStatusIcons(boolean on) { put("statusicons", on); }
 
+    /** Burn-in protection (BurnIn): the home screen and the settings step a few pixels every 90 s. Off until turned on. */
+    static boolean burnIn() { return sp().getBoolean("burnin", false); }
+    static void setBurnIn(boolean on) { put("burnin", on); }
+
     // MARK: - City
 
     static String city() { return sp().getString("city", Place.city()).trim(); }

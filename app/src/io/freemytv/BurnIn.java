@@ -6,6 +6,8 @@ import android.os.SystemClock;
  * Burn-in protection for the screens that stay still: the text, icons and cards step a few pixels every minute and a
  * half, around where they rest, so no bright edge stays on the same pixels of an OLED or plasma panel for hours. The
  * backgrounds don't move: they are gradients and photos, which are large and change on their own.
+ * Off until Home Settings' "Burn-in protection" turns it on (Prefs.burnIn): most TVs are LCDs, where a home screen
+ * that jumps every 90 s is all there is to it, and OLED TVs shift their own picture.
  */
 final class BurnIn {
     /** How long each position holds. */
@@ -18,9 +20,9 @@ final class BurnIn {
 
     private BurnIn() {}
 
-    /** Which position holds now. */
+    /** Which position holds now; always the resting place (0) while the protection is off. */
     static int step() {
-        return (int) ((SystemClock.uptimeMillis() / STEP_MS) % STEPS.length);
+        return Prefs.burnIn() ? (int) ((SystemClock.uptimeMillis() / STEP_MS) % STEPS.length) : 0;
     }
 
     /** A step's place at this screen's scale, in whole pixels: half a pixel would blur the text and the logos, which
