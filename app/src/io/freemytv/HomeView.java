@@ -10,12 +10,14 @@ import android.bluetooth.BluetoothHeadset;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
+import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Matrix;
@@ -27,6 +29,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.hardware.usb.UsbManager;
+import android.media.tv.TvContract;
 import android.media.tv.TvInputManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -438,6 +441,43 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         handler.postDelayed(reloadSoon, 500);
     }
 
+    // Apps write Watch Next as they go to the background, often a second after Home brought us back (#579): while
+    // Continue Watching shows, a change there reads the row again, once per burst.
+    private final ContentObserver watchObserver = new ContentObserver(handler) {
+        @Override public void onChange(boolean selfChange) {
+            if (!running || watchPending) return;
+            watchPending = true;
+            handler.postDelayed(watchSoon, 1000);
+        }
+    };
+    private final Runnable watchSoon = this::reloadWatching;
+    private boolean watchObserved, watchPending;
+
+    private void observeWatch(boolean on) {
+        if (on == watchObserved) return;
+        ContentResolver cr = getContext().getContentResolver();
+        try {
+            if (on) cr.registerContentObserver(TvContract.WatchNextPrograms.CONTENT_URI, true, watchObserver);
+            else cr.unregisterContentObserver(watchObserver);
+            watchObserved = on;
+        } catch (RuntimeException e) {   // the row is still read at every Home, as before
+            AppLog.w("continue watching observer: " + e.getMessage());
+        }
+    }
+
+    private void reloadWatching() {
+        watchPending = false;
+        if (!running) return;
+        final Context c = getContext().getApplicationContext();
+        LOADER.execute(() -> {
+            final boolean allowed = WatchNext.allowed(c);
+            final List<WatchNext.Item> w = WatchNext.load(c);
+            handler.post(() -> {
+                if (running && topMode.equals(Prefs.TOP_CONTINUE)) setTopContent(Prefs.TOP_CONTINUE, w, allowed);
+            });
+        });
+    }
+
     private final ConnectivityManager.NetworkCallback networkCallback = new ConnectivityManager.NetworkCallback() {
         @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
             setNetwork(caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ? 2
@@ -704,6 +744,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         Photos.importInbox(getContext(), ownReady);   // photos a computer just sent
         ImmichPhotos.syncIfDue(getContext(), ownReady);   // or a new choice from the Immich server, every 6 hours
         if (tvInputs != null) tvInputs.registerCallback(inputCallback, handler);
+        observeWatch(Prefs.topContent().equals(Prefs.TOP_CONTINUE) && WatchNext.allowed(getContext()));
         startStatus();
         handler.postDelayed(tick, 15_000);
         playing.start();
@@ -746,6 +787,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         handler.removeCallbacks(tick);
         handler.removeCallbacks(homeTick);
         handler.removeCallbacks(reloadSoon);
+        handler.removeCallbacks(watchSoon);
+        watchPending = false;
+        observeWatch(false);
         handler.removeCallbacks(bars);
         playing.stop();
         data.removeListener(this);
