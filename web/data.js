@@ -1,7 +1,8 @@
 /*
  * What the home screen shows, kept in localStorage so it opens with numbers:
  *  - the picks: what's trending this week and recent releases, only from the streaming apps on this TV (TMDB, with
- *    the person's own free key from config.properties), 3 per hour (up to 6 in Home Settings);
+ *    the person's own free key from config.properties), 3 per hour (up to 6 in Home Settings); without a key, and
+ *    only once switched on in Home Settings, the week's shows on those apps (TVmaze) instead;
  *  - weather, sunrise and sunset (Open-Meteo, every 30 min) and optional crypto prices (Binance, every 5 min).
  * Settings changed on the TV (Prefs) win over config.properties, as on Android. Built without a city (--generic), the
  * TV's time zone gives the city, and its country the currency and the region (zones.js).
@@ -94,6 +95,9 @@ var Prefs = (function () {
     tmdbKey: function () { return String(pick('tmdbKey', CONFIG.tmdbKey || '')).trim(); },
     /** True when the key in use was typed on the TV (Remove takes it back to config.properties'). */
     tmdbKeyOnTV: function () { return v.tmdbKey !== undefined; },
+    /** Home Settings > Picks without a key: shows from TVmaze while there's no TMDB key. Off until switched on there:
+     * it's one more service the TV talks to. */
+    keylessPicks: function () { return pick('keylessPicks', false) === true; },
     setCity: function (name, lat, lon) { v.city = name; v.latitude = lat; v.longitude = lon; save(); this.version++; },
     /** Streaming services (keys like "netflix") whose titles are left out of the picks: hide_services until switched on the TV. */
     serviceOff: function (key) { return pick('servicesOff', CONFIG.hideServices || []).indexOf(key) >= 0; },
@@ -599,10 +603,12 @@ var Data = (function () {
 
   /** This hour's picks (Prefs.cards()): movies ("movie"), shows ("tv") or both (null). */
   function now(kind) {
-    var list = [];
-    if (!KEY) return list;
+    var list = [], keyless = !KEY;
+    if (keyless && !Prefs.keylessPicks()) return list;
     for (var i = 0; i < picks.length; i++) {
       var p = picks[i];
+      // The other source's list (a key typed or removed a moment ago) isn't shown while this one's is on its way.
+      if ((p.source === 'tvmaze') !== keyless) continue;
       if ((kind === null || kind === p.kind) && (!p.detailed || (p.app && usable(p.app)))) list.push(p);
     }
     if (!list.length) return list;
@@ -773,9 +779,105 @@ var Data = (function () {
     });
   }
 
+  // MARK: - Picks without a key (TVmaze)
+  //
+  // TVmaze (tvmaze.com, data CC BY-SA 4.0) needs no account or key. Without a TMDB key, and only once switched on in
+  // Home Settings (Prefs.keylessPicks), the picks are the most popular shows with new episodes in the last week on the
+  // TV's streaming apps, with TVmaze's own wide background art. Shows only: TVmaze has no movies. Its titles and genres
+  // are in English, and it doesn't say which country's catalogue has a show of a worldwide service.
+
+  var MAZE = 'https://api.tvmaze.com';
+  var SKIP_TYPES = ['News', 'Talk Show', 'Sports', 'Variety', 'Game Show', 'Award Show', 'Panel Show'];
+
+  /** TVmaze's streaming channels by their whole name ("VRT MAX" isn't Max, "9Now" isn't NOW) → our service key. */
+  var MAZE_CHANNELS = {
+    'netflix': 'netflix', 'prime video': 'prime', 'amazon prime video': 'prime', 'disney+': 'disney', 'hulu': 'hulu',
+    'paramount+': 'paramount', 'peacock': 'peacock', 'globoplay': 'globoplay', 'hbo max': 'max', 'max': 'max',
+    'apple tv': 'appletv', 'apple tv+': 'appletv', 'jiohotstar': 'hotstar', 'disney+ hotstar': 'hotstar',
+    'crunchyroll': 'crunchyroll', 'now': 'now'
+  };
+
+  /** TVmaze's channel name (Netflix, Disney+, Apple TV, HBO Max…) → one of our services, or null. */
+  function mazeService(name) {
+    var n = String(name || '').toLowerCase();
+    if (!MAZE_CHANNELS.hasOwnProperty(n)) return null;
+    for (var i = 0; i < SERVICES.length; i++) if (SERVICES[i][1] === MAZE_CHANNELS[n]) return SERVICES[i];
+    return null;
+  }
+
+  /** A picture's address from TVmaze's answer, or '' unless it's on TVmaze's own image host, over https: it goes into
+   * the page's CSS as it is. */
+  function mazeImage(url) {
+    return typeof url === 'string' && /^https:\/\/static\.tvmaze\.com\/[\w\/.\-]+$/.test(url) ? url : '';
+  }
+
+  /**
+   * The background for a card and the screensaver. TVmaze keeps each one only as it was uploaded, many at 4K and
+   * beyond (a 5220 × 2980 one is 62 MB once decoded): the widest from 1280 to 1920; else the narrowest above that, up
+   * to 3840, but not on a TV with little memory (small); else the widest from 1000. '' when a show has none of those.
+   */
+  function mazeBackground(imgs, small) {
+    var best = '', top = 0;
+    for (var i = 0; imgs && i < imgs.length; i++) {
+      var im = imgs[i] || {}, r = im.resolutions && im.resolutions.original, w = r ? r.width : 0;
+      // TVmaze is edited by its users: an entry without its original mustn't throw out of the answer (the refresh
+      // would never end, and the picks, a key's too, would wait for a restart).
+      if (im.type !== 'background' || !r || !mazeImage(r.url)) continue;
+      var score = !(w >= 1000) || w > 3840 ? 0 : w < 1280 ? 10000 + w : w <= 1920 ? 30000 + w : small ? 0 : 20000 - w;
+      if (score > top) { top = score; best = r.url; }
+    }
+    return best;
+  }
+
+  function fetchMaze(done) {
+    var shows = {}, list = [], asks = [], failed = null;
+    // Each day twice: the country's own streaming channels (Hulu, Peacock, Globoplay…), then the worldwide ones
+    // (Netflix, Disney+, Apple TV…), which an empty country asks for. No country at all would be every country's.
+    for (var d = 0; d < 7; d++) { asks.push(day(-d) + '&country=' + REGION); asks.push(day(-d) + '&country='); }
+    each(asks, function (date, next) {
+      get(MAZE + '/schedule/web?date=' + date, {}, function (err, eps) {
+        if (err) failed = err;
+        for (var i = 0; !err && eps && i < eps.length; i++) {
+          var sh = eps[i] && eps[i]._embedded && eps[i]._embedded.show;
+          if (!sh || !sh.id || !sh.name || shows[sh.id]) continue;
+          var sv = mazeService(sh.webChannel && sh.webChannel.name);
+          if (!sv || !usable(sv[1])) continue;
+          if (SKIP_TYPES.indexOf(sh.type) >= 0) continue;   // news, talk, sports…: not what "picks" are for
+          if (Prefs.hideAnimation() && (sh.type === 'Animation' || (sh.genres || []).indexOf('Anime') >= 0)) continue;
+          shows[sh.id] = true;
+          list.push({sh: sh, sv: sv});
+        }
+        next();
+      });
+    }, function () {
+      list.sort(function (a, b) { return (b.sh.weight || 0) - (a.sh.weight || 0) || a.sh.id - b.sh.id; });
+      var out = [];
+      each(list.slice(0, 20), function (c, next) {
+        get(MAZE + '/shows/' + encodeURIComponent(c.sh.id) + '/images', {}, function (err, imgs) {
+          var back = err ? '' : mazeBackground(imgs, TV.lite);
+          if (back) {
+            var meta = [tr('Series')];
+            // TVmaze's genres are English words: only where the screen is in English.
+            if (I18N.lang === 'en' && c.sh.genres && c.sh.genres.length) meta.push(String(c.sh.genres[0]));
+            meta.push(I18N.name(c.sv[4]));
+            // source: not a TMDB title, so no TMDB-id links (Nuvio, Watchmode): it opens its streaming app
+            out.push({id: 'maze' + c.sh.id, source: 'tvmaze', kind: 'tv', title: String(c.sh.name), backdrop: back,
+              poster: mazeImage(c.sh.image && c.sh.image.medium), meta: meta.join(' · '), app: c.sv[1], service: c.sv[4],
+              detailed: true});
+          }
+          next();
+        });
+      }, function () {
+        if (!out.length) { done(failed || new Error('TVmaze had no new episodes on the TV\'s apps this week')); return; }
+        picks = out;
+        done(null);
+      });
+    });
+  }
+
   /** Fetches the list when stale (6 h, a new period of the day, language, key or apps), then this hour's details. */
   function refreshRecs() {
-    if (!KEY || fetchingRecs || !installed.length) return;
+    if ((!KEY && !Prefs.keylessPicks()) || fetchingRecs || !installed.length) return;
     var t = Date.now(), p = hourPeriod(new Date()), st = sourceStamp();
     if (st === stamp && failedAt && t - failedAt < 10 * 60000 && t >= failedAt) return;
     var stale = st !== stamp || p !== period || t - listAt > 6 * 3600000 || t < listAt || !picks.length || listLang !== I18N.lang;
@@ -795,7 +897,7 @@ var Data = (function () {
       each(todo, function (x, next) { details(x, function () { next(); }); }, function () { finish(null); });
     }
     if (stale) {
-      fetchList(function (err) {
+      (KEY ? fetchList : fetchMaze)(function (err) {
         if (err) { finish(err); return; }
         listAt = Date.now();
         period = p;
@@ -852,13 +954,16 @@ var Data = (function () {
     get pricesAt() { return pricesAt; },
     activeCoins: activeCoins,
     hasKey: function () { return !!KEY; },
+    /** Without a key: TVmaze's picks are on (Home Settings > Picks without a key) and have come. Shows only, so no tabs. */
+    showsOnly: function () { return !KEY && now(null).length > 0; },
     checkKey: checkKey,
-    /** A key typed (or removed) on the TV: the picks come again with it, or go. */
+    /** A key typed (or removed) on the TV, or the picks without one switched: the picks come again, or go. */
     keyChanged: function () { KEY = Prefs.tmdbKey(); recsError = ''; failedAt = 0; refreshRecs(); changed(); },
     recsError: function () { return recsError; },
     picks: now,
     showcase: all,
-    image: function (path, size) { return path ? 'https://image.tmdb.org/t/p/' + (size || 'w1280') + path : ''; },
+    /** TMDB's pictures are paths, at the size asked for; TVmaze's are whole addresses, kept only at one size. */
+    image: function (path, size) { return !path ? '' : path.charAt(0) === '/' ? 'https://image.tmdb.org/t/p/' + (size || 'w1280') + path : mazeImage(path); },
 
     /** Night at the location: from sunset to sunrise (the last forecast; without one, 6:00 and 18:00). */
     isNight: function (at) {
