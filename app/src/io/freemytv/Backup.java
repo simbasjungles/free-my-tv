@@ -101,14 +101,16 @@ final class Backup {
         }
     }
 
-    /** Reads the file and applies it. Returns how many settings it changed, or -1 if there is no usable file. */
-    static int restore(Context c) {
-        JSONObject all = read(file(c));
+    /**
+     * Applies a file that read() gave. Returns how many settings it took, or -1 without one. Called where the rows'
+     * own setters are (the settings screen's thread); the caller then does what those rows do after a change.
+     */
+    static int apply(Context c, JSONObject all) {
         if (all == null) return -1;
         JSONObject settings = all.optJSONObject("settings");
         int changed = 0;
+        String languageWas = Prefs.language();
         SharedPreferences.Editor ed = Prefs.store().edit();
-        String language = null;
         for (String key : BackupRules.managed()) {   // what the file doesn't name goes back to its default
             if (!settings.has(key)) ed.remove(key);
         }
@@ -121,10 +123,12 @@ final class Backup {
                 Set<String> set = packages(v);
                 if (set != null) { ed.putStringSet(key, set); changed++; } else ed.remove(key);
             } else if (BackupRules.ok(key, v, Arrays.asList(Ui.languages()), Recs.MAX_CARDS, SleepOverlay.PLACES)) {
+                // A Xiaomi TV's remote sends one Home press as a burst, which would read as two: Home Settings doesn't
+                // offer "home" there, and a file from another TV doesn't bring it.
+                if (key.equals("recents") && v.equals("home") && RemoteKeys.XIAOMI) v = "drawer";
                 if (v instanceof Boolean) ed.putBoolean(key, (Boolean) v);
                 else if (v instanceof Integer) ed.putInt(key, (Integer) v);
                 else ed.putString(key, (String) v);
-                if (key.equals("language")) language = (String) v;
                 changed++;
             }
         }
@@ -136,19 +140,37 @@ final class Backup {
             for (String key : BackupRules.city()) ed.remove(key);
         }
         ed.apply();
-        JSONObject remote = all.optJSONObject("remoteKeys");
-        if (remote == null) {
-            Prefs.clearKeys();   // none saved when the file was made: every button does its default
-        } else {
-            for (int code : Prefs.KEYS) {   // only the buttons this TV's remote has
-                String name = String.valueOf(code);
-                String app = remote.has(name) && !remote.isNull(name) ? remote.optString(name, null) : null;
-                if (BackupRules.keyApp(app) && Prefs.setKeyApp(code, app)) changed++;
-            }
-        }
+        changed += remoteKeys(c, all.optJSONObject("remoteKeys"));
         Prefs.changed();
-        if (language != null) Ui.applyLanguage();
+        if (!Prefs.language().equals(languageWas)) Ui.applyLanguage();   // also when the file names none: back to the default
         return changed;
+    }
+
+    /** Remote Buttons from the file, written once; the key service then follows them, as after a change on their screen. */
+    private static int remoteKeys(Context c, JSONObject remote) {
+        if (remote == null) {   // none saved when the file was made: every button does its default
+            if (Prefs.hasSavedKeys()) {
+                Prefs.clearKeys();
+                HomeMode.ensureRemoteService(c, 3_000);
+            }
+            return 0;
+        }
+        Set<String> codes = new HashSet<>();
+        for (Iterator<String> it = remote.keys(); it.hasNext(); ) codes.add(it.next());
+        // Another remote's buttons (or a TV without any of ours) leave this TV's as they are.
+        if (!RemoteKeys.supported() || !BackupRules.sameRemote(codes, Prefs.KEYS)) return 0;
+        String[] apps = new String[Prefs.KEYS.length];
+        int taken = 0;
+        for (int i = 0; i < apps.length; i++) {
+            String name = String.valueOf(Prefs.KEYS[i]);
+            String app = remote.isNull(name) ? null : remote.optString(name, null);
+            boolean good = BackupRules.keyApp(app);
+            apps[i] = good ? app : Prefs.keyApp(Prefs.KEYS[i]);
+            if (good) taken++;
+        }
+        if (!Prefs.setKeyApps(apps)) return 0;
+        HomeMode.ensureRemoteService(c, 3_000);
+        return taken;
     }
 
     private static String text(JSONObject o, String key) {

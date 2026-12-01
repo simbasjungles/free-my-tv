@@ -2,6 +2,7 @@ package io.freemytv;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -87,5 +88,16 @@ final class BackupRules {
     /** What a Remote Buttons key may open: nothing (""), a package, or one of Free My TV's own screens ("pkg#panel"). */
     static boolean keyApp(String s) {
         return s != null && KEY_APP.matcher(s).matches();
+    }
+
+    /**
+     * Whether a file's Remote Buttons are this TV's remote's: the same key codes, no more and no fewer. The same code is
+     * another button on another brand's remote: BUTTON_4 is Netflix on a Google TV Streamer and the Mi button, the only
+     * way home, on a Xiaomi TV whose remote has no Home button.
+     */
+    static boolean sameRemote(Collection<String> fileCodes, int[] keys) {
+        if (fileCodes.size() != keys.length) return false;
+        for (int key : keys) if (!fileCodes.contains(String.valueOf(key))) return false;
+        return true;
     }
 }

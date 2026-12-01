@@ -697,10 +697,16 @@ final class Prefs {
         }
     }
 
-    /** Whether it was saved. */
-    static boolean setKeyApp(int keyCode, String pkg) {
+    static void setKeyApp(int keyCode, String pkg) {
         StringBuilder sb = new StringBuilder();
         for (int key : KEYS) sb.append(key).append('=').append(key == keyCode ? pkg : keyApp(key)).append('\n');
+        if (writeKeys(sb.toString())) version++;
+    }
+
+    /** Every button at once, in KEYS' order (Backup): one write. Whether it was saved. */
+    static boolean setKeyApps(String[] apps) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < KEYS.length; i++) sb.append(KEYS[i]).append('=').append(apps[i]).append('\n');
         boolean saved = writeKeys(sb.toString());
         if (saved) version++;
         return saved;

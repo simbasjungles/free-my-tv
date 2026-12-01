@@ -46,6 +46,14 @@ public final class BackupRulesTest {
                 "package names");
         check(BackupRules.keyApp("") && BackupRules.keyApp("com.netflix.ninja") && BackupRules.keyApp("io.freemytv#panel")
                 && !BackupRules.keyApp("a b") && !BackupRules.keyApp(null), "what a remote button may open");
+        int[] streamer = {190, 191, 313}, xiaomi = {191, 190, 192, 200, 188, 203, 198, 197, 199};
+        check(BackupRules.sameRemote(Arrays.asList("190", "191", "313"), streamer)
+                && BackupRules.sameRemote(new java.util.HashSet<>(Arrays.asList("313", "191", "190")), streamer)
+                && !BackupRules.sameRemote(Arrays.asList("190", "191", "313"), xiaomi)
+                && !BackupRules.sameRemote(Arrays.asList("190", "191"), streamer)
+                && !BackupRules.sameRemote(Arrays.asList("190", "191", "313", "4062"), streamer)
+                && !BackupRules.sameRemote(Arrays.asList("190", "191", "x"), streamer)
+                && !BackupRules.sameRemote(Arrays.<String>asList(), streamer), "remote buttons only from the same remote");
         System.out.println("BackupRules: " + assertions + " assertions passed");
     }
 }

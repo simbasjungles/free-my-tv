@@ -1250,16 +1250,33 @@ public class SettingsActivity extends Activity {
             AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle(Ui.tr("Import settings"))
                     .setMessage(Ui.tr("Replace your choices with the ones in the settings file? Keys and photos stay as they are."))
-                    .setPositiveButton(Ui.tr("Import"), (d, which) -> {
-                        int n = Backup.restore(getContext());
-                        HomeData.get(getContext()).settingsChanged();
-                        say(n < 0 ? Ui.tr("That isn't a Free My TV settings file.") : Ui.trf("Restored {n} settings.", "n", n));
-                        invalidate();
-                        spoken.focusMoved();
-                    })
+                    .setPositiveButton(Ui.tr("Import"), (d, which) -> importSettings())
                     .setNegativeButton(Ui.tr("Cancel"), null)
                     .show();
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();   // one stray OK keeps what is there
+        }
+
+        /** The file is read on a worker thread; its choices are applied here, followed by what each row does after a change. */
+        private void importSettings() {
+            Context c = getContext().getApplicationContext();
+            new Thread(() -> {
+                JSONObject file = Backup.read(Backup.file(c));
+                handler.post(() -> {
+                    boolean icons = Prefs.statusIcons();
+                    int n = Backup.apply(c, file);
+                    if (n >= 0) {
+                        HomeData.get(c).settingsChanged();
+                        SleepOverlay.update(c);   // the pill's place, glass and language
+                        if (Prefs.statusIcons() && !icons) requestBluetooth();
+                        watchPickPending = true;   // Continue Watching may have come on: its permission, as from its row
+                        commitWatch();
+                        whyRows = null;   // the Quotes widget may have changed, and the language
+                    }
+                    say(n < 0 ? Ui.tr("That isn't a Free My TV settings file.") : Ui.trf("Restored {n} settings.", "n", n));
+                    invalidate();
+                    spoken.focusMoved();
+                });
+            }, "import-settings").start();
         }
 
         private void say(String text) {
