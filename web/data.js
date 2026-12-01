@@ -643,7 +643,7 @@ var Data = (function () {
 
   var cache = stored('recs') || {};
   var picks = cache.picks || [], listAt = cache.listAt || 0, period = cache.period, listLang = cache.lang || '', stamp = cache.stamp || '';
-  var fetchingRecs = false, failedAt = 0, recsError = '';
+  var fetchingRecs = false, failedAt = 0, failedFor = '', recsError = '';
 
   function saveRecs() { store('recs', {picks: picks, listAt: listAt, period: period, lang: listLang, stamp: stamp}); }
 
@@ -854,16 +854,15 @@ var Data = (function () {
   function refreshRecs() {
     if (!KEY || fetchingRecs || !installed.length) return;
     var t = Date.now(), p = hourPeriod(new Date()), st = sourceStamp();
-    if (st === stamp && failedAt && t - failedAt < 10 * 60000 && t >= failedAt) return;
+    if (st === failedFor && failedAt && t - failedAt < 10 * 60000 && t >= failedAt) return;
     var stale = st !== stamp || p !== period || t - listAt > 6 * 3600000 || t < listAt || !picks.length || listLang !== I18N.lang;
     var wanted = all(), missing = false;
     for (var i = 0; i < wanted.length; i++) missing = missing || !wanted[i].detailed;
     if (!stale && !missing) return;
     fetchingRecs = true;
-    stamp = st;
     function finish(err) {
       fetchingRecs = false;
-      if (err) { recsError = err.message; failedAt = Date.now(); } else { recsError = ''; failedAt = 0; }
+      if (err) { recsError = err.message; failedAt = Date.now(); failedFor = st; } else { recsError = ''; failedAt = 0; }
       saveRecs();
       changed();
     }
@@ -874,6 +873,9 @@ var Data = (function () {
     if (stale) {
       fetchList(function (err) {
         if (err) { finish(err); return; }
+        // Only a list that came takes the new stamp: after a failed fetch the old one is asked again in 10 minutes,
+        // not in 6 hours (with kids_picks nothing of the old list shows until then).
+        stamp = st;
         listAt = Date.now();
         period = p;
         listLang = I18N.lang;
