@@ -62,47 +62,25 @@ final class HomeMode {
     static final boolean BRICKS = "R3_GTV".equals(Build.DEVICE) || huawei();
 
     /**
-     * CVTE boards (issue #574, opção C): the firmware sends the boot Home as MAIN + HOME + COMMON_HOME and says so in
-     * ro.CVT_EN_COMMON_HOME_INTENT. Here the switch may turn the stock launcher off, but only when this app's home
-     * screen is direct-boot-aware and answers that intent (BootHome.ready). Other boards keep the refusal above.
+     * CVTE firmware that starts its Home, at boot and from the Home button, as MAIN + HOME + COMMON_HOME and says so in
+     * this property (an HQ Screen HQS32NKHM, Hi3751V352E, Android 14; CleanYourTV's notes show it on Sankey, Vision and
+     * X-Vision sets too). With the stock launcher off no Home answers that intent before the first unlock, and the TV
+     * stops at its logo with ADB closed (#574). There the switch refuses unless a direct-boot-aware Home of ours
+     * answers it (BootHome.ready), which no build has yet (#578), and the boot check takes a TV already in Free My TV
+     * mode back to Original.
      */
-    private static Boolean bootHomeCache;
-
-    /** The CVTE flag: true or false once read, null when it can't be read (then the caller checks anyway). */
-    static synchronized Boolean bootHomeKnown() {
-        if (bootHomeCache == null) {
-            String value = "";
-            Process p = null;
-            try {
-                p = new ProcessBuilder("getprop", "ro.CVT_EN_COMMON_HOME_INTENT").redirectErrorStream(true).start();
-                // Wait first, with a timeout; the output is one short line, so the pipe can't fill up meanwhile.
-                if (!p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) || p.exitValue() != 0) {
-                    return null;   // not cached: the next call reads it again
-                }
-                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
-                    String line = r.readLine();
-                    value = line == null ? "" : line.trim();
-                }
-            } catch (IOException | RuntimeException e) {
-                return null;
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return null;
-            } finally {
-                if (p != null && p.isAlive()) p.destroy();
-            }
-            bootHomeCache = !BRICKS && "1".equals(value);
-        }
-        return bootHomeCache;
-    }
-
-    static boolean bootHome() {
-        return Boolean.TRUE.equals(bootHomeKnown());
-    }
+    static final String BOOT_HOME_FLAG = "ro.CVT_EN_COMMON_HOME_INTENT";
 
     /** The query that shows whether the boot intent reaches this app's home screen (BootHome.ready reads it). */
     static final String BOOT_HOME_QUERY = "cmd package query-activities -a android.intent.action.MAIN"
             + " -c android.intent.category.HOME -c android.intent.category.COMMON_HOME";
+
+    /** Asked through the TV's ADB, whose shell reads every property: without its own home screen this TV wouldn't start. */
+    private static boolean bootStalls(Adb adb) throws IOException {
+        String flag = adb.shell("getprop " + BOOT_HOME_FLAG);
+        if (!BootHome.flagged(flag)) return false;   // every other TV: one short answer, nothing else asked
+        return BootHome.stalls(flag, adb.shell(BOOT_HOME_QUERY), PKG + ".HomeActivity");
+    }
 
     /** Huawei's TVs and boxes, and anything on HarmonyOS (Huawei's BuildEx says so). */
     private static boolean huawei() {
@@ -222,6 +200,9 @@ final class HomeMode {
         "com.mediatek.android.tv.globalkeyoverlay", "com.cltv.fast", "com.mediatek.wwtv.mediaplayer",
         "com.mediatek.androidbox", "com.expressluck.facmenu", "com.express.at.factory.factorymanager",
         "com.at.factory.androidtvaidlservice", "com.cvte.tv.at", "com.cvte.tv.fac.aging", "com.express.fac.test",
+        // CVTE's own firmware (HQ Screen, Hi3751V352E; CleanYourTV's Vision list): TV API and sources, channel keys and
+        // TV settings, the input picker, TV service (its factory menu, com.cvte.fac.menu, is FACTORY's)
+        "com.cvte.tv.api.impl", "com.cvte.tv.setting", "com.cvte.tv.globalui", "com.cvte.tvservice",
         // Philco (Homwee/Changhong, MediaTek): picture tests, overlays, updates, factory menu (pairing is above)
         "com.mediatek.tv.factorykey", "com.mediatek.testpq", "com.mediatek.overlay.tvcenter",
         "com.mediatek.overlay.tvsettings", "com.homwee.overlay.tvservice", "com.homwee.synckey", "com.homwee.upgrade",
@@ -586,8 +567,7 @@ final class HomeMode {
             done(c, Ui.tr("On Fire TV the Home button belongs to Amazon's home screen. Free My TV stays an app here: open it from your apps."));
             return;
         }
-        Boolean cvte = bootHomeKnown();
-        if (BRICKS && !Boolean.TRUE.equals(cvte)) {
+        if (BRICKS) {
             done(c, bricksText());
             return;
         }
@@ -596,9 +576,11 @@ final class HomeMode {
             return;
         }
         try (Adb adb = connect(c, s)) {
-            // CVTE: nothing is turned off unless the boot Home is ready (R7). Checked first, before anything is saved.
-            if (!Boolean.FALSE.equals(cvte) && !BootHome.ready(adb.shell(BOOT_HOME_QUERY), PKG + ".HomeActivity")) {
-                throw new IOException(Ui.tr("this TV's boot screen isn't ready for Free My TV yet, so nothing changed. Keep the TV's own home screen."));
+            // CVTE's boot (#574): asked first, before anything is saved or turned off. The same words as BRICKS.
+            if (bootStalls(adb)) {
+                AppLog.w("the switch refused: this TV starts its Home with " + BOOT_HOME_FLAG + ", which only its own launcher answers");
+                done(c, bricksText());
+                return;
             }
             // The TV's own home screen and screensaver, recorded once (before ours replace them) so "original" restores
             // exactly what was there, on any brand.
@@ -947,18 +929,6 @@ final class HomeMode {
         }
     }
 
-    /** CVTE: does the boot Home answer the boot intent right now (over the TV's own ADB)? Null when it can't be asked. */
-    private static Boolean bootHomeReadyNow(Context c) {
-        try (Adb adb = Adb.connect(c, 10_000, null)) {
-            String out = adb.shell(BOOT_HOME_QUERY);
-            // No listing at all means the query didn't run: that is not an answer, so nothing is reverted.
-            if (out == null || !out.contains("ActivityInfo:")) return null;
-            return BootHome.ready(out, PKG + ".HomeActivity");
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
     /**
      * In Free My TV mode, checks that everything is still as we left it (the listed apps off, our home screen and
      * screensaver) and completes whatever is missing, with a notice. Runs after the TV boots (TV updates can turn
@@ -975,14 +945,7 @@ final class HomeMode {
                 save(app, s);
             } catch (JSONException ignored) {}
             if (!FREE.equals(s.optString("mode")) || AMAZON) return;
-            Boolean ready = bootHome() ? bootHomeReadyNow(app) : Boolean.TRUE;
-            if (Boolean.FALSE.equals(ready)) {
-                AppLog.w("Free My TV mode where the boot Home isn't ready: back to Original");
-                applyOriginal(app);
-                notice(app, Ui.tr("this TV's boot screen isn't ready for Free My TV yet, so nothing changed. Keep the TV's own home screen."));
-                return;
-            }
-            if (BRICKS && !bootHome()) {
+            if (BRICKS) {
                 // Switched by a version that still allowed it here: the TV's own home screen back before the next restart.
                 AppLog.w("Free My TV mode where the switch kept a TV from starting: back to Original");
                 applyOriginal(app);
@@ -990,7 +953,14 @@ final class HomeMode {
                 return;
             }
             List<String> fixed = new ArrayList<>();
+            boolean stalls = false;
+            verify:
             try (Adb adb = Adb.connect(app, 10_000, null)) {
+                // CVTE's boot (#574): asked before anything is completed, so the TV's home screen never goes off again there.
+                if (bootStalls(adb)) {
+                    stalls = true;
+                    break verify;   // Original opens its own connection: this one closes first
+                }
                 try {   // as the widget says: a TV update can take it back, and a take-back can have failed
                     nowPlaying(app, adb, !s.optBoolean("homeReverted") && nowPlayingOn());
                 } catch (IOException e) {
@@ -1128,6 +1098,12 @@ final class HomeMode {
                 notice(app, Ui.trf("Couldn't check Free My TV: {error}", "error", e.getMessage()));
                 return;
             }
+            if (stalls) {   // as where BRICKS says so, above
+                AppLog.w("Free My TV mode where the TV's start needs its own home screen: back to Original");
+                applyOriginal(app);
+                notice(app, bricksText());
+                return;
+            }
             if (!fixed.isEmpty()) {
                 notice(app, updated ? Ui.trf("The TV update turned back on {list}.", "list", String.join(", ", fixed))
                         : Ui.trf("Turned off what was missing: {list}.", "list", String.join(", ", fixed)));
@@ -1156,10 +1132,7 @@ final class HomeMode {
         String dreamPkg = packageOf(dream);
         // screensaver=false keeps the TV's own screensaver: then it stays on.
         if (Config.SCREENSAVER && dreamPkg != null && !dreamPkg.equals(PKG) && !dreamPkg.equals(homePkg)) out.add(dreamPkg);
-        for (String pkg : DEBLOAT) {
-            // CVTE boards keep what their live TV, input and factory menus need (see BootHome.keptOnCvte).
-            if (!(!Boolean.FALSE.equals(bootHomeKnown()) && BootHome.keptOnCvte(pkg))) out.add(pkg);
-        }
+        out.addAll(Arrays.asList(DEBLOAT));
         if (Config.DISABLE_ASSISTANT) out.addAll(Arrays.asList(ASSISTANT));
         return out;
     }

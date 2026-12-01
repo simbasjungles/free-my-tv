@@ -16,38 +16,49 @@ public class BootHomeTest {
                 + "        name=io.freemytv.App\n";
         String notAware = "    name=io.freemytv.HomeActivity\n"
                 + "      enabled=true exported=true directBootAware=false\n";
-        String stockOnly = "    name=com.cvte.tv.launcher.brhq.module.home.LaunchActivity\n"
-                + "      enabled=true exported=true directBootAware=true\n";
-        String none = "";
+        // In the shape of the listing below: an HQ Screen HQS32NKHM with its own launcher on, and with nothing left.
+        String stockOnly = "1 activities found:\n  Activity #0:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n"
+                + "    ActivityInfo:\n      name=com.cvte.tv.launcher.brhq.module.home.LaunchActivity\n"
+                + "      packageName=com.cvte.tv.launcher.brhq\n      enabled=true exported=true directBootAware=true\n";
+        String none = "No activities found\n";
 
-        check("pronto quando o HomeActivity casa com directBootAware=true", BootHome.ready(ready, home));
-        check("não pronto sem directBootAware (caso de 24/11)", !BootHome.ready(notAware, home));
-        check("não pronto quando o HomeActivity não casa com o intent", !BootHome.ready(stockOnly, home));
-        check("não pronto sem saída", !BootHome.ready(none, home));
-        check("não pronto com null", !BootHome.ready(null, home));
-        check("ignora um pacote parecido", !BootHome.ready(ready, "io.freemytv.Home"));
+        check("ready when HomeActivity answers with directBootAware=true", BootHome.ready(ready, home));
+        check("not ready without directBootAware", !BootHome.ready(notAware, home));
+        check("not ready when only the stock launcher answers", !BootHome.ready(stockOnly, home));
+        check("not ready when nothing answers", !BootHome.ready(none, home));
+        check("not ready with no output", !BootHome.ready("", home));
+        check("not ready with null", !BootHome.ready(null, home));
+        check("a longer name of ours is not HomeActivity", !BootHome.ready(ready.replace("HomeActivity", "HomeActivityAlias"), home));
+        check("another name doesn't match by prefix", !BootHome.ready(ready, "io.freemytv.Home"));
         String real = "  Activity #1:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n"
                 + "    ActivityInfo:\n      name=io.freemytv.HomeActivity\n      packageName=io.freemytv\n"
                 + "      labelRes=0x0 nonLocalizedLabel=Free My TV icon=0x0 banner=0x0\n      processName=io.freemytv:home\n"
                 + "      enabled=true exported=true directBootAware=true\n      taskAffinity=null targetActivity=null\n"
                 + "      ApplicationInfo:\n        name=io.freemytv.App\n";
-        check("pronto com a saída real do TV (flags 4 linhas depois do nome)", BootHome.ready(real, home));
-        String realNotAware = real.replace("directBootAware=true", "directBootAware=false");
-        check("não pronto com a saída real e directBootAware=false", !BootHome.ready(realNotAware, home));
-        check("pronto mesmo com outras linhas antes", BootHome.ready("Activity #0:\n" + ready, home));
+        check("ready with the TV's real output (flags 4 lines below the name)", BootHome.ready(real, home));
+        check("not ready with the real output and directBootAware=false",
+                !BootHome.ready(real.replace("directBootAware=true", "directBootAware=false"), home));
+        check("the stock launcher's flag isn't read as ours", !BootHome.ready(stockOnly + real.replace("directBootAware=true", "directBootAware=false"), home));
+        check("nor when it comes after ours", !BootHome.ready(real.replace("directBootAware=true", "directBootAware=false") + stockOnly, home));
+        check("ready with other lines before", BootHome.ready("Activity #0:\n" + ready, home));
 
-        check("mantém vision: com.cvte.tv.setting", BootHome.keptOnCvte("com.cvte.tv.setting"));
-        check("mantém vision: com.cvte.tv.api.impl", BootHome.keptOnCvte("com.cvte.tv.api.impl"));
-        check("mantém vision: com.cvte.tv.globalui", BootHome.keptOnCvte("com.cvte.tv.globalui"));
-        check("mantém vision: com.droidlogic.tvinput", BootHome.keptOnCvte("com.droidlogic.tvinput"));
-        check("mantém vision: com.cvte.fac.menu", BootHome.keptOnCvte("com.cvte.fac.menu"));
-        check("não protege o launcher de fábrica", !BootHome.keptOnCvte("com.cvte.tv.launcher.brhq"));
-        check("não protege um app comum", !BootHome.keptOnCvte("com.netflix.mediaclient"));
+        check("flagged: getprop answers 1", BootHome.flagged("1\n"));
+        check("not flagged: the property isn't there (an empty line)", !BootHome.flagged("\n"));
+        check("not flagged: 0", !BootHome.flagged("0\n"));
+        check("not flagged: no answer", !BootHome.flagged(null));
+        check("not flagged: another value that starts with 1", !BootHome.flagged("10\n"));
+
+        check("a flagged TV stalls while only its own launcher answers", BootHome.stalls("1\n", stockOnly, home));
+        check("a flagged TV stalls once nothing answers", BootHome.stalls("1\n", none, home));
+        check("a flagged TV stalls when the query gave nothing", BootHome.stalls("1\n", "", home));
+        check("a flagged TV doesn't stall once ours answers before the unlock", !BootHome.stalls("1\n", stockOnly + real, home));
+        check("any other TV never stalls, whatever the query says", !BootHome.stalls("\n", none, home));
+        check("any other TV never stalls without a query", !BootHome.stalls("", null, home));
 
         if (failures > 0) {
-            System.out.println(failures + " falha(s)");
+            System.out.println(failures + " failed");
             System.exit(1);
         }
-        System.out.println("todos os testes passaram");
+        System.out.println("BootHomeTest: all checks passed.");
     }
 }
