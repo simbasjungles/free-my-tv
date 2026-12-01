@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.os.IBinder;
+import android.os.Looper;
 
 import java.io.Closeable;
 import java.util.List;
@@ -17,7 +18,8 @@ import java.util.concurrent.TimeUnit;
  * so TvInputManager sees nothing at all (#577), while this API answers with EntityInputSource and switches with
  * eventSystemInputSourceSetInputSource(id), which is what the TV's own source menu calls.
  *
- * Every method binds, calls and unbinds, and waits while it does, so every one of them runs off the UI thread.
+ * Every method binds, calls and unbinds, and waits while it does, so every one of them runs off the UI thread
+ * (on it, they answer "no" at once).
  */
 final class CvteApi {
     private static final String ACTION = "com.cvte.tv.api.TV_API_SERVICE";
@@ -27,7 +29,7 @@ final class CvteApi {
 
     private CvteApi() {}
 
-    /** False on a TV without the library: the caller keeps today's behaviour (AC6). */
+    /** False on a TV without the library: the caller keeps today's behaviour. */
     static boolean available() {
         return CvteSources.firmwarePresent();
     }
@@ -84,52 +86,54 @@ final class CvteApi {
         }
     }
 
-    /** Binds the TV API and takes its input-source interface, or null when any step fails. */
+    /**
+     * Binds the TV API and takes its input-source interface, or null when any step fails. Android hands the binder
+     * over on the main thread, which only keeps it: the calls into the TV's service are made here, by the thread
+     * that waits, so a firmware that answers late never holds the screen.
+     */
     private static Link connect(Context c) {
         if (!available()) return null;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            AppLog.w("CVTE API asked from the UI thread: not waiting there");
+            return null;
+        }
         final CountDownLatch answered = new CountDownLatch(1);
-        final Object[] holder = new Object[1];
+        final IBinder[] holder = new IBinder[1];
         ServiceConnection connection = new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName name, IBinder binder) {
-                try {
-                    Class<?> stub = Class.forName(MANAGER + "$Stub");
-                    Object manager = stub.getMethod("asInterface", IBinder.class).invoke(null, binder);
-                    holder[0] = manager.getClass().getMethod("getTVApiSystemInputSource").invoke(manager);
-                } catch (Throwable t) {
-                    AppLog.w("CVTE API unusable: " + t);
-                    holder[0] = null;
-                } finally {
-                    answered.countDown();
-                }
+                holder[0] = binder;
+                answered.countDown();
             }
 
             @Override public void onServiceDisconnected(ComponentName name) {
                 answered.countDown();
             }
         };
-        boolean bound;
+        Object source = null;
         try {
-            bound = c.bindService(new Intent(ACTION).setPackage(PACKAGE), connection, Context.BIND_AUTO_CREATE);
-        } catch (Throwable t) {
-            AppLog.w("CVTE API unreachable: " + t);
-            return null;
-        }
-        if (!bound) return null;
-        try {
-            if (!answered.await(CONNECT_MS, TimeUnit.MILLISECONDS)) {
-                AppLog.w("CVTE API silent for " + CONNECT_MS + " ms");
+            if (c.bindService(new Intent(ACTION).setPackage(PACKAGE), connection, Context.BIND_AUTO_CREATE)) {
+                if (!answered.await(CONNECT_MS, TimeUnit.MILLISECONDS)) {
+                    AppLog.w("CVTE API silent for " + CONNECT_MS + " ms");
+                } else if (holder[0] != null) {
+                    Class<?> stub = Class.forName(MANAGER + "$Stub");
+                    Object manager = stub.getMethod("asInterface", IBinder.class).invoke(null, holder[0]);
+                    source = manager.getClass().getMethod("getTVApiSystemInputSource").invoke(manager);
+                }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        } catch (Throwable t) {
+            AppLog.w("CVTE API unusable: " + t);
+            source = null;
         }
-        if (holder[0] == null) {
+        if (source == null) {
             try {
-                c.unbindService(connection);
+                c.unbindService(connection);   // also after a bind that answered false: Android keeps the connection
             } catch (Throwable ignored) {
-                // never connected: nothing to release
+                // never bound: nothing to release
             }
             return null;
         }
-        return new Link(c, connection, holder[0]);
+        return new Link(c, connection, source);
     }
 }
