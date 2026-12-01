@@ -1493,6 +1493,9 @@ public class SettingsActivity extends Activity {
                 appPkgs.add(Prefs.ALL_APPS);
                 appLabels.add(Ui.tr("All Apps"));
             }
+            // Not a brand's button: any of them can step the sleep timer (SleepSteps: 5 to 90 minutes, then off).
+            appPkgs.add(Prefs.SLEEP_TIMER);
+            appLabels.add(Ui.tr("Sleep Timer"));
             for (String[] f : found) {
                 appPkgs.add(f[0]);
                 appLabels.add(f[1]);

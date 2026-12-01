@@ -46,6 +46,26 @@ final class SleepTimer {
     }
 
     /**
+     * A remote button set to Sleep Timer (SleepKey, in :home; #401): the next of SleepSteps' times after what's left,
+     * and off after the last. Where no pill shows over the app in front (Show Time Left off, or a TV that refuses it),
+     * a toast says what the press did.
+     */
+    static void next(Context c) {
+        if (!Capabilities.adb(c)) {   // as Settings' row: the timer turns the TV off through its ADB
+            AppLog.w("Sleep timer button: needs Free My TV mode");
+            return;
+        }
+        listen(c);   // :home may have started for this press alone (no HomeActivity): the TV turned off ends it here too
+        int minutes = SleepSteps.after(minutesLeft(c));
+        set(c, minutes);
+        if (minutes == 0) AppLog.w("Sleep timer: off");
+        if (Prefs.sleepShown() && android.provider.Settings.canDrawOverlays(c)) return;
+        String text = minutes == 0 ? Ui.trf("{name}, {state}", "name", Ui.tr("Sleep Timer"), "state", Ui.tr("Off"))
+                : Ui.trf("Off in {time}", "time", duration(minutes));
+        android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    /**
      * Original mode and the watchdog's revert (main process): the alarm and the pill go. Prefs aren't written here: that
      * process keeps the settings it read when it started, and writing would bring old ones back.
      */

@@ -472,6 +472,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   in Free My TV mode, and *Original* takes it out of the enabled accessibility
   services. The system waits for the service on every key, so it lives alone in the `:keys` process: what it reads is
   in `remote-keys.txt` (`Prefs.keyApp`), never in SharedPreferences, and `onKeyEvent` does no heavy work.
+  Any button can be set to *Sleep Timer* (`Prefs.SLEEP_TIMER`, #401): the press is only sent to `SleepKey`, a receiver
+  in `:home`, where the timer and its settings live, and each one is the next of `SleepSteps`' times (5, 10, 15, 30,
+  60, 90 minutes, then off; a toast says so where the pill can't show).
   The Apps key reaches us two ways, and does the same on every brand: the system starts `HomeActivity` with
   `ACTION_ALL_APPS` (the manifest filter) where a stock home screen answered it, and `KEYCODE_ALL_APPS` is taken in
   `HomeActivity.dispatchKeyEvent` unless the key has a row in Remote Buttons on this TV (Hisense).

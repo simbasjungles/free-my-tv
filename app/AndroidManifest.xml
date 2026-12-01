@@ -287,6 +287,12 @@
             android:process=":sleep"
             android:exported="false" />
 
+        <!-- A remote button set to Sleep Timer (RemoteKeys, from :keys): the timer and its settings live in :home. -->
+        <receiver
+            android:name=".SleepKey"
+            android:process=":home"
+            android:exported="false" />
+
         <!-- Lets the home screen and the screensaver read what apps are playing (their media sessions); it unbinds itself
              at once, so no process stays up for it. -->
         <service
