@@ -422,11 +422,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private final Runnable reloadSoon = this::reload;
     /** The debounced reload as one stable instance: the field above runs reload() straight away, which is not what
-     *  a caller on the CVTE read thread may do (#580 re-review, low). */
+     *  a caller on the CVTE read thread may do. */
     private final Runnable askReload = this::reloadSoon;
-    /** The generation of the CVTE rows this drawer was built from, compared with the firmware's on resume: a flag
-     *  set by the callback could never fire while paused, because pause() unregisters it first (#580 re-review 3,
-     *  low). Written and read on the main thread only. */
+    /** The generation of the CVTE rows (#577) the drawer and the top buttons were built from, compared with the
+     *  firmware's on resume and at each reload: rows that arrived while the screen was away still get drawn.
+     *  Written and read on the main thread only. */
     private int cvteGenDrawn;
     private static final long APPS_MAX_AGE_MS = 15 * 60_000;
     private final LauncherApps launcherApps;
@@ -692,10 +692,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     void resume() {
         if (running) return;
         running = true;
-        HomeApps.whenCvteArrives(askReload);   // told again after a pause (#580 review, low 2)
-        // Only the drawer's own build advances the marker: burning it here would leave a pause inside the debounce
-        // with the reload cancelled and nothing left to ask for (#580 re-review 4, low). The generation rises once
-        // per process, so asking again on every resume cannot loop.
+        HomeApps.whenCvteArrives(askReload);   // told again after a pause
+        // Only a reload's own build advances the marker: burning it here would leave a pause inside the debounce
+        // with the reload cancelled and nothing left to ask for. The generation rises once per process, so asking
+        // again on every resume cannot loop.
         if (HomeApps.cvteGeneration() != cvteGenDrawn) askReload.run();
         checkNight(false);
         boolean h24 = Ui.h24();
@@ -748,7 +748,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     void pause() {
-        HomeApps.forgetCvteArrives(askReload);   // even a screen destroyed without ever running (#580 re-review)
+        HomeApps.forgetCvteArrives(askReload);   // even a screen destroyed without ever running
         if (!running) return;
         running = false;
         handler.removeCallbacks(bgFollow);
@@ -2742,13 +2742,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // Without a full reload, "Last opened first" still reads the list again: an app opened from the screensaver in
         // another process (Android 11 to 12L) changed only the file.
         final List<HomeApps.Item> from = !apps && Prefs.shelfRecent() ? shelf : null;
+        // CVTE boards (#577): the firmware's sources arrive a moment after the first lists were built, and the top
+        // button set to an input (Home Settings > Live TV button) is made from them as the drawer is. Read before
+        // the lists are built, so rows that arrive meanwhile are asked for again rather than taken as drawn.
+        final int cvteGen = HomeApps.cvteGeneration();
+        final boolean cvteNew = cvteGen != cvteGenDrawn;
         LOADER.execute(() -> {
             final List<HomeApps.Item> s = apps ? HomeApps.shelf(c, true) : null;
             final List<HomeApps.Item> recent = from != null ? Recent.order(c, from) : null;
             final List<HomeApps.Item> st = statusList(c);
             final List<HomeApps.Item> d = drawerList(c);
             final List<HomeApps.Item> o = apps ? HomeApps.others(c) : null;
-            final List<HomeApps.Item> top = apps ? HomeApps.topButtons(c) : null;   // they change with Prefs too
+            final List<HomeApps.Item> top = apps || cvteNew ? HomeApps.topButtons(c) : null;   // they change with Prefs too
             // Only read when it's shown: with the picks or the clock, Continue Watching costs nothing.
             final String mode = Prefs.topContent();
             final boolean allowed = WatchNext.allowed(c);
@@ -2763,7 +2768,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 if (apps && keepOrder) appsStale = true;
                 setStatusItems(st);
                 setDrawerItems(d);
-                cvteGenDrawn = HomeApps.cvteGeneration();   // this drawer was built from these rows
+                if (!(cvteNew && keepOrder)) cvteGenDrawn = cvteGen;   // built from these rows (the buttons too)
                 if (o != null && !sheetOpen) setOthers(o);
                 else if (o != null) appsStale = true;   // All Apps is open: its list comes next time
             });
