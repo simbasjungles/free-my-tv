@@ -365,17 +365,26 @@
     if (wordSize) word.style.fontSize = wordSize + 'px';
     if (app.icon) {
       var img = el('img', '', box), url = app.icon;
+      var show = function () {
+        if (lifted[url]) { showLogo(img, box, top, bottom, lifted[url], !k); return; }
+        if (lifted[url] !== false) {
+          img.onload = function () {
+            img.onload = null;
+            if (lifted[url] === undefined) lifted[url] = lift(img);
+            if (lifted[url]) showLogo(img, box, top, bottom, lifted[url], !k);
+          };
+        }
+        img.src = url;
+      };
       word.style.visibility = 'hidden';
-      img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); word.style.visibility = ''; };
-      if (lifted[url]) { showLogo(img, box, top, bottom, lifted[url], !k); return; }
-      if (lifted[url] !== false) {
-        img.onload = function () {
-          img.onload = null;
-          if (lifted[url] === undefined) lifted[url] = lift(img);
-          if (lifted[url]) showLogo(img, box, top, bottom, lifted[url], !k);
-        };
-      }
-      img.src = url;
+      img.onerror = function () {
+        // The TV's icon didn't load (an LG whose API is on port 3001 lists them as https on its own certificate):
+        // our logo where there is one, then the name.
+        if (app.logo && url !== app.logo) { url = app.logo; show(); return; }
+        if (img.parentNode) img.parentNode.removeChild(img);
+        word.style.visibility = '';
+      };
+      show();
     }
   }
 

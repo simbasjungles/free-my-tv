@@ -242,6 +242,12 @@ var TV = (function () {
     ['com.webos.app.browser', 'Web Browser', '', '#3A7BD5'], ['space.nuvio.webos', 'Nuvio TV', '', '#0E0F12']
   ];
 
+  /** Our own logo for an LG app, for when the TV's icon doesn't load. */
+  function knownLogo(id) {
+    for (var i = 0; i < KNOWN.length; i++) if (KNOWN[i][0] === id) return KNOWN[i][2] || '';
+    return '';
+  }
+
   function knownApps(done) {
     var found = [], left = KNOWN.length, sent = false;
     function finish() {
@@ -726,7 +732,8 @@ var TV = (function () {
         for (var i = 0; i < points.length; i++) {
           var p = points[i];
           if (!p.id || p.id === self || HIDDEN.test(p.id)) continue;
-          out.push({id: p.id, title: p.title || p.id, icon: p.largeIcon || p.icon || '', color: p.bgColor || p.iconColor || ''});
+          out.push({id: p.id, title: p.title || p.id, icon: p.largeIcon || p.icon || '', color: p.bgColor || p.iconColor || '',
+            logo: knownLogo(p.id)});
         }
         return out;
       }
