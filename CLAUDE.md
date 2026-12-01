@@ -502,6 +502,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   change (`SettingsActivity.importSettings`). Export also names what a build takes from `config.properties`.
 - Settings rows that need something this TV lacks stay, dimmed as *Unavailable*: `SettingsActivity.need` names what a
   row needs, `Capabilities.missing` says why it's missing (once per screen), and OK on the row shows it in a toast.
+  Choosing a mode with USB and wireless debugging both off and the ADB port closed (`Adb.listening`: the
+  `service.adb.tcp.port` one, then 5555; off the UI thread) offers Developer options instead of a switch that can only
+  fail (About, "press Build seven times", where none opens). Never on Fire TV, whose switch needs no ADB.
 - The remote's app buttons (`RemoteKeys`, `RemoteKeyService`) use each brand's key codes: they run only on TCL,
   Vestel, KTC (NextStar), Sony, Xiaomi, Hisense and Philips' Google TV TVs, the JVC G24, Formovie projectors,
   Chromecast with Google TV (Sabrina, YouTube only), the Google TV Streamer and onn streamers; the service is on only
@@ -843,6 +846,15 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   needs a TIF input id). The remote's Input key stays with the TV (`com.cvte.tv.globalui/.InputSourceActivity`).
   That board is flagged (`bootStalls`), so the switch refuses there: only Settings and `am start` reach the rows
   until a boot Home of ours ships turned off (#576).
+- Yandex TV (YNDX-00092, `magritte`, Amlogic S905X4, Android 11 tested): the switch, a restart and the remote (Home,
+  Alice) work as they are; its setup wizard turns its own HOME activity off after setup. The standard passthrough
+  request lands on Yandex's channel player (`com.yandex.devices.player`), which plays the antenna whatever port it
+  names, and two apps answer the channels request (Android asked each time). Its own input picker sends the passthrough
+  address under the `live-tv` scheme to `com.yandex.tv.live/.playback.SourcePlaybackActivity`, which wants
+  `yandex.tv.permission.ACCESS_TV_SOURCE` (normal, so the manifest asks for it); Live TV goes to
+  `.playback.ChannelPlaybackActivity` there. Its home screen's Music section can't be reached: the catalogue lives in
+  `com.yandex.tv.home` (off in our mode), and `com.yandex.tv.music` is only the now-playing screen ("Что-то пошло не
+  так" after 10 s with nothing playing). Alice ("Алиса, включи музыку") still plays it.
 - Realtek TVs on Hikeen boards (Romsat `D50A114D-U-T2-S`, KIVI; Android 9 tested; their `com.hikeen.*` apps tell
   them) force-stop the app in front as they go to standby (a hook in ActivityManager), so the TV woke on Realtek's
   black `FallbackHome` until Home was pressed, and nothing in the app survives the force-stop (#367).

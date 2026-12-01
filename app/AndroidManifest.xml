@@ -19,6 +19,9 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- "Continue watching": what you left half-way in your apps, from Android TV's own Watch Next list. -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
+    <!-- Yandex TV: its source player opens an HDMI port only for apps holding this (a "normal" permission, granted at
+         install); the standard passthrough request there goes to Yandex's channel player, which plays the antenna. -->
+    <uses-permission android:name="yandex.tv.permission.ACCESS_TV_SOURCE" />
     <!-- The Bluetooth status icon: whether headphones or a speaker are connected. Before Android 12 the permission is
          granted at install; from 12 it is asked for when Status icons is turned on (and only the icon needs it). -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -100,6 +103,8 @@
         <intent>
             <action android:name="android.settings.BLUETOOTH_SETTINGS" />
         </intent>
+        <!-- Yandex TV: its live app opens the HDMI ports and plays the channels -->
+        <package android:name="com.yandex.tv.live" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />

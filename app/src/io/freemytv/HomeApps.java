@@ -880,8 +880,20 @@ final class HomeApps {
             return new Intent(XIAOMI_SOURCES_ACTION).setComponent(XIAOMI_SOURCES)
                     .putExtra("input", XIAOMI_HDMI[port(it) - 1]);
         }
+        if (exists(c, YANDEX_SOURCES)) {
+            // Yandex TV (YNDX-00092, Amlogic, Android 11): the standard request lands on Yandex's channel player
+            // (com.yandex.devices.player), which plays the antenna whatever port it names. Its own input picker sends
+            // the passthrough address under the live-tv scheme to com.yandex.tv.live instead.
+            android.net.Uri uri = TvContract.buildChannelUriForPassthroughInput(it.inputId).buildUpon().scheme("live-tv").build();
+            return new Intent(Intent.ACTION_VIEW, uri).setComponent(YANDEX_SOURCES);
+        }
         return new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(it.inputId));
     }
+
+    /** Yandex TV's source player: needs yandex.tv.permission.ACCESS_TV_SOURCE (in the manifest). */
+    private static final ComponentName YANDEX_SOURCES = new ComponentName("com.yandex.tv.live", "com.yandex.tv.live.playback.SourcePlaybackActivity");
+    /** Yandex TV's channel player in the same app. */
+    private static final ComponentName YANDEX_CHANNELS = new ComponentName("com.yandex.tv.live", "com.yandex.tv.live.playback.ChannelPlaybackActivity");
 
     /** Words in a device's name, by the icon they pick: a game console, a streaming box, a sound system, a TV box. */
     private static final String[][] DEVICE_WORDS = {
@@ -999,11 +1011,17 @@ final class HomeApps {
             case LIVE_TV:
                 if (cvteSwitch(a, it)) return true;
                 intent = liveTv(a);
+                // Yandex's live app refused: the plain channels request, which lets Android ask
+                if (intent != null && YANDEX_CHANNELS.equals(intent.getComponent())) plain = new Intent(intent).setComponent(null);
                 break;
             case INPUT:
                 if (HomeMode.AMAZON && fireInput(a, it)) return true;
                 if (cvteSwitch(a, it)) return true;
                 intent = inputIntent(a, it);
+                // Yandex's source player refused (no permission): the standard request, as before
+                if (YANDEX_SOURCES.equals(intent.getComponent())) {
+                    plain = new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(it.inputId));
+                }
                 break;
             case SETTINGS:
                 // On Fire TV the settings are reached only this way: any other launch of SettingsActivity opens Home.
@@ -1110,6 +1128,11 @@ final class HomeApps {
         if (mediaTek != null && tuner != null) {
             return new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(tuner))
                     .setComponent(mediaTek.getComponent());
+        }
+        // Yandex TV: both Yandex's live app and its channel player answer the channels request, so Android asked
+        // which one every time; its live app is the one that also opens the HDMI ports.
+        if (tuner != null && exists(c, YANDEX_CHANNELS)) {
+            return new Intent(Intent.ACTION_VIEW, TvContract.buildChannelsUriForInput(tuner)).setComponent(YANDEX_CHANNELS);
         }
         if (tuner != null) {
             Intent channels = new Intent(Intent.ACTION_VIEW, TvContract.buildChannelsUriForInput(tuner));
