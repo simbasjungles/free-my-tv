@@ -1040,24 +1040,25 @@ final class HomeMode {
                     }
                 }
                 // A launcher or screensaver the person installed (another app's, not the TV's) was their choice:
-                // leave it. Only the TV's own taking them back (after an update, say) is put right.
-                Set<String> installed = packages(adb, "-3");
+                // leave it. Only the TV's own taking them back (after an update, say) is put right. Never one this
+                // mode turns off (the recorded home screen, where a TV keeps it among the installed apps), nor one
+                // that's off now, which can't open.
+                Set<String> chosen = packages(adb, "-3 -e");
+                chosen.removeAll(wanted);
+                chosen.removeAll(disabled);
                 String holder = homeHolder(adb);
-                boolean homeChosen = !holder.isEmpty() && !holder.contains(PKG) && installed.contains(holder);
-                if (homeChosen) AppLog.w("left the home screen to " + holder + ": an app the person installed");
-                if (!reverted && !homeChosen && !holder.contains(PKG)) {
+                String theirHome = reverted ? null : TheirChoice.home(holder, PKG, chosen);
+                if (theirHome != null) AppLog.w("left the home screen to " + theirHome + ": an app the person installed");
+                if (!reverted && theirHome == null && !holder.contains(PKG)) {
                     adb.shell("cmd package set-home-activity " + HOME_ACTIVITY);
                     fixed.add(Ui.tr("the home screen"));
                 }
                 wakeWatch(adb, !reverted);   // again after a restart, which ends it (running already: left alone)
                 // Whole component names: ".ScreensaverAlone" (Android 11 to 12L) contains ".Screensaver" (the others).
                 List<String> savers = Arrays.asList(adb.shell("settings get secure screensaver_components").trim().split(","));
-                boolean saverChosen = false;
-                for (String saver : savers) {
-                    String p = packageOf(saver);
-                    if (p != null && !p.equals(PKG) && installed.contains(p)) saverChosen = true;
-                }
-                if (Config.SCREENSAVER && !reverted && !saverChosen && !savers.contains(DREAM)) {
+                String theirSaver = Config.SCREENSAVER && !reverted ? TheirChoice.saver(savers, PKG, chosen) : null;
+                if (theirSaver != null) AppLog.w("left the screensaver to " + theirSaver + ": an app the person installed");
+                if (Config.SCREENSAVER && !reverted && theirSaver == null && !savers.contains(DREAM)) {
                     adb.shell("settings put secure screensaver_components " + DREAM);
                     if (!savers.contains(OTHER_DREAM)) fixed.add(Ui.tr("the screensaver"));   // ours, moved: not the TV
                 } else if (!Config.SCREENSAVER && !reverted && (savers.contains(DREAM) || savers.contains(OTHER_DREAM))) {

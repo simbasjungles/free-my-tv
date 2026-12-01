@@ -331,6 +331,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   asset (its size and SHA-256 as GitHub lists them), newer than the app (versionName and versionCode) and signed with
   the release key (`Updates.RELEASE_CERT`); Android's installer always asks. A build made on a computer (not
   `--generic`, or another key) checks only when asked and never downloads.
+  The boot check (`verifyNow`) takes Home and the screensaver back from the TV's own apps, never from an app the
+  person installed and picked (`TheirChoice`: third-party, on, not one the switch turns off; #526).
 - The TMDB key given on the TV (`Prefs.tmdbKey`) wins over `Config.TMDB_KEY`; read it through `Recs.key()`. Its screen
   serves a one-time page (`KeyPage`: the TV's private IPv4 on Wi-Fi or Ethernet, never a VPN's or a public one, a random
   port and token, one POST, 5 minutes, and only while that screen shows) behind a QR code (`Qr`, byte mode, level M, after
