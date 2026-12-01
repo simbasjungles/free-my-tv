@@ -85,10 +85,14 @@ public class SettingsActivity extends Activity {
         return true;
     }
 
+    /** The CVTE sources arriving (#577), told on the read's thread: judge the rows again and draw them. */
+    private final Runnable cvteArrived = () -> { if (view != null) view.post(view::sourcesArrived); };
+
     @Override protected void onResume() {
         super.onResume();
         if (view == null) return;
         view.resume();
+        HomeApps.whenCvteArrives(cvteArrived);
         // From ADB: am start -n io.freemytv/.SettingsActivity --ez screensaver true (straight to the preview).
         if (preview == null && getIntent().getBooleanExtra("screensaver", false)) {
             getIntent().removeExtra("screensaver");
@@ -104,6 +108,7 @@ public class SettingsActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        HomeApps.forgetCvteArrives(cvteArrived);
         closePreview();     // before pausing the view: closing the preview resumes it (view.resume)
         if (view != null) view.pause();
         super.onPause();
@@ -1329,6 +1334,13 @@ public class SettingsActivity extends Activity {
                 default:
                     return null;
             }
+        }
+
+        /** The CVTE sources arrived (#577): forget what the rows were judged by, so this frame sees them. */
+        void sourcesArrived() {
+            whyRows = null;
+            liveButtonText = null;
+            postInvalidate();
         }
 
         /** Why row `i` can't be used here, for the person to read; null where it works. */

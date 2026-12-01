@@ -819,6 +819,22 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   it): `settings put global com.amazon.tv.oobe.RESTRICT_REMOTE_BUTTONS 1` locks Home, Alexa, the TV (guide) button and
   the app buttons (arrows, OK, Back, Menu and media keys still work), and `com.amazon.tv.oobe/.BootCompleteReceiver`
   sets it back to 0 at ~52-65 s after every boot; with it on, Home can't bring Free My TV back either.
+- CVTE boards (HiSilicon: HQ Screen / Belmicro HQS32NKHM, `TP.SK529ST.PB852A`, Android 14, #577; the one TV it ran
+  on) register no `TvInputService` at all: `dumpsys tv_input` is empty, so `TvInputManager` sees no port and no tuner.
+  The TV's own list is in the shared library `cn.cvte.tv.api` (`uses-library required="false"`), behind its exported
+  `com.cvte.tv.api.TV_API_SERVICE` (no permission). Only where the library is there and Android's list has no hardware
+  input (`HomeApps.cvteInputs`; a CVTE board with a TIF, like the Amlogic ones, stays on the standard path),
+  `HomeApps.cvteRows()` binds it off the UI thread, once per process (asked again by itself when the TV doesn't
+  answer), and `eventSystemInputSourceGetList()` returns `EntityInputSource` (public fields `id`, `name`, `category`,
+  `status`, no getters), from which `CvteSources` makes the rows; screens are told when they arrive
+  (`whenCvteArrives`, `cvteGeneration`). `eventSystemInputSourceSetInputSource(id)` switches, on its own thread, and
+  then `MAIN` + `android.intent.category.TV_HOME` starts the firmware's own `TvSettingActivity`, which is what draws
+  the source: the switch alone only changes the state. There: TV 21, AV 1 = 3, HDMI 1 = 9, HDMI 2 = 10, HDMI 3 = 11,
+  but the ids are set per region, so none is compiled in. To read them again, watch `adb logcat` while the TV's source
+  menu switches (`TVApiSystemInputSourceImpl::getCurrentInputSource`). `ACTION_TIF_PLAYER` does not switch there (it
+  needs a TIF input id). The remote's Input key stays with the TV (`com.cvte.tv.globalui/.InputSourceActivity`).
+  That board is flagged (`bootStalls`), so the switch refuses there: only Settings and `am start` reach the rows
+  until a boot Home of ours ships turned off (#576).
 - Realtek TVs on Hikeen boards (Romsat `D50A114D-U-T2-S`, KIVI; Android 9 tested; their `com.hikeen.*` apps tell
   them) force-stop the app in front as they go to standby (a hook in ActivityManager), so the TV woke on Realtek's
   black `FallbackHome` until Home was pressed, and nothing in the app survives the force-stop (#367).

@@ -26,11 +26,15 @@ import android.media.tv.TvContract;
 import android.media.tv.TvInputInfo;
 import android.media.tv.TvInputManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.View;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -44,6 +48,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -584,6 +589,163 @@ final class HomeApps {
         return inputs(c, false);
     }
 
+    // MARK: - CVTE boards (#577): no TvInputService at all, so the ports come from the firmware's own list
+
+    /** The TV's own source menu, where its firmware lists TV, AV and HDMI (#577). */
+    private static final ComponentName SOURCE_MENU =
+            new ComponentName("com.cvte.tv.globalui", "com.cvte.tv.globalui.InputSourceActivity");
+
+    /** What answers MAIN + TV_HOME on these boards: the firmware's own activity, which draws the source (#577). */
+    private static final String CATEGORY_TV_HOME = "android.intent.category.TV_HOME";
+
+    private static volatile List<CvteSources.Source> cvte; // the firmware's rows, once read
+    private static volatile boolean cvteReading;
+    private static long cvteAt;
+    private static int cvteRetries;   // reads asked again by themselves after a TV that didn't answer (main thread)
+    /** Bumped when the firmware's rows arrive: a screen compares it with the generation its lists were built from,
+     *  so an arrival that happened while the screen was away still gets drawn. */
+    private static volatile int cvteGeneration;
+    /** Android's own list has a port or a tuner: once seen it stays (inputs register after boot, and never leave). */
+    private static volatile boolean tifHardware;
+
+    static int cvteGeneration() {
+        return cvteGeneration;
+    }
+
+    /**
+     * Whether this TV's inputs come from the CVTE TV API: the library is there and Android's own list (TIF) has no
+     * hardware input at all, no port and no tuner. A CVTE board that registers them (the Amlogic ones do) stays on
+     * the standard path for everything, as before: the rows, Live TV and how each opens. Another app's channel
+     * source (an input that isn't hardware) doesn't count.
+     */
+    static boolean cvteInputs(Context c) {
+        if (!CvteApi.available() || tifHardware) return false;
+        TvInputManager tim = (TvInputManager) c.getSystemService(Context.TV_INPUT_SERVICE);
+        if (tim == null) return true;
+        try {
+            for (TvInputInfo info : tim.getTvInputList()) {
+                // Android names hardware inputs "…/HW<id>"; an HDMI-CEC device's input is TYPE_HDMI too.
+                if (info.getType() == TvInputInfo.TYPE_HDMI || info.getId().contains("/HW")) {
+                    tifHardware = true;
+                    return false;
+                }
+            }
+        } catch (RuntimeException e) {
+            return false;   // the list didn't answer: inputs() shows nothing then either
+        }
+        return true;
+    }
+
+    /** What to run when the CVTE sources arrive: every screen that asked, each through the very runnable it
+     *  registered, so a screen that went away can take itself out. Run on the read's thread. */
+    private static final List<Runnable> cvteArrived = new CopyOnWriteArrayList<>();
+
+    static void whenCvteArrives(Runnable r) {
+        if (r != null && !cvteArrived.contains(r)) cvteArrived.add(r);
+    }
+
+    /** A screen leaving stops being told; pass the same runnable it registered. */
+    static void forgetCvteArrives(Runnable r) {
+        cvteArrived.remove(r);
+    }
+
+    /**
+     * The rows a CVTE board's firmware offers, or null while they are still being read. The read binds the TV API
+     * and waits for it, so it runs on its own thread and whoever asks first starts it: one at a time, and at most
+     * every 10 seconds. A TV that doesn't answer (its service can be slow right after boot) is asked again by
+     * itself, three times, instead of being taken for one with no inputs until the home screen is opened again.
+     */
+    static List<CvteSources.Source> cvteRows(Context c) {
+        List<CvteSources.Source> rows = cvte;
+        if (rows != null || !CvteApi.available()) return rows;
+        long now = SystemClock.uptimeMillis();
+        synchronized (HomeApps.class) {
+            if (cvteReading || now - cvteAt < 10_000) return null;
+            cvteReading = true;
+            cvteAt = now;
+        }
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            boolean answered = false;
+            try {
+                List<CvteSources.Source> answer = CvteApi.sources(app);
+                if (answer != null) {
+                    answered = true;
+                    cvte = CvteSources.rows(answer);
+                    cvteGeneration++;
+                    for (Runnable arrived : cvteArrived) arrived.run();
+                }
+            } catch (Throwable t) {
+                // Nothing may escape this thread: in :home the watchdog would count it as a home screen crash.
+                AppLog.w("CVTE sources: " + t);
+            } finally {
+                synchronized (HomeApps.class) {
+                    cvteReading = false;
+                }
+            }
+            if (!answered) {
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    if (cvte == null && cvteRetries++ < 3) cvteRows(app);
+                }, 10_500);
+            }
+        }, "cvte-sources").start();
+        return null;
+    }
+
+    /** The ports of a CVTE board (#577), as its own list names them; a source without a name cannot be a row. */
+    private static void cvtePorts(Context c, List<Item> out, boolean all) {
+        List<CvteSources.Source> rows = cvteRows(c);
+        if (rows == null) return;
+        for (CvteSources.Source s : rows) {
+            if (!s.isPort() || s.name == null || s.name.isEmpty()) continue;
+            if (!all && !s.connected()) continue;
+            Item it = shortcut(INPUT, s.key(), s.name, s.connected() ? deviceSymbol(s.name) : "hdmi");
+            it.inputId = String.valueOf(s.id);
+            it.number = s.port() > 0 ? String.valueOf(s.port()) : String.valueOf(s.id);
+            it.connected = s.connected();
+            out.add(it);
+        }
+    }
+
+    /**
+     * A CVTE board (#577): the firmware switches sources itself, through the same API its own source menu calls, so
+     * the row starts no activity. The call binds the TV API and waits, so it runs on its own thread; the row answers
+     * at once, and a refusal shows the same "Couldn't open" text the other rows show.
+     */
+    private static boolean cvteSwitch(Context c, Item it) {
+        if (!cvteInputs(c)) return false;
+        // The drawer's rows carry the firmware's key; the top button carries the chosen input's inputId under its
+        // own key, TOP_LIVE ("live"), which is the tuner's key as well: the id has to decide.
+        CvteSources.Source found = CvteSources.resolve(cvteRows(c), it.kind == LIVE_TV, it.key, it.inputId);
+        if (found == null) return false;
+        final int id = found.id;
+        final String label = it.label;
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            boolean shown = false;
+            try {
+                if (CvteApi.select(app, id)) {
+                    // The switch alone changes the state: the panel stays on the Android layer until the firmware's
+                    // own TV activity is in front, which is what its source menu opens right after selecting.
+                    app.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(CATEGORY_TV_HOME)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    shown = true;
+                }
+            } catch (Throwable t) {   // nothing may escape this thread either (the watchdog, as above)
+                AppLog.w("CVTE source " + id + ": " + t);
+            }
+            if (shown) return;
+            AppLog.w("CVTE source " + id + " did not open");
+            new Handler(Looper.getMainLooper()).post(() -> {
+                try {
+                    Toast.makeText(app, Ui.trf("Couldn't open {app}.", "app", label), Toast.LENGTH_LONG).show();
+                } catch (RuntimeException ignored) {
+                }
+            });
+        }, "cvte-select").start();
+        return true;
+    }
+
     /**
      * HDMI inputs: only the ones with a device sending a signal (or all of them, with `all`). A name you gave the input
      * in the TV's settings is used as the label; without one, the name the device reports over HDMI-CEC ("PlayStation 5").
@@ -592,7 +754,10 @@ final class HomeApps {
     private static List<Item> inputs(Context c, boolean all) {
         List<Item> out = new ArrayList<>();
         TvInputManager tim = (TvInputManager) c.getSystemService(Context.TV_INPUT_SERVICE);
-        if (tim == null) return out;
+        if (tim == null) {
+            cvtePorts(c, out, all);   // a board with no TV input service at all is the CVTE case (#577)
+            return out;
+        }
         List<TvInputInfo> list = new ArrayList<>();
         // A device that talks HDMI-CEC gets its own input, a child of the port's, named after the device: port input id
         // -> that name.
@@ -651,6 +816,10 @@ final class HomeApps {
         // MIUI TV knows three HDMI ports; a board reporting a fourth leaves it with no way to be opened (a Redmi TV
         // lists HDMI 4 and answers no number for it), so it isn't shown.
         else if (xiaomiInputs(c)) out.removeIf(it -> !xiaomiPort(it));
+        // CVTE boards that register no input with Android (#577): the ports come from the firmware's own list, read
+        // off the UI thread and kept. After the sort and the brand filters above, so the firmware's own order is
+        // what the drawer shows and no rule for the standard list touches them.
+        if (list.isEmpty() && cvteInputs(c)) cvtePorts(c, out, all);
         return out;
     }
 
@@ -828,10 +997,12 @@ final class HomeApps {
                 }
                 break;
             case LIVE_TV:
+                if (cvteSwitch(a, it)) return true;
                 intent = liveTv(a);
                 break;
             case INPUT:
                 if (HomeMode.AMAZON && fireInput(a, it)) return true;
+                if (cvteSwitch(a, it)) return true;
                 intent = inputIntent(a, it);
                 break;
             case SETTINGS:
@@ -907,6 +1078,15 @@ final class HomeApps {
      */
     static Intent liveTv(Context c) {
         PackageManager pm = c.getPackageManager();
+        // CVTE boards that register no input with Android (#577): there is no tuner input to ask for, and the
+        // firmware's own list has the tuner. open() switches through cvteSwitch() before starting anything, so this
+        // is the non-null answer NEED_LIVE_TV and allInputs() look at, never an intent that gets launched; the TV's
+        // own source menu is what a caller would land on if it ever did.
+        if (cvteInputs(c)) {
+            List<CvteSources.Source> rows = cvteRows(c);
+            if (rows == null || CvteSources.forRow(rows, true, "live") == null) return null;
+            return new Intent().setComponent(SOURCE_MENU);
+        }
         // Fire TV: the antenna (digital terrestrial) entry of Amazon's Live TV, which plays the antenna's channels or
         // opens the channel scan when there are none yet. The channels request would also offer Vewd's HbbTV player,
         // and Live TV on its own plays the last channel, which can be an app's (RaiPlay's).
