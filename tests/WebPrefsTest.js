@@ -78,6 +78,61 @@ expect(prefs({}, {homeButton: true}).homeReturns(), true, 'samsung_home_button f
 expect(prefs({homeReturns: false}, {homeButton: true}).homeReturns(), false, 'turned off on the TV');
 expect(prefs({homeReturns: 'yes'}).homeReturns(), false, 'not a boolean');
 
+// Samsung's Watchmode key row: the key typed on the TV wins over the build's, and Remove goes back to the build's.
+expect(prefs({}).watchmodeKey(), '', 'no Watchmode key');
+expect(prefs({}, {watchmodeKey: ' build-key '}).watchmodeKey(), 'build-key', 'watchmode_key from the build');
+expect(prefs({}, {watchmodeKey: 'build-key'}).watchmodeKeyOnTV(), false, 'the build\'s key was not typed on the TV');
+expect(prefs({watchmodeKey: 'tv-key'}, {watchmodeKey: 'build-key'}).watchmodeKey(), 'tv-key', 'the key typed on the TV wins');
+var typed = prefs({watchmodeKey: 'tv-key'}, {watchmodeKey: 'build-key'});
+expect(typed.watchmodeKeyOnTV(), true, 'typed on the TV');
+typed.set('watchmodeKey', undefined);
+expect(typed.watchmodeKey(), 'build-key', 'removed on the TV: the build\'s key again');
+expect(typed.watchmodeKeyOnTV(), false, 'removed on the TV');
+
+// The lookups use the key typed on the TV; a key Watchmode refuses stops them until another is typed.
+(function () {
+  var asked = [], status = 401;
+  function Request() {}
+  Request.prototype.open = function (method, url) { this.url = url; };
+  Request.prototype.setRequestHeader = function () {};
+  Request.prototype.send = function () {
+    asked.push(this.url);
+    this.readyState = 4;
+    this.status = status;
+    this.responseText = '{"title_results": []}';
+    this.onreadystatechange();
+  };
+  var kept = {'fmtv.prefs': JSON.stringify({watchmodeKey: 'tv-key'})};
+  var sandbox = {
+    window: {CONFIG: {watchmodeKey: 'build-key'}},
+    navigator: {language: 'en-US'},
+    localStorage: {getItem: function (k) { return k in kept ? kept[k] : null; }, setItem: function (k, v) { kept[k] = v; }},
+    I18N: {},
+    TV: {zone: function () { return ''; }},
+    XMLHttpRequest: Request,
+    setTimeout: function () { return 0; }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'web', 'data.js'), 'utf8'), sandbox, {filename: 'web/data.js'});
+  var link = null;
+  function open(id) { sandbox.Data.titleLink({kind: 'movie', id: id, app: 'prime'}, function (l) { link = l; }); }
+  var refused = null;
+  sandbox.Data.checkWatchmodeKey('made up', function (e) { refused = e; });
+  expect(!!refused && refused.rejected === true, true, 'Watchmode refuses a key: not kept');
+  expect(asked[0], 'https://api.watchmode.com/v1/status/?apiKey=made%20up', 'the key is checked with /status/');
+  expect(String(refused.message).indexOf('made') < 0, true, 'the error does not carry the key');
+  asked = [];
+  open(603);
+  expect(asked.length === 1 && /&apiKey=tv-key$/.test(asked[0]), true, 'a lookup carries the key typed on the TV');
+  expect(link, '', 'a refused key opens the app at home');
+  open(604);
+  expect(asked.length, 1, 'no lookups after a refused key');
+  sandbox.Prefs.set('watchmodeKey', 'new-key');
+  sandbox.Data.watchmodeKeyChanged();
+  status = 200;
+  open(604);
+  expect(asked.length === 2 && /&apiKey=new-key$/.test(asked[1]), true, 'another key typed: the lookups start again with it');
+})();
+
 // Home Settings > Posters with ratings: off until picked (RPDB is never asked), or Custom in a build with an rpdb_key.
 expect(prefs({}).rpdbStyle(), 'off', 'posters with ratings off until picked');
 expect(prefs({}, {rpdbKey: 't1-mine-0123456789'}).rpdbStyle(), 'custom', 'rpdb_key from the build');
