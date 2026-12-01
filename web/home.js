@@ -620,7 +620,7 @@
     slide(holder, -scroll);
   }
 
-  var bgUrl = null, bgFront = 'bgA';
+  var bgUrl = null, bgFront = 'bgA', bgImg = null;
 
   /** The focused pick's photo as the background: drawn tiny and stretched, it's already as soft as a heavy blur. */
   function backdrop(url) {
@@ -628,14 +628,20 @@
     bgUrl = url;
     var next = bgFront === 'bgA' ? 'bgB' : 'bgA';
     if (!url) {
+      bgImg = null;
       setClass($('bgA'), 'on', false);
       setClass($('bgB'), 'on', false);
       return;
     }
     var img = new Image();
+    bgImg = img;
     img.onload = function () {
-      if (bgUrl !== url) return;
+      // Only the newest: two loads of the same photo (Background blur pressed twice) would both draw on `next`, and
+      // the second would hide the canvas the first had just shown.
+      if (bgImg !== img) return;
       var canvas = $(next), ctx = canvas.getContext('2d');
+      canvas.width = 96 >> Prefs.blur();   // 96, 48 or 24 wide: the smaller, the blurrier once stretched
+      canvas.height = Math.round(canvas.width * 9 / 16);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       setClass(canvas, 'on', true);
       setClass($(bgFront), 'on', false);
@@ -950,6 +956,8 @@
         step: function (d) { cycle('temperature', ['auto', 'C', 'F'], unit, d); renderPanels(); }},
       {label: tr('Theme'), value: theme === 'light' ? tr('Light') : theme === 'dark' ? tr('Dark') : theme === 'schedule' ? tr('Schedule') : auto,
         step: function (d) { cycle('theme', ['auto', 'light', 'dark', 'schedule'], theme, d); checkNight(); }},
+      {label: tr('Background blur'), value: [tr('blur|Low'), tr('blur|Medium'), tr('blur|High')][Prefs.blur()],
+        step: function (d) { Prefs.set('blur', (Prefs.blur() + (d || 1) + 3) % 3); var u = bgUrl; bgUrl = null; backdrop(u); }},
       {label: tr('Clock'), value: clock === '24' ? tr('24 hours') : clock === '12' ? tr('12 hours') : auto,
         step: function (d) {
           cycle('clockFormat', ['auto', '24', '12'], clock, d);

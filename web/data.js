@@ -73,6 +73,8 @@ var Prefs = (function () {
     /** The Schedule theme's two times, in minutes since midnight (the end may be the earlier one: dark across midnight). */
     darkFrom: function () { return minuteOfDay(pick('darkFrom', 1140), 1140); },
     darkUntil: function () { return minuteOfDay(pick('darkUntil', 390), 390); },
+    /** Background blur: 0 low, 1 medium (how it always was), 2 high. */
+    blur: function () { var b = pick('blur', 1); return b === 0 || b === 2 ? b : 1; },
     weather: function () { return pick('weather', true); },
     /** OK on the screensaver opens the title it shows, in its app; any other key only closes it (off by default). */
     saverWatch: function () { return pick('saverWatch', false) === true; },

@@ -289,5 +289,16 @@ expect(nightAt({theme: 'dark', darkFrom: 780, darkUntil: 1020}, 12, 0), true, 'D
 expect(nightAt({theme: 'light', darkFrom: 780, darkUntil: 1020}, 14, 0), false, 'Light ignores the times');
 expect(nightAt({theme: 'auto', darkFrom: 780, darkUntil: 1020}, 14, 0), false, 'Automatic ignores the times (6:00 and 18:00 without a forecast)');
 
+// Background blur: low, medium (the canvas as it always was) or high; anything else is medium.
+expect(prefs({}).blur(), 1, 'medium until picked');
+expect(prefs({blur: 0}).blur(), 0, 'low');
+expect(prefs({blur: 2}).blur(), 2, 'high');
+expect(prefs({blur: 3}).blur(), 1, 'no fourth level');
+expect(prefs({blur: -1}).blur(), 1, 'no negative level');
+expect(prefs({blur: 'high'}).blur(), 1, 'not a number');
+// The canvas the photo is stretched from (home.js): 96, 48 or 24 wide, 16:9.
+expect([0, 1, 2].map(function (b) { var w = 96 >> b; return w + 'x' + Math.round(w * 9 / 16); }).join(' '),
+  '96x54 48x27 24x14', 'the canvas sizes; medium is index.html\'s 48x27');
+
 if (failures) process.exit(1);
 console.log('WebPrefsTest: all checks passed.');

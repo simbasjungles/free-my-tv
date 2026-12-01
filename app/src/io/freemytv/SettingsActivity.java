@@ -1027,18 +1027,18 @@ public class SettingsActivity extends Activity {
 
         private static final String[] UNITS = {"auto", "C", "F"}, THEMES = {"auto", "light", "dark", "schedule"},
                 CLOCKS = {"auto", "24", "12"};
-        /** Home Settings: language, temperature, theme, its two times (only with the Schedule theme), clock, my photos,
-         *  sounds, top of the screen, picks, Continue Watching's apps, watch from the screensaver, Android apps, status
-         *  icons, Bluetooth audio, Recent Apps, at power-on, Live TV button, burn-in protection, weather, city, forecast,
-         *  now playing, Home Assistant (only on builds with its address), quotes, one row per coin, then the small clock,
-         *  export and import settings, the TMDB and Watchmode keys and updates (the last row). These are the full
-         *  list's numbers: `full` and `shownRow` convert from and to the rows on screen (the rows after the coins are
-         *  counted from the end of the list on screen: smallClockRow, exportRow, keyRow...). */
-        private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, CLOCK_ROW = 5, PHOTOS_ROW = 6, SOUNDS_ROW = 7,
-                TOP_ROW = 8, PICKS_ROW = 9, WATCH_ROW = 10, SAVER_ROW = 11, ANDROID_APPS_ROW = 12, STATUS_ICONS_ROW = 13,
-                BLUETOOTH_ROW = 14, RECENTS_ROW = 15, POWER_ON_ROW = 16, LIVE_BUTTON_ROW = 17, BURN_IN_ROW = 18,
-                WEATHER_ROW = 19, CITY_ROW = 20, FORECAST_ROW = 21, PLAYING_ROW = 22,
-                HOME_ROW = Config.HOME_ASSISTANT ? 23 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 24 : 23, COIN_ROWS = QUOTES_ROW + 1;
+        /** Home Settings: language, temperature, theme, its two times (only with the Schedule theme), background blur,
+         *  clock, my photos, sounds, top of the screen, picks, Continue Watching's apps, watch from the screensaver,
+         *  Android apps, status icons, Bluetooth audio, Recent Apps, at power-on, Live TV button, burn-in protection,
+         *  weather, city, forecast, now playing, Home Assistant (only on builds with its address), quotes, one row per
+         *  coin, then the small clock, export and import settings, the TMDB and Watchmode keys and updates (the last
+         *  row). These are the full list's numbers: `full` and `shownRow` convert from and to the rows on screen (the
+         *  rows after the coins are counted from the end of the list on screen: smallClockRow, exportRow, keyRow...). */
+        private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
+                SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
+                STATUS_ICONS_ROW = 14, BLUETOOTH_ROW = 15, RECENTS_ROW = 16, POWER_ON_ROW = 17, LIVE_BUTTON_ROW = 18,
+                BURN_IN_ROW = 19, WEATHER_ROW = 20, CITY_ROW = 21, FORECAST_ROW = 22, PLAYING_ROW = 23,
+                HOME_ROW = Config.HOME_ASSISTANT ? 24 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 25 : 24, COIN_ROWS = QUOTES_ROW + 1;
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1099,6 +1099,7 @@ public class SettingsActivity extends Activity {
                 l.add(Ui.tr("Dark from"));
                 l.add(Ui.tr("Dark until"));
             }
+            l.add(Ui.tr("Background blur"));
             l.add(Ui.tr("Clock"));
             l.add(Ui.tr("My Photos"));
             l.add(Ui.tr("Navigation sounds"));
@@ -1223,6 +1224,8 @@ public class SettingsActivity extends Activity {
                 v[DARK_FROM_ROW] = minutes(Prefs.darkFrom());
                 v[DARK_UNTIL_ROW] = minutes(Prefs.darkUntil());
             }
+            int blur = Prefs.blur();
+            v[BLUR_ROW] = blur == 0 ? Ui.tr("blur|Low") : blur == 2 ? Ui.tr("blur|High") : Ui.tr("blur|Medium");
             int photos = Photos.files(getContext()).size();
             v[PHOTOS_ROW] = photos == 0 ? Ui.tr("photos|None")
                     : Prefs.photos() ? Ui.plural("plural|one:{n} photo|other:{n} photos", photos) : Ui.tr("Off");
@@ -1687,6 +1690,7 @@ public class SettingsActivity extends Activity {
                     Prefs.setDarkUntil((Prefs.darkUntil() + dir * 30 + 1440) % 1440);
                     SleepOverlay.update(getContext());
                     break;
+                case BLUR_ROW: Prefs.setBlur((Prefs.blur() + dir + 3) % 3); break;
                 case CLOCK_ROW: {
                     int at = java.util.Arrays.asList(CLOCKS).indexOf(Prefs.clockFormat());
                     Prefs.setClockFormat(CLOCKS[(at + dir + CLOCKS.length) % CLOCKS.length]);

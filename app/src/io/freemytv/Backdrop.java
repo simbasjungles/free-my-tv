@@ -69,16 +69,28 @@ final class Backdrop {
         nightImage = nightBg == null ? null : Bitmap.createBitmap(nightBg, bw, bh, Bitmap.Config.ARGB_8888);
     }
 
-    static Backdrop make(Bitmap src, boolean forLight) {
-        return make(src, forLight, false);
+    /**
+     * Radius of the frost's box blur for Prefs.blur(): low, medium (how it always was), high. A pick's background is
+     * the frost itself, whitened or darkened as before, so the text over it reads the same at every level.
+     */
+    private static final int[] BLUR_RADIUS = {1, 3, 6};
+
+    /** A pick's photo; `blur` is Prefs.blur() (Recs reads it, and builds again when it changes). */
+    static Backdrop make(Bitmap src, boolean forLight, int blur) {
+        return make(src, forLight, false, blur);
     }
 
     /**
      * `own`: one of your photos (Photos). Its background is less blurred than a pick's; behind the clock, date and
      * weather it is whitened (darkened at night) as much as a pick's, so the text stays readable, then less toward the
-     * right, so it still reads as your photo. The glass and the drawer stay as they are.
+     * right, so it still reads as your photo. The glass and the drawer stay as they are, whatever Background blur
+     * says: this background isn't the frost, and Photos keeps it until the hour's photo changes.
      */
     static Backdrop make(Bitmap src, boolean forLight, boolean own) {
+        return make(src, forLight, own, 1);
+    }
+
+    private static Backdrop make(Bitmap src, boolean forLight, boolean own, int blur) {
         // Cropped to 16:9 at the source's resolution first, then filtered down (no step over 2×).
         Bitmap crop = center(src, (float) W / H);
         if (crop != src) src.recycle();
@@ -95,7 +107,7 @@ final class Backdrop {
             // The wide card is far wider than the photo: its strip comes off the bottom (under the card's text), not
             // half off the top.
             Bitmap wide = card(out, WIDE_W, WIDE_H, 0);
-            int[] frost = reduce(out, FW, FH, 3, 3);
+            int[] frost = reduce(out, FW, FH, BLUR_RADIUS[blur], 3);
             int[] light = whiten(frost.clone(), 0.82f);
             int[] glass = reduce(out, GW, GH, 2, 2);
             int[] lightGlass = whiten(glass.clone(), 0.74f);
