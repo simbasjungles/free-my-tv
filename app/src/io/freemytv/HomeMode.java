@@ -346,11 +346,22 @@ final class HomeMode {
         if (boot < 0 || homeShownAt(c) != 0) return false;
         try (FileOutputStream out = new FileOutputStream(homeShownFile(c))) {
             out.write((boot + " " + SystemClock.uptimeMillis()).getBytes(StandardCharsets.US_ASCII));
-            return true;
         } catch (IOException e) {
             return false;
         }
+        // "Home screen" starts its check from here too: the boot broadcast can reach the app a minute after the home
+        // screen came up (a Changhong on MediaTek: at 96 s, with its TV center on screen since 30 s, #396).
+        if (!AMAZON && SystemClock.elapsedRealtime() < 240_000 && "home".equals(Prefs.powerOn())) {
+            ModeJob.schedule(c, ModeJob.POWER_ON, null, 10_000);
+        }
+        return true;
     }
+
+    /** The newest power-on check's number: the home screen asks for one, the boot broadcast for another, one goes on. */
+    private static final java.util.concurrent.atomic.AtomicInteger POWER_ON_RUN =
+            new java.util.concurrent.atomic.AtomicInteger();
+    /** Uptime of the Home a power-on check last sent, while it may still be on its way to the front. */
+    private static volatile long powerOnSent;
 
     /** When the home screen first came up in this start (uptime), or 0. */
     private static long homeShownAt(Context c) {
@@ -400,12 +411,15 @@ final class HomeMode {
     static void powerOnNow(Context app) {
         Prefs.reload();
         if (!"home".equals(Prefs.powerOn())) return;
+        int run = POWER_ON_RUN.incrementAndGet();
         List<String> tvApps = Arrays.asList(HomeApps.LIVE_TV_APPS);
         for (int i = 0; i < 6 && SystemClock.elapsedRealtime() < 240_000; i++) {
             if (i > 0) SystemClock.sleep(10_000);
             long shown = homeShownAt(app);
             if (shown == 0) continue;   // our home screen isn't up yet
             synchronized (RUN) {   // never in the middle of a switch or the boot check's changes
+                if (run != POWER_ON_RUN.get()) return;   // a later request took over
+                if (SystemClock.uptimeMillis() - powerOnSent < 5_000) continue;   // never two Homes in a row
                 JSONObject s = state(app);
                 if (!FREE.equals(s.optString("mode")) || s.optBoolean("homeReverted")) return;
                 try (Adb adb = Adb.connect(app, 10_000, null)) {
@@ -413,6 +427,7 @@ final class HomeMode {
                     String front = resumedPackage(adb);
                     if (front != null && tvApps.contains(front)) {
                         adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
+                        powerOnSent = SystemClock.uptimeMillis();
                         AppLog.w("at power-on: " + front + " took the screen before any key, back to the home screen");
                         return;
                     }
