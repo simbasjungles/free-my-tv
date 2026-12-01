@@ -53,6 +53,8 @@ run arrowrepeat 'key 3 KEY_RIGHT DOWN; key 3 KEY_RIGHT REPEAT; key 3 KEY_RIGHT U
 # Without the key service the system repeats the key itself (turned off, or the app uninstalled).
 run nofilter   'key 3 KEY_VOLUMEUP DOWN; sleep 1.5; key 3 KEY_VOLUMEUP UP' 'null' &
 run otherservice 'key 3 KEY_VOLUMEUP DOWN; sleep 1.5; key 3 KEY_VOLUMEUP UP' 'com.example/.Other' &
+# getevent ends in the middle of a hold (it exits on a read error, as when a remote goes): the hold ends with it.
+run readerends 'key 3 KEY_VOLUMEUP DOWN; sleep 0.8' &
 # A key-up that never comes: 60 steps and no more.
 run lost       'key 3 KEY_VOLUMEUP DOWN; i=0; while [ $(steps) -lt 60 ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; sleep 1' &
 wait
@@ -72,5 +74,7 @@ n="$(steps otherkey)"; [ "$n" -ge 1 ] || fail "nothing before the other key"
 [ "$(steps nofilter)" = 0 ] || fail "steps added with no accessibility service on"
 [ "$(steps otherservice)" = 0 ] || fail "steps added with the key service off"
 [ "$(steps lost)" = 60 ] || fail "a lost key-up gave $(steps lost) steps, not 60"
+n="$(steps readerends)"; sleep 0.5
+[ "$n" -lt 60 ] && [ "$n" = "$(steps readerends)" ] || fail "a hold went on after getevent ended ($n steps, then $(steps readerends))"
 [ -z "$(ls "$tmp/hold/flags")" ] || fail "a flag stayed after the key-up"
-echo "VolumeWatch loop: 12 cases passed (a 1.5 s hold added $(steps hold) steps)"
+echo "VolumeWatch loop: 13 cases passed (a 1.5 s hold added $(steps hold) steps)"

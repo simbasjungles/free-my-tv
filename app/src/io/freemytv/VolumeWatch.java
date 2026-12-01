@@ -11,7 +11,8 @@ package io.freemytv;
  * Nothing inside the app can see a key the system kept, so the repeat comes from adb's shell: this loop reads the
  * remotes with getevent (it only watches; nothing is held back, stored or logged) and, about 0.4 s after a Volume key
  * goes down (the system's own delay), sends it again with `input keyevent` (through the window manager, so HDMI-CEC
- * follows) until the key-up, any other key, or MAX steps, so a key-up that never came can't run the volume to full.
+ * follows) until the key-up, any other key, getevent's end or MAX steps, so a key-up that never came can't run the
+ * volume to full.
  * The first step is the system's. It adds nothing where the system repeats by itself, which would double it: on a
  * remote seen to send REPEAT (remembered until a remote connects or goes), and while the key service isn't among the
  * enabled accessibility services (turned off, or the app uninstalled with the loop left behind until the restart).
@@ -42,8 +43,11 @@ final class VolumeWatch {
                 + " [ -n \"$c\" ] && [ \"$v\" = DOWN ] || continue;"
                 + " case \"$R\" in *\"$d\"*) continue;; esac;"
                 + " n=$((n+1)); h=1; : > $F.$n;"
-                + " ( sleep 0.3; case \"$(settings get secure enabled_accessibility_services)\" in *" + service + "*) ;; *) exit;; esac;"
+                // A tap is over by now: only a hold still open asks for the key service.
+                + " ( sleep 0.3; [ -f $F.$n ] || exit; case \"$(settings get secure enabled_accessibility_services)\" in *" + service + "*) ;; *) exit;; esac;"
                 + " sleep 0.05; i=0; while [ -f $F.$n ] && [ $i -lt " + MAX + " ]; do input keyevent $c; i=$((i+1)); sleep 0.03; done )"
-                + " </dev/null >/dev/null 2>&1 & done";
+                + " </dev/null >/dev/null 2>&1 & done;"
+                // getevent ended (it exits on a read error, as when a remote goes): no hold outlives the reader.
+                + " rm -f $F.*";
     }
 }

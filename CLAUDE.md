@@ -430,10 +430,10 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   `HomeMode.volumeWatch` runs `VolumeWatch`'s loop in adb's shell (`freemytv-volume`, its own session, started and
   stopped like the Hikeen `wakeWatch`): it reads `getevent -l` and, 0.4 s after a Volume key goes down (the system's
   delay), sends it with `input keyevent` (0.05 s each, through the window manager, so HDMI-CEC follows; `cmd
-  media_session volume --adj` does nothing there) until the key-up, another key or 60 steps. It adds nothing for a
-  remote that sent REPEAT, nor while the key service isn't enabled (two repeats would double the speed). Another brand
-  joins `VOLUME_TV` once someone holds the key on that TV with the loop running; `adb shell input` skips the filter, so
-  it tests nothing. `tools/test-volume.sh` (run by `tools/check.sh`) plays key events to the loop.
+  media_session volume --adj` does nothing there) until the key-up, another key, getevent's end or 60 steps. It adds
+  nothing for a remote that sent REPEAT, nor while the key service isn't enabled (two repeats would double the speed).
+  Another brand joins `VOLUME_TV` once someone holds the key on that TV with the loop running; `adb shell input` skips
+  the filter, so it tests nothing. `tools/test-volume.sh` (run by `tools/check.sh`) plays key events to the loop.
   Vestel (F&U and other store brands; MediaTek, Android TV 14 tested) maps its Netflix button to `KEYCODE_STEM_1`, a
   global key (`dumpsys window policy` lists them) that the key filter sees first; its YouTube, Prime Video and Google
   Play buttons stay with the system. The stock lists needed no Vestel entries.
