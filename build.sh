@@ -64,6 +64,11 @@ STREMIO=false; [ "$(prop open_in_stremio false)" = "true" ] && STREMIO=true
 NUVIO=false; [ "$(prop open_in_nuvio false)" = "true" ] && NUVIO=true
 CEC_UNMUTE=false; [ "$(prop cec_unmute false)" = "true" ] && CEC_UNMUTE=true
 LAMPA=false; [ "$(prop open_in_lampa false)" = "true" ] && LAMPA=true
+# kids_picks filters the picks of the LG and Samsung app only (web/data.js): say so, rather than build a Google TV app
+# that someone trusts to be filtered.
+if [ "$(prop kids_picks false | tr 'A-Z' 'a-z')" = "true" ]; then
+  echo "config.properties: kids_picks works on LG and Samsung only for now. This Google TV app's picks are NOT filtered." >&2
+fi
 
 # Servers on your own network (Immich, and the next feature that needs one) often answer in plain HTTP. One rule for
 # all of them: a server given as http:// must be on the local network, and only its host may skip HTTPS

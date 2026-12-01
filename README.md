@@ -167,6 +167,7 @@ The first values come from `config.properties`, created by the first build (Goog
 | `latitude`, `longitude` | Your city, for the weather and the sunset | New York |
 | `city` | The name on the weather card | `Weather` |
 | `hide_animation` | Leave cartoons and anime out of the picks; *Cartoons and anime* in Home Settings (under *Picks* on Google TV) changes it on the TV | `false` |
+| `kids_picks` | `true` keeps only the picks that TMDB lists as rated L or 10 in Brazil (whatever your `tmdb_region`; a title with no Brazilian rating there is left out), and leaves out horror, thriller and crime, on the home screen and the screensaver. Only the picks: the apps open as always. Not in Home Settings, so it can't be turned off on the TV. LG and Samsung only | `false` |
 | `open_in_stremio` | A pick opens on its page in [Stremio](https://www.stremio.com/) when the Stremio app is on the TV, instead of in the app it streams on. The picks stay the same: only from the TV's own apps. Google TV only | `false` |
 | `open_in_nuvio` | The same, in [Nuvio](https://nuvio.tv/) (`com.nuvio.tv`, or `com.nuvio.app` from Google Play). With both apps on the TV and both lines `true`, Nuvio opens. Google TV only | `false` |
 | `open_in_lampa` | The same, in [Lampa](https://github.com/lampa-app/LAMPA) (`top.rootu.lampa`), which takes the title's themoviedb.org address and shows its own card for it (Free My TV fetches nothing new). With more than one of the three on the TV and their lines `true`, Nuvio opens, else Lampa, else Stremio. Google TV only | `false` |
