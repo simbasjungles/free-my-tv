@@ -662,6 +662,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   but the ids are set per region, so none is compiled in. To read them again, watch `adb logcat` while the TV's source
   menu switches (`TVApiSystemInputSourceImpl::getCurrentInputSource`). `ACTION_TIF_PLAYER` does not switch there (it
   needs a TIF input id). The remote's Input key stays with the TV (`com.cvte.tv.globalui/.InputSourceActivity`).
+  That board is flagged (`bootStalls`), so the switch refuses there: only Settings and `am start` reach the rows
+  until a boot Home of ours ships turned off (#576).
 - Realtek TVs on Hikeen boards (Romsat `D50A114D-U-T2-S`, KIVI; Android 9 tested; their `com.hikeen.*` apps tell
   them) force-stop the app in front as they go to standby (a hook in ActivityManager), so the TV woke on Realtek's
   black `FallbackHome` until Home was pressed, and nothing in the app survives the force-stop (#367).
