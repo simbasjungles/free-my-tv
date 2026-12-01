@@ -679,11 +679,7 @@ final class HomeMode {
                 }
             }
             wakeWatch(adb, true);
-            Prefs.reload();   // Original took Continue Watching's permission back: still picked, it comes back with the mode
-            if (Prefs.topContent().equals(Prefs.TOP_CONTINUE) && !WatchNext.allowed(c)) {
-                adb.shell("pm grant " + PKG + " " + WatchNext.PERMISSION);
-                AppLog.w("continue watching permission " + (WatchNext.allowed(c) ? "granted" : "not granted"));
-            }
+            watchBack(c, adb);
             notice(c, Capabilities.screensaver(c)
                     ? Ui.trf("Free My TV is on: new home screen and screensaver, {n} apps turned off.", "n", disabled.size())
                     : Ui.trf("Free My TV is on: new home screen, {n} apps turned off.", "n", disabled.size()));
@@ -1191,7 +1187,8 @@ final class HomeMode {
     /**
      * Continue Watching reads Android TV's Watch Next list, which needs READ_TV_LISTINGS. It is granted only when you
      * pick Continue Watching (Home Settings asks this from :home), through the TV's own ADB so the TV doesn't ask;
-     * if that fails, Home Settings falls back to Android's own permission dialog.
+     * if that fails, Home Settings falls back to Android's own permission dialog. The switch to Free My TV mode grants
+     * it again while Continue Watching is still picked (watchBack), since Original took it back.
      */
     static void requestWatchGrant(Context c) {
         ModeJob.schedule(c, ModeJob.GRANT_WATCH, null, 0);
@@ -1200,8 +1197,26 @@ final class HomeMode {
     static void grantWatchNow(Context app) {
         if (WatchNext.allowed(app)) return;
         try (Adb adb = Adb.connect(app, 8_000, null)) {
-            adb.shell("pm grant " + PKG + " " + WatchNext.PERMISSION);
-            AppLog.w("continue watching permission " + (WatchNext.allowed(app) ? "granted" : "not granted"));
+            grantWatch(app, adb);
+        } catch (IOException e) {
+            AppLog.w("continue watching permission: " + e.getMessage());
+        }
+    }
+
+    private static void grantWatch(Context app, Adb adb) throws IOException {
+        adb.shell("pm grant " + PKG + " " + WatchNext.PERMISSION);
+        AppLog.w("continue watching permission " + (WatchNext.allowed(app) ? "granted" : "not granted"));
+    }
+
+    /**
+     * At the switch to Free My TV mode: Original took the permission back, and with Continue Watching still picked the
+     * home screen would only say it's missing. Not picked, nothing is granted. It never fails the switch.
+     */
+    private static void watchBack(Context c, Adb adb) {
+        Prefs.reload();   // Home Settings saves from :home
+        if (!Prefs.topContent().equals(Prefs.TOP_CONTINUE) || WatchNext.allowed(c)) return;
+        try {
+            grantWatch(c, adb);
         } catch (IOException e) {
             AppLog.w("continue watching permission: " + e.getMessage());
         }
