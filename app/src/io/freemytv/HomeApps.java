@@ -67,6 +67,8 @@ final class HomeApps {
     static final int HOME_ASSISTANT = 9;
     /** A paired Bluetooth speaker or headphones in the drawer (BluetoothAudio): OK connects or disconnects it. */
     static final int BLUETOOTH = 10;
+    /** A folder in All Apps: `children` are its apps. */
+    static final int FOLDER = 12;
     /** Image size of each card (16:9; on screen it shows up to ~330 px wide). */
     static final int TILE_W = 384, TILE_H = 216;
 
@@ -85,6 +87,7 @@ final class HomeApps {
         boolean connected = true;
         HomeAssistant.Control control;   // HOME_ASSISTANT: the entity it shows and calls
         String address;     // BLUETOOTH: the device's address; `connected` says whether it is
+        List<Item> children;   // FOLDER: the apps in it
 
         void setTile(Bitmap b) {
             tile = b;
@@ -698,6 +701,42 @@ final class HomeApps {
             for (int i = 1; i < group.length; i++) if (n.contains(group[i])) return group[0];
         }
         return "hdmi";
+    }
+
+    /**
+     * All Apps with the folders (Home Settings' *Folders in All Apps*; off, the list as it is): each folder that has
+     * an app on this TV first, in the order they were made, then the apps that are in none.
+     */
+    static List<Item> groupFolders(List<Item> all) {
+        if (!Prefs.appFolders()) return all;
+        List<Item> out = new ArrayList<>();
+        Set<String> inFolder = new HashSet<>();
+        for (Folders.Folder f : Prefs.folders()) {
+            Item folder = new Item();
+            folder.kind = FOLDER;
+            folder.key = "folder:" + f.name;
+            folder.label = f.name;
+            folder.children = new ArrayList<>();
+            for (String pkg : f.pkgs) {
+                for (Item it : all) if (it.kind == APP && pkg.equals(it.pkg) && inFolder.add(pkg)) folder.children.add(it);
+            }
+            if (!folder.children.isEmpty()) out.add(folder);
+        }
+        for (Item it : all) if (it.kind != APP || !inFolder.contains(it.pkg)) out.add(it);
+        return out;
+    }
+
+    /** Whether the app shows on the shelf: in its list, installed and within the limit, as in Settings > Shelf. */
+    static boolean onShelf(Context c, String pkg) {
+        PackageManager pm = c.getPackageManager();
+        int max = maxShelf(c), shown = 0;
+        for (String p : shelfPackages(c)) {
+            if (shown >= max) break;
+            if (launchIntent(pm, p) == null) continue;
+            shown++;
+            if (p.equals(pkg)) return true;
+        }
+        return false;
     }
 
     /** Installed, enabled TV apps that are not on the home screen (the TV's Settings is among them), plus our own. */

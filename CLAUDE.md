@@ -652,6 +652,13 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   doors, gates, doors or a cover with no class), once its class is read. The UI thread never reads the token file
   (`itemsNow`, `onNow`). Redirects aren't followed. The address goes through `lan_server` in `build.sh`: plain HTTP
   only to the local network.
+- Folders in All Apps (*Home Settings*, `Prefs.appFolders()`, off by default; Google TV and Android TV only): off,
+  holding OK on an app in All Apps puts it on the shelf or takes it off, as always. On, it opens
+  `HomeView.showAppMenu` (the shelf, new folder, move, take out; rename or delete on a folder): Android's dialogs, as
+  in Settings, one at a time and closed when the home screen pauses. `Folders` works on the lists (pure:
+  `tests/FoldersTest.java`), `Prefs.folders()` keeps them as JSON, saved without a new `Prefs.version` (the home
+  screen would start over), and `HomeApps.groupFolders` turns the app list into folder tiles (kind `FOLDER`) plus the
+  apps in none. They exist only in All Apps; the shelf and the picks use the packages.
 - What's playing (`NowPlaying`) comes from the apps' media sessions, which Android hands only to an allowed notification
   listener. A listener could read every notification, so ours follows Home Settings' *Now Playing widget* (off by
   default): turning it on allows it through ADB (`HomeMode.nowPlayingAccess`, `cmd notification allow_listener`; the
