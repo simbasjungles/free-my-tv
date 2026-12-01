@@ -530,6 +530,10 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   home app on is no way around it there: its Home priority wins over ours. `tools/test-remote.sh` (run by
   `tools/check.sh`) checks which TVs and keys match.
   `adb shell input keyevent` doesn't test any of these: injected keys skip the accessibility key filter.
+- *Background blur* (Home Settings, `Prefs.blur()`: low, medium as it always was, high) is for a pick's photo only: on
+  Android the box radius of its 192×108 frost (`Backdrop.BLUR_RADIUS`; the background is that frost, so the veil and
+  the text's contrast don't change, and `Recs.setBlur` builds the backdrops again), on LG and Samsung the size of the
+  canvas the photo is stretched from (96, 48 or 24 wide). Your own photo's background and the drawer over it don't follow it.
 - Recent Apps (`RecentApps`, over a 96×54 `ScreenBlur` copy of the window) is off by default: *Home Settings* →
   *Recent Apps* (`Prefs.recents()`: `off`, `drawer`, `home`) adds the drawer shortcut and the app-switch key, and `home`
   also two Home presses within 700 ms (`HomeActivity.onNewIntent`; not offered on Xiaomi TVs, whose remote sends one
