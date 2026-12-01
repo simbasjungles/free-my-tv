@@ -935,17 +935,22 @@ final class HomeApps {
         return out;
     }
 
-    /** Whether the app shows on the shelf: in its list, installed and within the limit, as in Settings > Shelf. */
+    /**
+     * Whether the app shows on the shelf: in its list, installed and within the limit, as in Settings > Shelf. An input
+     * picked for the shelf takes a place too (ShelfKeys), as HomeView's toggleShelf counts them: the menu must say what
+     * holding OK there will do.
+     */
     static boolean onShelf(Context c, String pkg) {
         PackageManager pm = c.getPackageManager();
-        int max = maxShelf(c), shown = 0;
-        for (String p : shelfPackages(c)) {
-            if (shown >= max) break;
-            if (launchIntent(pm, p) == null) continue;
-            shown++;
-            if (p.equals(pkg)) return true;
+        List<String> keys = shelfPackages(c);
+        Set<String> launchable = new HashSet<>();
+        boolean inputs = false;
+        for (String p : keys) {
+            if (launchIntent(pm, p) != null) launchable.add(p);
+            else inputs |= ShelfKeys.mayBeInput(p);
         }
-        return false;
+        Set<String> listed = inputs ? inputKeys(c) : Collections.<String>emptySet();
+        return ShelfKeys.resolve(keys, launchable, listed, maxShelf(c)).contains(pkg);
     }
 
     /** Installed, enabled TV apps that are not on the home screen (the TV's Settings is among them), plus our own. */
