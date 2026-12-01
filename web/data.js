@@ -1024,8 +1024,8 @@ var Data = (function () {
     var wanted = all(), missing = false;
     for (var i = 0; i < wanted.length; i++) missing = missing || !wanted[i].detailed;
     // Signed in to Trakt: every 10 minutes one small request (last_activities) says whether the account changed
-    // (marked watched, added to the watchlist); then the list comes again.
-    if (!stale && !missing && Trakt.signedIn() && (t - traktCheckedAt > TRAKT_EVERY || t < traktCheckedAt)) {
+    // (marked watched, added to the watchlist); then the list comes again. Not for TVmaze's picks: Trakt's need a key.
+    if (!stale && !missing && KEY && Trakt.signedIn() && (t - traktCheckedAt > TRAKT_EVERY || t < traktCheckedAt)) {
       traktCheckedAt = t;
       Trakt.activity(function (err, a) {
         if (!err && a && a !== traktActivity) { listAt = 0; refreshRecs(); } else saveRecs();

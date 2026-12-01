@@ -72,6 +72,8 @@ function run(apps, stored, at) {
     },
     I18N: {lang: 'fr', base: 'fr', locale: function () { return 'fr-FR'; }, name: function (s) { return s; }, digits: String},
     TV: {zone: function () { return 'Europe/Paris'; }},
+    // Trakt (web/trakt.js) isn't what's tested here: never signed in.
+    Trakt: {available: function () { return false; }, signedIn: function () { return false; }, stamp: function () { return ''; }},
     tr: function (s) { return s; },
     trf: function (s, v) { return s.replace(/\{(\w+)\}/g, function (all, k) { return v[k]; }); },
     plural: function (s) { return s; },

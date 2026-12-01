@@ -82,6 +82,8 @@ function run(opt) {
     tr: opt.lang === 'pt' ? function (key) { return key === 'Series' ? 'Série' : plain(key); } : plain,
     trf: plain, plural: plain, formatDate: function () { return ''; },
     TV: {zone: function () { return ''; }, lite: !!opt.lite},
+    // Trakt (web/trakt.js) only matters with a TMDB key; here it's never signed in.
+    Trakt: {available: function () { return false; }, signedIn: function () { return false; }, stamp: function () { return ''; }},
     XMLHttpRequest: Xhr, setTimeout: setTimeout, clearTimeout: clearTimeout
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'web', 'data.js'), 'utf8'), sandbox, {filename: 'web/data.js'});
