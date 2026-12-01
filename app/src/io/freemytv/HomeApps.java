@@ -128,6 +128,10 @@ final class HomeApps {
         {"kion", "KION", "ru.mts.mtstv", "8B2FD6", "", "1"},
         {"vkvideo", "VK Видео", "com.vk.tv", "0077FF", "", "1"},
         {"spotify", "Spotify", "com.spotify.tv.android", "1DB954", "", "1"},
+        {"rtlplus", "RTL+", "hu.telekomnewmedia.android.rtlmost", "0F2BFF", "", "1"},   // Hungary: RTL+ Magyarország
+        {"tv2play", "TV2 Play", "tv2.play.tv", "E0B04F", "", "1"},                    // Hungary: TV2 Csoport
+        {"yettel", "Yettel TV", "com.yettel.ytv", "B2FF00", "", "1"},                 // Hungary: Yettel TV HU, for those who ordered after 2026-10-19
+        {"yettel", "Yettel TV", "com.yettel.xtv", "B2FF00", "", "1"},                 // Hungary: Yettel TV Hungary, the earlier app
     };
     /**
      * Apps the shelf shows at once (it scrolls for the rest): 8, today's smallest tiles (178 wide in HomeView's 1760 of
