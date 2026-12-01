@@ -2756,9 +2756,15 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Apps installed, removed or updated (also while another app is open): the next reload reads them again. */
     private final LauncherApps.Callback packages = new LauncherApps.Callback() {
-        @Override public void onPackageAdded(String pkg, UserHandle user) { appsChanged(); }
+        @Override public void onPackageAdded(String pkg, UserHandle user) {
+            HomeMode.packageChanged(getContext(), pkg);   // a package turned back on can come as added
+            appsChanged();
+        }
         @Override public void onPackageRemoved(String pkg, UserHandle user) { appsChanged(); }
-        @Override public void onPackageChanged(String pkg, UserHandle user) { appsChanged(); }
+        @Override public void onPackageChanged(String pkg, UserHandle user) {
+            HomeMode.packageChanged(getContext(), pkg);
+            appsChanged();
+        }
         @Override public void onPackagesAvailable(String[] pkgs, UserHandle user, boolean replacing) { appsChanged(); }
         @Override public void onPackagesUnavailable(String[] pkgs, UserHandle user, boolean replacing) { appsChanged(); }
     };
