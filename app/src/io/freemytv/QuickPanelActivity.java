@@ -584,6 +584,10 @@ public class QuickPanelActivity extends Activity {
                         }
                     }
                     return true;
+                case RemoteKeys.KEY_SETTINGS_TCL:   // TCL's Android 11 sends the same button as this (#552)
+                    if (!RemoteKeys.TCL) return false;
+                    if (!down) close();
+                    return true;
                 case KeyEvent.KEYCODE_NOTIFICATION:
                     if (!down) close();
                     return true;

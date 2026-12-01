@@ -609,7 +609,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   sends its Menu button as a plain `KEYCODE_MENU` (scan 139): `HomeView` opens TV Settings with it on our home screen
   only (never in the key service, so Menu in other apps is theirs).
   TCL's Settings button sends `KEYCODE_NOTIFICATION`, which only Google TV's home app (launcherx, off in our mode)
-  answers with its quick settings panel. It is a *Remote Buttons* row (`Prefs.KEY_TCL_SETTINGS`) whose default is TV
+  answers with its quick settings panel. On TCL's Android 11 the RC902V remote's is Linux key 233, which TCL's
+  `Generic.kl` makes its own 4077 (`TCL_SET`, #351): `RemoteKeys.KEY_SETTINGS_TCL` reads it as the same row (#552; not
+  yet run on that TV). It is a *Remote Buttons* row (`Prefs.KEY_TCL_SETTINGS`) whose default is TV
   Settings (`com.android.tv.settings`, as #289 does from the home screen); its choice `Prefs.QUICK_PANEL` makes
   `RemoteKeys` open `QuickPanelActivity`, and *Nothing* leaves the key alone (`HomeView` too, as for Hisense). On TCL's
   Android 11 the key service is off (#325), so there the row works on the home screen only. The panel is our own, over
