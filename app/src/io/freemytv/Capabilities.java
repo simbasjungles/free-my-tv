@@ -31,9 +31,11 @@ final class Capabilities {
         switch (need) {
             case NEED_ADB:
                 return adb(c) ? null : Ui.tr("Needs Free My TV mode: turn it on in Home Screen.");
-            case NEED_BLUETOOTH:   // Home Settings > Bluetooth audio: a Bluetooth chip, and the TV's own ADB to connect through
+            case NEED_BLUETOOTH:   // Home Settings > Bluetooth audio: a Bluetooth chip, Android 14, and the TV's own ADB to connect through
                 return !c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH)
-                        ? Ui.tr("This TV has no Bluetooth.") : missing(c, NEED_ADB);
+                        ? Ui.tr("This TV has no Bluetooth.")
+                        : android.os.Build.VERSION.SDK_INT < BluetoothAudio.MIN_SDK ? Ui.tr("Needs Android 14 or newer.")
+                        : missing(c, NEED_ADB);
             case NEED_REMOTE_BUTTONS:
                 return remoteButtons() ? null : Ui.tr("This TV's remote has no app buttons that Free My TV knows.");
             case NEED_OVERLAY:

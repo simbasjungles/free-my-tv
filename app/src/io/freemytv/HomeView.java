@@ -2035,7 +2035,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private static List<HomeApps.Item> drawerList(Context c) {
         List<HomeApps.Item> list = HomeApps.orderedInputs(c);
         list.addAll(HomeApps.drawerShortcuts(c));
-        list.addAll(BluetoothAudio.items());   // empty unless on in Home Settings, and until the drawer has read the speakers
+        list.addAll(BluetoothAudio.items(c));   // empty unless on in Home Settings, and until the drawer has read the speakers
         list.addAll(HomeAssistant.items(c));   // empty unless configured and on in Home Settings
         return list;
     }
@@ -2115,7 +2115,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int i = 0; i < drawerFocus.length; i++) drawerFocus[i].snap(i == drawerIndex ? 1 : 0);
         drawerDirty = true;
         readHome();
-        readBluetooth();
+        readBluetooth(false);
     }
 
     private void closeDrawer() {
@@ -2131,12 +2131,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     // MARK: - Bluetooth audio tiles
 
     /** Reads the paired speakers now and every BluetoothAudio.REFRESH_MS while the drawer is open (and the row is on). */
-    private final Runnable bluetoothTick = this::readBluetooth;
+    private final Runnable bluetoothTick = () -> readBluetooth(true);
 
-    private void readBluetooth() {
+    private void readBluetooth(boolean tick) {
         handler.removeCallbacks(bluetoothTick);
-        if (!running || !drawerOpen || !Prefs.bluetoothAudio()) return;
-        BluetoothAudio.refresh(getContext(), this::bluetoothChanged);
+        if (!running || !drawerOpen || !BluetoothAudio.available(getContext())) return;
+        BluetoothAudio.refresh(getContext(), tick, this::bluetoothChanged);
         handler.postDelayed(bluetoothTick, BluetoothAudio.REFRESH_MS);
     }
 
@@ -2146,7 +2146,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int i = 0; i < drawerItems.size(); i++) if (drawerItems.get(i).kind == HomeApps.HOME_ASSISTANT) { ha = i; break; }
         List<HomeApps.Item> list = new ArrayList<>();
         for (int i = 0; i < ha; i++) if (drawerItems.get(i).kind != HomeApps.BLUETOOTH) list.add(drawerItems.get(i));
-        list.addAll(BluetoothAudio.items());
+        list.addAll(BluetoothAudio.items(getContext()));
         list.addAll(drawerItems.subList(ha, drawerItems.size()));
         setDrawerItems(list);
         drawerDirty = true;
@@ -2157,7 +2157,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         BluetoothAudio.toggle(getContext(), it.address, ok -> {
             if (!ok) showToast(Ui.trf("Couldn't change {device}.", "device", it.label));
             bluetoothChanged();
-            readBluetooth();
+            readBluetooth(false);
         });
         bluetoothChanged();   // the tile shows its new state at once
     }
