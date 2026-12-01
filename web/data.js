@@ -68,7 +68,8 @@ var Prefs = (function () {
     language: function () { return pick('language', CONFIG.language || 'auto'); },
     temperature: function () { return pick('temperature', CONFIG.temperature || 'auto'); },
     theme: function () { return pick('theme', CONFIG.theme || 'auto'); },
-    blur: function () { return pick('blur', 1); },
+    /** Background blur: 0 low, 1 medium (how it always was), 2 high. */
+    blur: function () { var b = pick('blur', 1); return b === 0 || b === 2 ? b : 1; },
     weather: function () { return pick('weather', true); },
     /** OK on the screensaver opens the title it shows, in its app; any other key only closes it (off by default). */
     saverWatch: function () { return pick('saverWatch', false) === true; },
