@@ -12,6 +12,11 @@ import java.util.Set;
 final class ShelfKeys {
     private ShelfKeys() {}
 
+    /** Whether a saved key can name an input ("live", "hdmi1") and not an app: a package name always has a dot. */
+    static boolean mayBeInput(String key) {
+        return key.indexOf('.') < 0;
+    }
+
     /** Whether the shelf shows this saved key. */
     static boolean holds(String key, boolean launchable, Set<String> inputs) {
         return launchable || inputs.contains(key);

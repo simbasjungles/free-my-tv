@@ -27,6 +27,8 @@ import android.media.tv.TvInputInfo;
 import android.media.tv.TvInputManager;
 import android.os.Build;
 import android.provider.Settings;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.View;
 
@@ -176,6 +178,10 @@ final class HomeApps {
             "com.amazon.venezia"));                 // Amazon Appstore
 
     private static final Map<String, Bitmap> TILES = new HashMap<>();   // key → ready card
+    private static final Map<String, Bitmap> INPUT_TILES = new HashMap<>();   // input key → its card on the shelf
+    private static final Map<String, String> INPUT_DRAWN = new HashMap<>();   // input key → the icon and name on that card
+    /** The saved shelf names an input (Settings > Shelf): the home screen reads the shelf again when the inputs change. */
+    static volatile boolean shelfWantsInputs;
     private static final Map<String, Bitmap> LOGOS = new HashMap<>();   // key → colored logo with no background
 
     /**
@@ -191,14 +197,18 @@ final class HomeApps {
             Intent launch = launchIntent(pm, pkg);
             if (launch != null) launches.put(pkg, launch);
         }
-        // A key without a launch intent may be an input picked in Settings > Shelf (see ShelfKeys).
+        // A key without a launch intent may be an input picked in Settings > Shelf (see ShelfKeys): the TV's inputs
+        // are read only then, never for a shelf of apps.
+        boolean wanted = false;
+        for (String key : keys) wanted |= !launches.containsKey(key) && ShelfKeys.mayBeInput(key);
+        shelfWantsInputs = wanted;
         Map<String, Item> inputs = new HashMap<>();
-        if (launches.size() < keys.size()) for (Item it : allInputs(c)) inputs.put(it.key, it);
+        if (wanted) for (Item it : allInputs(c)) inputs.put(it.key, it);
         for (String pkg : ShelfKeys.resolve(keys, launches.keySet(), inputs.keySet(), maxShelf(c))) {
             Item input = inputs.get(pkg);
             if (input != null) {
-                // The input as the drawer has it (its name, its icon), on the shelf's white-symbol card.
-                input.setTile(symbolTile(c, input.key, input.symbol));
+                // The input as the drawer has it: its icon in white and its name, on a dark card.
+                input.setTile(inputTile(c, input));
                 items.add(input);
                 continue;
             }
@@ -1338,6 +1348,32 @@ final class HomeApps {
         Symbols.draw(c, new Canvas(b), symbol, TILE_W / 2f, TILE_H / 2f, TILE_H * 0.36f, 0xF2FFFFFF);
         b.setHasMipMap(true);
         TILES.put(key, b);
+        return b;
+    }
+
+    /**
+     * An input on the shelf: its icon in white with its name under it, on a dark card. The shelf writes no names, and
+     * two ports' plugs would look the same. Made again when the icon or the name changes (a console that was turned
+     * on gives the port its name), one card per input.
+     */
+    private static synchronized Bitmap inputTile(Context c, Item it) {
+        String label = it.label == null ? "" : it.label, drawn = it.symbol + "\n" + label;
+        Bitmap cached = INPUT_TILES.get(it.key);
+        if (cached != null && drawn.equals(INPUT_DRAWN.get(it.key))) return cached;
+        Bitmap b = darkTile(TILE_W, TILE_H);
+        Canvas canvas = new Canvas(b);
+        float size = TILE_H * 0.3f;
+        Symbols.warm(c, it.symbol, size);
+        Symbols.draw(c, canvas, it.symbol, TILE_W / 2f, TILE_H * 0.37f, size, 0xF2FFFFFF);
+        TextPaint name = new TextPaint(Ui.text(Ui.medium, 40, 0xF2FFFFFF));
+        name.setTextAlign(Paint.Align.CENTER);
+        // A long name (an input renamed in the TV's settings) shrinks a little before it gets cut, as in the drawer.
+        float room = TILE_W - 48, wide = name.measureText(label);
+        if (wide > room) name.setTextSize(Math.max(30, 40 * room / wide));
+        canvas.drawText(TextUtils.ellipsize(label, name, room, TextUtils.TruncateAt.END).toString(), TILE_W / 2f, TILE_H * 0.8f, name);
+        b.setHasMipMap(true);
+        INPUT_TILES.put(it.key, b);
+        INPUT_DRAWN.put(it.key, drawn);
         return b;
     }
 

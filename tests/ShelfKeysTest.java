@@ -68,6 +68,10 @@ public final class ShelfKeysTest {
         check(!ShelfKeys.holds("gone", false, set()), "an uninstalled app doesn't hold");
         check(ShelfKeys.holds("hdmi1", false, set("hdmi1")), "a listed input holds");
         check(!ShelfKeys.holds("hdmi3", false, set("hdmi1")), "a port the TV doesn't list doesn't hold");
+        // Only a key without a dot can name an input: the TV's inputs aren't read for a shelf of apps, even when one
+        // of them was uninstalled.
+        check(ShelfKeys.mayBeInput("live") && ShelfKeys.mayBeInput("hdmi1") && ShelfKeys.mayBeInput("hdmi4"), "input keys have no dot");
+        check(!ShelfKeys.mayBeInput("com.netflix.ninja") && !ShelfKeys.mayBeInput("tv.twitch.android.app"), "a package isn't an input");
         // What a reorder writes back: an app by its package, an input by its key.
         check(ShelfKeys.stored("com.netflix.ninja", "netflix").equals("com.netflix.ninja"), "an app saves its package");
         check(ShelfKeys.stored(null, "hdmi1").equals("hdmi1"), "an input saves its key");
