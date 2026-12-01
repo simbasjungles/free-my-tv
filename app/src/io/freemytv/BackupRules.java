@@ -16,18 +16,22 @@ final class BackupRules {
     private BackupRules() {}
 
     static final List<String> BOOLEANS = Collections.unmodifiableList(Arrays.asList("hideAnimation", "statusicons",
-            "sounds", "saverWatch", "weather", "quotes", "photos", "androidapps", "shelfRecent", "sleepShown"));
+            "sounds", "saverWatch", "weather", "quotes", "photos", "androidapps", "shelfRecent", "sleepShown",
+            "cornerclock", "burnin", "bluetoothaudio"));
     /** Comma lists (shelf, top buttons, inputs, services): not set in Home Settings until the person changes them. */
     static final List<String> LISTS = Collections.unmodifiableList(Arrays.asList("servicesOff", "servicesOn", "shelf",
             "topButtons", "inputsOrder", "inputsHidden"));
     static final List<String> CHOICES = Collections.unmodifiableList(Arrays.asList("language", "temperature", "theme",
             "clock", "topContent", "recents", "powerOn", "forecast", "cards", "sleepPlace"));
     static final int COINS = 10;
+    /** A coin row in dollars (#486): only Bitcoin, Ethereum and Solana have one; "" is the TV's currency. */
+    static final int COIN_UNITS = 3;
 
     private static final Pattern LIST = Pattern.compile("[A-Za-z0-9_.,:#-]{0,2000}");
     private static final Pattern PACKAGE = Pattern.compile("[A-Za-z0-9_.]{1,200}");
     private static final Pattern KEY_APP = Pattern.compile("[A-Za-z0-9_.#]{0,200}");   // a package, "" (nothing) or "pkg#panel"
     private static final Pattern COIN = Pattern.compile("coin[0-9]");
+    private static final Pattern COIN_UNIT = Pattern.compile("coinunit[0-2]");
 
     /** Every setting the file may carry, one by one (the three of the city are named by city()). */
     static List<String> managed() {
@@ -35,6 +39,7 @@ final class BackupRules {
         all.addAll(LISTS);
         all.addAll(CHOICES);
         for (int i = 0; i < COINS; i++) all.add("coin" + i);
+        for (int i = 0; i < COIN_UNITS; i++) all.add("coinunit" + i);
         all.add("watchOff");
         return all;
     }
@@ -47,6 +52,7 @@ final class BackupRules {
     static boolean ok(String key, Object value, List<String> languages, int maxCards, int places) {
         if (BOOLEANS.contains(key) || COIN.matcher(key).matches()) return value instanceof Boolean;
         if (LISTS.contains(key)) return value instanceof String && LIST.matcher((String) value).matches();
+        if (COIN_UNIT.matcher(key).matches()) return one(value, "", "USD");
         switch (key) {
             case "language": return value instanceof String && (value.equals("auto") || languages.contains(value));
             case "temperature": return one(value, "auto", "C", "F");

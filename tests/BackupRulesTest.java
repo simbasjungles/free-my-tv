@@ -37,7 +37,11 @@ public final class BackupRulesTest {
             check(!ok(secret, "x") && !ok(secret, true) && !ok(secret, 1), secret + " must never be in a file");
         }
         check(BackupRules.managed().contains("shelf") && BackupRules.managed().contains("watchOff")
-                && BackupRules.managed().size() == 10 + 6 + 10 + 10 + 1, "the managed list");
+                && BackupRules.managed().size() == 13 + 6 + 10 + 10 + 3 + 1, "the managed list");
+        check(ok("cornerclock", true) && ok("burnin", false) && ok("bluetoothaudio", true) && !ok("burnin", "true"),
+                "the small clock, burn-in protection and Bluetooth audio are switches");
+        check(ok("coinunit0", "USD") && ok("coinunit2", "") && !ok("coinunit3", "USD") && !ok("coinunit1", "EUR")
+                && BackupRules.managed().contains("coinunit1"), "a coin in dollars: Bitcoin, Ethereum and Solana only");
         check(BackupRules.city("Harka", "47.6", "16.6") && !BackupRules.city("Harka", "95", "16.6")
                 && !BackupRules.city("Harka", "47.6", "181") && !BackupRules.city("Harka", "NaN", "16.6")
                 && !BackupRules.city("Harka", "x", "16.6") && !BackupRules.city(null, "47.6", "16.6")
