@@ -24,7 +24,12 @@ before you do it, and let them do the taps on the TV.
   The Kalley 43G200 (`R3_GTV`) turns it back on at every start and boot-looped without its home screen, and a Huawei
   TV (HarmonyOS) stopped at its logo at the first restart after the switch (back only with a factory reset): the
   switch refuses on both (`HomeMode.BRICKS`, Huawei by brand or by `com.huawei.system.BuildEx.getOsBrand()`), and
-  the boot check or an update takes one already in Free My TV mode back to *Original*. On a phone (`HomeMode.phone`:
+  the boot check or an update takes one already in Free My TV mode back to *Original*. CVTE firmware that starts its
+  Home as `MAIN + HOME + COMMON_HOME` (`ro.CVT_EN_COMMON_HOME_INTENT=1`, read through the TV's ADB) is refused the same
+  way (`HomeMode.bootStalls`, `BootHome`): with its launcher off nothing answers before the first unlock, and an HQ
+  Screen HQS32NKHM stopped at its logo with ADB closed (#574). A Home of ours that answers there must ship turned off
+  and be turned on only on those boards: `HomeActivity` itself made `directBootAware` outranks Android's FallbackHome at
+  every start of every TV with file-based encryption, in *Original* mode too (#576, #578). On a phone (`HomeMode.phone`:
   telephony, no leanback, not in TV mode) the settings say the APK goes on the TV, and the switch refuses. On Amazon Fire TV (Fire OS: `HomeMode.AMAZON`), Amazon's launcher keeps the Home button (`priority=950`
   on `CATEGORY_HOME`), so the switch refuses Free My TV mode while *Original* and the watchdog still run, and no
   `com.amazon.*` package is ever turned off (`mayTurnOff`).
