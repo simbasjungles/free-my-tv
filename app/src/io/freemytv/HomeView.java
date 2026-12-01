@@ -2154,8 +2154,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private void pressBluetooth(HomeApps.Item it) {
+        boolean connect = !it.connected;
         BluetoothAudio.toggle(getContext(), it.address, ok -> {
-            if (!ok) showToast(Ui.trf("Couldn't change {device}.", "device", it.label));
+            if (!ok) {
+                showToast(connect ? Ui.trf("Couldn't connect {device}.", "device", it.label)
+                        : Ui.trf("Couldn't disconnect {device}.", "device", it.label));
+            }
             bluetoothChanged();
             readBluetooth(false);
         });
