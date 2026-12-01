@@ -55,6 +55,7 @@ final class SleepTimer {
             AppLog.w("Sleep timer button: needs Free My TV mode");
             return;
         }
+        listen(c);   // :home may have started for this press alone (no HomeActivity): the TV turned off ends it here too
         int minutes = SleepSteps.after(minutesLeft(c));
         set(c, minutes);
         if (minutes == 0) AppLog.w("Sleep timer: off");
