@@ -2488,14 +2488,20 @@ public class SettingsActivity extends Activity {
                     || android.provider.Settings.Global.getInt(r, "adb_wifi_enabled", 0) != 0;
         }
 
+        private boolean probing;   // one look at the port at a time: a second OK meanwhile opens no second dialog
+
         /**
          * The settings say debugging is off: the dialog only if port 5555 is closed too (firmware whose ADB listens
          * with the setting off still switches, and *Original* must never be held back by a setting). Off the UI thread.
          */
         private void switchOrAsk(String mode) {
+            if (probing) return;
+            probing = true;
             new Thread(() -> {
                 boolean open = Adb.listening();
                 post(() -> {
+                    probing = false;
+                    if (!isAttachedToWindow()) return;   // the screen closed meanwhile: no dialog on a gone window
                     if (!open) askDebugging();
                     else if (screen == HOME_CHOICE && !busy()) startSwitch(mode);
                 });
@@ -2549,7 +2555,8 @@ public class SettingsActivity extends Activity {
             if (screen == HOME_CHOICE) {
                 boolean wantFree = focus == 0;
                 boolean already = wantFree ? freeActive() : HomeMode.ORIGINAL.equals(state.optString("mode", HomeMode.ORIGINAL));
-                if (!already && !busy() && !debuggingOn(c)) {
+                // Fire TV refuses Free My TV mode before any ADB, and says why: that message, not this dialog.
+                if (!already && !busy() && !(wantFree && HomeMode.AMAZON) && !debuggingOn(c)) {
                     // Both ways go through the TV's own debugging: with it off the switch can only fail.
                     switchOrAsk(wantFree ? HomeMode.FREE : HomeMode.ORIGINAL);
                     return;
