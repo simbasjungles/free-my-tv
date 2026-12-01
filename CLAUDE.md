@@ -588,6 +588,10 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
 - *Status icons* (Home Settings, off by default): Wi-Fi or Ethernet, Bluetooth audio (A2DP and headset only: a
   Bluetooth remote is always connected) and a mounted removable drive. Nothing listens while the row is off; Android
   12+ asks for `BLUETOOTH_CONNECT` (*Nearby devices*) when it's turned on, and without it only that icon is missing.
+- *Small clock* (Home Settings, off by default, `Prefs.cornerClock()`; #377, #508): the time at the far right of the top
+  buttons' row while the picks or Continue Watching are on top, never beside the big clock. `HomeView` measures it at
+  layout and on the minute, not while drawing, and the buttons move when its width changes (9:59 to 10:00); on LG and
+  Samsung `placeButtons` in home.js does the same, and again once the font is in.
 - A mouse or an air mouse works on the home screen and in Settings (`onTouchEvent`, `onHoverEvent`,
   `onGenericMotionEvent`; the remote's keys never go through them): a click acts on what's drawn under the pointer, the
   wheel moves like the arrows, and hover moves the focus only when the pointer comes onto another item (a hand's nudge
