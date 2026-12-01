@@ -12,6 +12,8 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.icu.text.PluralRules;
 import android.os.Build;
+import android.text.TextUtils;
+import android.view.View;
 
 import org.json.JSONObject;
 
@@ -219,8 +221,7 @@ final class Ui {
             for (String f : files == null ? new String[0] : files) {
                 if (!f.endsWith(".json") || f.equals("en.json")) continue;
                 String code = f.substring(0, f.length() - 5);
-                int dash = code.indexOf('-');
-                if (!RTL.contains(base(dash < 0 ? code : code.substring(0, dash)))) found.add(code);
+                found.add(code);
             }
         } catch (IOException e) {
             AppLog.w("i18n: " + e.getMessage());
@@ -278,7 +279,7 @@ final class Ui {
         // Taiwan, Hong Kong and Macau write Traditional Chinese: never the Simplified catalogue there (unless the TV
         // itself is set to Simplified, zh-Hans-HK).
         if (lang.equals("zh") && !"Hans".equals(tv.getScript()) && ("Hant".equals(tv.getScript()) || "TW".equals(tv.getCountry())
-                || "HK".equals(tv.getCountry()) || "MO".equals(tv.getCountry()))) {
+                        || "HK".equals(tv.getCountry()) || "MO".equals(tv.getCountry()))) {
             for (String code : languages()) if (code.equalsIgnoreCase("zh-TW")) return code;
             return "en";
         }
@@ -563,5 +564,18 @@ final class Ui {
     static void spinner(Canvas c, float cx, float cy, float r, float seconds, Paint stroke) {
         OVAL.set(cx - r, cy - r, cx + r, cy + r);
         c.drawArc(OVAL, (seconds * 360f) % 360f, 270f, false, stroke);
+    }
+
+    static boolean isRtl() {
+        String code = language;
+        String baseCode = "";
+        if (code != null && !code.isEmpty()) {
+            int dash = code.indexOf('-');
+            baseCode = base(dash < 0 ? code : code.substring(0, dash));
+        }
+        Locale activeLocale = locale != null ? locale : Locale.getDefault();
+        return RTL.contains(baseCode)
+                || "ar".equalsIgnoreCase(activeLocale.getLanguage())
+                || TextUtils.getLayoutDirectionFromLocale(activeLocale) == View.LAYOUT_DIRECTION_RTL;
     }
 }

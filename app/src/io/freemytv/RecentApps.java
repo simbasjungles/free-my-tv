@@ -24,7 +24,8 @@ import java.util.regex.Pattern;
 /**
  * Recent Apps: the apps that are open, as big cards over the blurred home screen. ← → pick one, OK opens it, ▲ closes
  * it (the TV's own ADB stops the app) and ▼ or Back leave.
- * HomeView draws it on a layer of its own and sends it the keys. The numbers are in the 1920 × 1080 space and come
+ * HomeView draws it on a layer of its own and sends it the keys. The numbers
+ * are in the 1920 × 1080 space and come
  * from measuring the tvOS Launcher's switcher.
  */
 final class RecentApps {
@@ -63,10 +64,11 @@ final class RecentApps {
 
     private static final class Card {
         HomeApps.Item item;
-        Paint paint;                 // the card's art as a shader, made once
-        int glow;                    // the art's average color
-        RadialGradient glowShader;   // the glow behind it, made with the paint
-        boolean stoppable;           // ▲ may close it (HomeMode.mayStop, not an accessibility service's app or the keyboard, nor neededByTv)
+        Paint paint; // the card's art as a shader, made once
+        int glow; // the art's average color
+        RadialGradient glowShader; // the glow behind it, made with the paint
+        boolean stoppable; // ▲ may close it (HomeMode.mayStop, not an accessibility service's app or the
+                           // keyboard, nor neededByTv)
         final Spring gone = new Spring(0.28f, 0.9f, 0);
         boolean closing;
     }
@@ -84,7 +86,10 @@ final class RecentApps {
         return open || shown.value > 0.001f;
     }
 
-    /** Open, not fading out: the keys and TalkBack are its own (once closed, the home screen's again). */
+    /**
+     * Open, not fading out: the keys and TalkBack are its own (once closed, the
+     * home screen's again).
+     */
     boolean isOpen() {
         return open;
     }
@@ -109,7 +114,10 @@ final class RecentApps {
         open = false;
     }
 
-    /** Gone at once (another app came to the front): back home, the switcher isn't seen fading out. */
+    /**
+     * Gone at once (another app came to the front): back home, the switcher isn't
+     * seen fading out.
+     */
     void closeNow() {
         open = false;
         shown.snap(0);
@@ -126,7 +134,10 @@ final class RecentApps {
         return open ? cards.size() : 0;
     }
 
-    /** What shows (and TalkBack reads) while there are no cards: loading, nothing open, or why it couldn't read them. */
+    /**
+     * What shows (and TalkBack reads) while there are no cards: loading, nothing
+     * open, or why it couldn't read them.
+     */
     String emptyText() {
         return message != null ? message : loading ? Ui.tr("Looking for open apps…") : Ui.tr("No apps are open.");
     }
@@ -141,11 +152,13 @@ final class RecentApps {
     }
 
     void setFocus(int i) {
-        if (i >= 0 && i < cards.size()) focus = i;
+        if (i >= 0 && i < cards.size())
+            focus = i;
     }
 
     String spoken(int i) {
-        if (i >= cards.size()) return "";
+        if (i >= cards.size())
+            return "";
         Card c = cards.get(i);
         return c.item.label + ", " + Ui.trf("{i} of {n}", "i", i + 1, "n", cards.size())
                 + (c.stoppable ? ". " + Ui.tr("Press ▲ on an app to close it") : "");
@@ -153,64 +166,87 @@ final class RecentApps {
 
     /** OK on the focused card (TalkBack's click too). */
     void openFocused() {
-        if (focus >= cards.size()) return;
+        if (focus >= cards.size())
+            return;
         HomeApps.Item item = cards.get(focus).item;
         close();
         host.open(item);
     }
 
-    /** The open apps, newest first: the tasks Android keeps (with an activity, or with a process still running). */
+    /**
+     * The open apps, newest first: the tasks Android keeps (with an activity, or
+     * with a process still running).
+     */
     private void load(int gen) {
         List<Card> found = new ArrayList<>();
         String error = null;
         try (Adb adb = Adb.connect(activity.getApplicationContext(), 10_000, null)) {
             String recents = adb.shell("dumpsys activity recents");
             String ps = adb.shell("ps -A -o NAME");
-            // Android turns a stopped app's accessibility service off for good, and the keyboard is the only way to type.
+            // Android turns a stopped app's accessibility service off for good, and the
+            // keyboard is the only way to type.
             Set<String> keep = new HashSet<>();
-            for (String s : adb.shell("settings get secure enabled_accessibility_services").split(":")) keep.add(owner(s));
+            for (String s : adb.shell("settings get secure enabled_accessibility_services").split(":"))
+                keep.add(owner(s));
             keep.add(owner(adb.shell("settings get secure default_input_method")));
             Set<String> alive = new HashSet<>();
-            for (String line : ps.split("\n")) alive.add(line.trim());
+            for (String line : ps.split("\n"))
+                alive.add(line.trim());
             Map<String, String> launchable = new HashMap<>();
-            for (String[] app : HomeApps.launchable(activity)) launchable.put(app[0], app[1]);
+            for (String[] app : HomeApps.launchable(activity))
+                launchable.put(app[0], app[1]);
             Set<String> seen = new HashSet<>();
             for (String line : recents.split("\n")) {
-                if (!line.contains("Recent #")) continue;
+                if (!line.contains("Recent #"))
+                    continue;
                 Matcher pkg = PACKAGE.matcher(line);
-                if (!pkg.find()) continue;
+                if (!pkg.find())
+                    continue;
                 String name = pkg.group(1);
-                // The affinity can be longer than the package (YouTube's task is "com.google.android.youtube.tv.main").
-                while (!launchable.containsKey(name) && name.indexOf('.') > 0) name = name.substring(0, name.lastIndexOf('.'));
+                // The affinity can be longer than the package (YouTube's task is
+                // "com.google.android.youtube.tv.main").
+                while (!launchable.containsKey(name) && name.indexOf('.') > 0)
+                    name = name.substring(0, name.lastIndexOf('.'));
                 Matcher sz = SIZE.matcher(line);
                 boolean hasActivity = sz.find() && Integer.parseInt(sz.group(1)) > 0;
                 boolean running = alive.contains(name);
-                if (!(hasActivity || running) || name.equals(activity.getPackageName()) || !launchable.containsKey(name) || HomeApps.isHidden(name) || !seen.add(name)) continue;
+                if (!(hasActivity || running) || name.equals(activity.getPackageName()) || !launchable.containsKey(name)
+                        || HomeApps.isHidden(name) || !seen.add(name))
+                    continue;
                 Card c = new Card();
                 c.item = HomeApps.recentItem(activity, name, launchable.get(name));
                 c.stoppable = HomeMode.mayStop(name) && !keep.contains(name);
                 found.add(c);
             }
-            for (Card c : found) shade(c);
-            // As before anything goes off: what the TV's inputs or the remote's Input key need stays (a force-stopped
-            // app gets nothing until it's opened again). Not checked: none of them closes this time.
+            for (Card c : found)
+                shade(c);
+            // As before anything goes off: what the TV's inputs or the remote's Input key
+            // need stays (a force-stopped
+            // app gets nothing until it's opened again). Not checked: none of them closes
+            // this time.
             Set<String> closable = new HashSet<>();
-            for (Card c : found) if (c.stoppable) closable.add(c.item.pkg);
+            for (Card c : found)
+                if (c.stoppable)
+                    closable.add(c.item.pkg);
             Set<String> needed;
             try {
                 needed = closable.isEmpty() ? closable : HomeMode.neededByTv(adb, closable);
             } catch (IOException e) {
                 needed = null;
             }
-            for (Card c : found) if (needed == null || needed.contains(c.item.pkg)) c.stoppable = false;
-        } catch (IOException | RuntimeException e) {   // a crash here would take the home screen down (and count for the watchdog)
+            for (Card c : found)
+                if (needed == null || needed.contains(c.item.pkg))
+                    c.stoppable = false;
+        } catch (IOException | RuntimeException e) { // a crash here would take the home screen down (and count for the
+                                                     // watchdog)
             AppLog.w("recent apps: " + e);
             found.clear();
             error = Ui.tr("Couldn't read the recent apps. Allow USB debugging for Free My TV.");
         }
         final String shownError = error;
         activity.runOnUiThread(() -> {
-            if (gen != generation) return;   // opened again since: the newer load answers
+            if (gen != generation)
+                return; // opened again since: the newer load answers
             loading = false;
             message = shownError;
             cards.clear();
@@ -221,19 +257,28 @@ final class RecentApps {
         });
     }
 
-    /** The card's art as a shader (drawn rounded), and its average color for the glow behind it. */
+    /**
+     * The card's art as a shader (drawn rounded), and its average color for the
+     * glow behind it.
+     */
     private void shade(Card c) {
         Bitmap art = c.item.tile;
-        if (art == null) return;
+        if (art == null)
+            return;
         c.paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         c.paint.setShader(new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
         Bitmap tiny = Bitmap.createScaledBitmap(art, 1, 1, true);
         c.glow = tiny.getPixel(0, 0) | 0xFF000000;
-        if (tiny != art) tiny.recycle();
-        c.glowShader = new RadialGradient(0, 0, GLOW * k, new int[] {c.glow, c.glow & 0x00FFFFFF}, new float[] {0.15f, 1}, Shader.TileMode.CLAMP);
+        if (tiny != art)
+            tiny.recycle();
+        c.glowShader = new RadialGradient(0, 0, GLOW * k, new int[] { c.glow, c.glow & 0x00FFFFFF },
+                new float[] { 0.15f, 1 }, Shader.TileMode.CLAMP);
     }
 
-    /** "com.app/.Service" or "com.app/com.app.Ime" → "com.app"; empty for "null" or nothing. */
+    /**
+     * "com.app/.Service" or "com.app/com.app.Ime" → "com.app"; empty for "null" or
+     * nothing.
+     */
     private static String owner(String component) {
         String s = component.trim();
         int slash = s.indexOf('/');
@@ -245,11 +290,14 @@ final class RecentApps {
     }
 
     void closeFocused() {
-        if (focus >= cards.size()) return;
+        if (focus >= cards.size())
+            return;
         final Card c = cards.get(focus);
-        if (c.closing) return;
+        if (c.closing)
+            return;
         final String pkg = c.item.pkg;
-        if (!c.stoppable) return;
+        if (!c.stoppable)
+            return;
         c.closing = true;
         c.gone.target = 1;
         new Thread(() -> {
@@ -258,8 +306,11 @@ final class RecentApps {
             } catch (IOException | RuntimeException e) {
                 AppLog.w("close app: " + e);
             }
-            try { Thread.sleep(900); } catch (InterruptedException ignored) { }
-            activity.runOnUiThread(host::repaint);   // the card has gone by then: TalkBack reads the ones left
+            try {
+                Thread.sleep(900);
+            } catch (InterruptedException ignored) {
+            }
+            activity.runOnUiThread(host::repaint); // the card has gone by then: TalkBack reads the ones left
         }, "close-app").start();
     }
 
@@ -275,17 +326,19 @@ final class RecentApps {
             moving |= c.gone.step(dt);
             if (c.closing && c.gone.value > 0.97f) {
                 cards.remove(i);
-                if (focus >= cards.size()) focus = Math.max(0, cards.size() - 1);
+                if (focus >= cards.size())
+                    focus = Math.max(0, cards.size() - 1);
                 scroll.target = focus;
                 moving = true;
             }
         }
-        return moving;   // still while the list loads: repaint() draws it when it comes
+        return moving; // still while the list loads: repaint() draws it when it comes
     }
 
     void draw(Canvas c, float w, float h) {
         float a = Ui.clamp(shown.value);
-        if (a <= 0.004f) return;
+        if (a <= 0.004f)
+            return;
         if (backdrop != null) {
             photo.setAlpha(Math.round(255 * a));
             full.set(0, 0, w, h);
@@ -294,9 +347,11 @@ final class RecentApps {
         fill.setShader(null);
         fill.setColor(Ui.alpha(0xFF000000, (backdrop != null ? 0.55f : 0.85f) * a));
         c.drawRect(0, 0, w, h, fill);
-        label(c, Ui.tr("Recent Apps"), 108 * k, 108 * k, Ui.alpha(0xFFFFFFFF, a), 37 * k, Paint.Align.LEFT);
+        label(c, Ui.tr("Recent Apps"), (Ui.isRtl() ? 1812 : 108) * k, 108 * k, Ui.alpha(0xFFFFFFFF, a), 37 * k,
+                Ui.isRtl() ? Paint.Align.RIGHT : Paint.Align.LEFT);
         if (cards.isEmpty()) {
-            label(c, emptyText(), CENTER_X * k, CENTER_Y * k, Ui.alpha(0xFFFFFFFF, 0.6f * a), 28 * k, Paint.Align.CENTER);
+            label(c, emptyText(), CENTER_X * k, CENTER_Y * k, Ui.alpha(0xFFFFFFFF, 0.6f * a), 28 * k,
+                    Paint.Align.CENTER);
             return;
         }
         // Far cards first, the focused one on top.
@@ -306,27 +361,36 @@ final class RecentApps {
         for (int dist = 3; dist >= 0; dist--) {
             for (int side = 1; side >= -1; side -= 2) {
                 int i = near + side * dist;
-                if (i < 0 || i >= count || (dist == 0 && side == -1)) continue;
+                if (i < 0 || i >= count || (dist == 0 && side == -1))
+                    continue;
                 drawCard(c, cards.get(i), i - at, a);
             }
         }
-        if (focus < count && cards.get(focus).stoppable) label(c, Ui.tr("Press ▲ on an app to close it"), CENTER_X * k, 975 * k, Ui.alpha(0xFFFFFFFF, 0.55f * a), 22 * k, Paint.Align.CENTER);
+        if (focus < count && cards.get(focus).stoppable)
+            label(c, Ui.tr("Press ▲ on an app to close it"), CENTER_X * k, 975 * k, Ui.alpha(0xFFFFFFFF, 0.55f * a),
+                    22 * k, Paint.Align.CENTER);
     }
 
     /** Where card `i` is on screen now (TalkBack). */
     boolean bounds(int i, RectF out) {
-        if (!open || i >= cards.size()) return false;
+        if (!open || i >= cards.size())
+            return false;
         place(cards.get(i), i - scroll.value, out);
         return true;
     }
 
-    /** Card `d` places from the focused one (negative: to its left), into `out`; returns its scale. */
+    /**
+     * Card `d` places from the focused one (negative: to its left), into `out`;
+     * returns its scale.
+     */
     private float place(Card card, float d, RectF out) {
         float ad = Math.abs(d);
         float s = interpolate(SCALE, ad), w = CARD_W * s, h = CARD_H * s;
         float left = interpolate(LEFT, ad);
-        float x0 = d >= 0 ? left : 1920 - (left + w);   // to the left they mirror
-        float top = CENTER_Y - h / 2 - 260 * Ui.clamp(card.gone.value);   // a closing card rises
+        float x0 = d >= 0 ? left : 1920 - (left + w); // cards on either side mirror around the focused card
+        if (Ui.isRtl())
+            x0 = 1920 - (x0 + w);
+        float top = CENTER_Y - h / 2 - 260 * Ui.clamp(card.gone.value); // a closing card rises
         out.set(x0 * k, top * k, (x0 + w) * k, (top + h) * k);
         return s;
     }
@@ -336,7 +400,7 @@ final class RecentApps {
         float s = place(card, d, r);
         float alpha = a * (1 - Ui.clamp(card.gone.value));
         float rad = 30 * k * s;
-        if (ad < 0.5f && card.glowShader != null) {   // the app's color, soft, behind the focused card
+        if (ad < 0.5f && card.glowShader != null) { // the app's color, soft, behind the focused card
             float gl = (1 - ad * 2) * alpha;
             fill.setShader(card.glowShader);
             fill.setAlpha(Math.round(255 * 0.75f * gl));
@@ -365,7 +429,8 @@ final class RecentApps {
             rim.setColor(Ui.alpha(0xFFFFFFFF, 0.5f * alpha * (1 - ad * 2)));
             c.drawRoundRect(r, rad, rad, rim);
         }
-        label(c, card.item.label, r.left + 12 * k, r.top - 16 * k, Ui.alpha(0xFFFFFFFF, 0.9f * alpha), 22 * k, Paint.Align.LEFT);
+        label(c, card.item.label, (Ui.isRtl() ? r.right - 12 * k : r.left + 12 * k), r.top - 16 * k,
+                Ui.alpha(0xFFFFFFFF, 0.9f * alpha), 22 * k, Ui.isRtl() ? Paint.Align.RIGHT : Paint.Align.LEFT);
     }
 
     private static float interpolate(float[] table, float at) {
@@ -387,27 +452,41 @@ final class RecentApps {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                if (down && focus > 0) focus--;
+                if (down) {
+                    if (Ui.isRtl() && focus < cards.size() - 1)
+                        focus++;
+                    else if (!Ui.isRtl() && focus > 0)
+                        focus--;
+                }
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (down && focus < cards.size() - 1) focus++;
+                if (down) {
+                    if (Ui.isRtl() && focus > 0)
+                        focus--;
+                    else if (!Ui.isRtl() && focus < cards.size() - 1)
+                        focus++;
+                }
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
-                if (down && e.getRepeatCount() == 0) closeFocused();   // one app a press: held, it went on to the next
+                if (down && e.getRepeatCount() == 0)
+                    closeFocused(); // one app a press: held, it went on to the next
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
-                if (down && e.getRepeatCount() == 0) openFocused();
+                if (down && e.getRepeatCount() == 0)
+                    openFocused();
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
             case KeyEvent.KEYCODE_BACK:
             case KeyEvent.KEYCODE_ESCAPE:
             case KeyEvent.KEYCODE_APP_SWITCH:
-                if (down) close();
+                if (down)
+                    close();
                 return true;
             default:
-                return false;   // volume, mute, media and the TV's own keys go on to the system, as on the home screen
+                return false; // volume, mute, media and the TV's own keys go on to the system, as on the home
+                              // screen
         }
     }
 }
