@@ -744,7 +744,7 @@ var Data = (function () {
    */
   function now(kind) {
     var progress = [], liked = [], list = [], keyless = !KEY;
-    if (keyless && !Prefs.keylessPicks()) return list;
+    if (keyless && (KIDS || !Prefs.keylessPicks())) return list;
     for (var i = 0; i < picks.length; i++) {
       var p = picks[i];
       // The other source's list (a key typed or removed a moment ago) isn't shown while this one's is on its way.
@@ -1095,7 +1095,8 @@ var Data = (function () {
   /** Fetches the list when stale (6 h, a new period of the day, language, key or apps), then this hour's details. */
   var TRAKT_EVERY = 10 * 60000;
   function refreshRecs() {
-    if ((!KEY && !Prefs.keylessPicks()) || fetchingRecs || !installed.length) return;
+    // kids_picks: TVmaze has no ratings to check, so without a TMDB key there are no picks (and TVmaze isn't asked).
+    if ((!KEY && (KIDS || !Prefs.keylessPicks())) || fetchingRecs || !installed.length) return;
     var t = Date.now(), p = hourPeriod(new Date()), st = sourceStamp();
     if (st === failedFor && failedAt && t - failedAt < 10 * 60000 && t >= failedAt) return;
     var stale = st !== stamp || p !== period || t - listAt > 6 * 3600000 || t < listAt || !picks.length || listLang !== I18N.lang;
@@ -1186,6 +1187,8 @@ var Data = (function () {
     activeCoins: activeCoins,
     dollarRow: dollarRow,
     hasKey: function () { return !!KEY; },
+    /** kids_picks: only titles TMDB rates for children, so no TVmaze picks (they have no rating). */
+    kidsPicks: KIDS,
     /** Without a key: TVmaze's picks are on (Home Settings > Picks without a key) and have come. Shows only, so no tabs. */
     showsOnly: function () { return !KEY && now(null).length > 0; },
     checkKey: checkKey,

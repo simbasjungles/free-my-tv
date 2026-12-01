@@ -118,6 +118,8 @@ function start(config, storage, world) {
     },
     I18N: {lang: 'en', base: 'en', locale: function () { return 'en-US'; }, name: function (s) { return s; }, digits: String},
     TV: {zone: function () { return ''; }},
+    // Trakt (web/trakt.js) isn't what's tested here: never signed in.
+    Trakt: {available: function () { return false; }, signedIn: function () { return false; }, stamp: function () { return ''; }},
     XMLHttpRequest: Request,
     Date: Clock,
     tr: function (s) { return s; },

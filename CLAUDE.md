@@ -839,7 +839,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `kids_picks` (their own build only, never in Home Settings; LG and Samsung only, and `build.sh` says the Google TV
   app isn't filtered): the picks keep what TMDB rates L or 10 for Brazil, without horror, thriller or crime. It fails
   closed: `now()` in data.js shows only titles whose check passed (`ratings`, kept 30 days), so a title with no
-  Brazilian rating, a failed check, an older list or a new source of picks stays out (`tests/WebKidsTest.js`).
+  Brazilian rating, a failed check, an older list or a new source of picks stays out (`tests/WebKidsTest.js`). TVmaze's
+  picks have no rating, so with it there are none without a TMDB key, and *Picks without a key* isn't offered.
   `web/home.js` follows `HomeView`'s layout and behavior, so a design change on
   Android belongs there too. Text: the same catalogues as Android, packed into `i18n.js` by `tools/webapp.py` (only
   the keys `web/` uses): `tr('Live TV')`, `trf('{n} min ago', {n: 12})`, `plural('plural|…', n)` and

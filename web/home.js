@@ -991,7 +991,7 @@
     rows.push({label: tr('TMDB key'), value: Prefs.tmdbKey().length >= 4 ? '•••• ' + Prefs.tmdbKey().slice(-4) : tr('Not set'), opens: true, tmdb: true,
       step: function (d) { if (d >= 0) openKey('tmdb'); }});
     // Without a key: shows from TVmaze, off until switched on here, and named since the TV then talks to it.
-    if (!Data.hasKey() && !TV.oldRoots) {
+    if (!Data.hasKey() && !TV.oldRoots && !Data.kidsPicks) {
       rows.push({label: tr('Picks without a key'), value: Prefs.keylessPicks() ? 'TVmaze' : tr('Off'),
         step: function () { Prefs.set('keylessPicks', !Prefs.keylessPicks()); Data.keyChanged(); }});
     }
