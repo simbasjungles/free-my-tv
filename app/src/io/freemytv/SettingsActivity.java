@@ -1013,6 +1013,7 @@ public class SettingsActivity extends Activity {
             return schedule() || full < DARK_FROM_ROW ? full : full - 2;
         }
 
+        /** The values, filled by the full list's numbers, as the rows on screen. */
         private static String[] shown(String[] all) {
             if (schedule()) return all;
             List<String> l = new ArrayList<>(java.util.Arrays.asList(all));
@@ -1020,10 +1021,11 @@ public class SettingsActivity extends Activity {
             return l.toArray(new String[0]);
         }
 
+        /** "7:00 PM" or "19:00", as the Clock row says. One fixed instant per time: Ui.time keeps a text for each. */
         private static String minutes(int m) {
             java.util.Calendar c = java.util.Calendar.getInstance();
-            c.set(java.util.Calendar.HOUR_OF_DAY, m / 60);
-            c.set(java.util.Calendar.MINUTE, m % 60);
+            c.clear();
+            c.set(2000, 0, 1, m / 60, m % 60);
             return Ui.time(c.getTimeInMillis());
         }
 
@@ -1032,8 +1034,10 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Language"));
             l.add(Ui.tr("Temperature"));
             l.add(Ui.tr("Theme"));
-            l.add(Ui.tr("Dark from"));
-            l.add(Ui.tr("Dark until"));
+            if (schedule()) {
+                l.add(Ui.tr("Dark from"));
+                l.add(Ui.tr("Dark until"));
+            }
             l.add(Ui.tr("Clock"));
             l.add(Ui.tr("My Photos"));
             l.add(Ui.tr("Navigation sounds"));
@@ -1059,7 +1063,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("TMDB key"));
             l.add(Ui.tr("Watchmode key"));
             l.add(Ui.tr("Updates"));
-            return shown(l.toArray(new String[0]));
+            return l.toArray(new String[0]);
         }
 
         /** The Updates row: the last one, after the coins and the keys. */
@@ -1135,8 +1139,10 @@ public class SettingsActivity extends Activity {
             String theme = Prefs.theme();
             v[2] = theme.equals("light") ? Ui.tr("Light") : theme.equals("dark") ? Ui.tr("Dark")
                     : theme.equals("schedule") ? Ui.tr("Schedule") : Ui.tr("Automatic");
-            v[DARK_FROM_ROW] = minutes(Prefs.darkFrom());
-            v[DARK_UNTIL_ROW] = minutes(Prefs.darkUntil());
+            if (schedule()) {
+                v[DARK_FROM_ROW] = minutes(Prefs.darkFrom());
+                v[DARK_UNTIL_ROW] = minutes(Prefs.darkUntil());
+            }
             int photos = Photos.files(getContext()).size();
             v[PHOTOS_ROW] = photos == 0 ? Ui.tr("photos|None")
                     : Prefs.photos() ? Ui.plural("plural|one:{n} photo|other:{n} photos", photos) : Ui.tr("Off");
@@ -1516,9 +1522,11 @@ public class SettingsActivity extends Activity {
                     return;
                 case DARK_FROM_ROW:
                     Prefs.setDarkFrom((Prefs.darkFrom() + dir * 30 + 1440) % 1440);
+                    SleepOverlay.update(getContext());   // the pill has its own copy of the two times
                     break;
                 case DARK_UNTIL_ROW:
                     Prefs.setDarkUntil((Prefs.darkUntil() + dir * 30 + 1440) % 1440);
+                    SleepOverlay.update(getContext());
                     break;
                 case CLOCK_ROW: {
                     int at = java.util.Arrays.asList(CLOCKS).indexOf(Prefs.clockFormat());
