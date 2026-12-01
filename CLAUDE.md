@@ -181,10 +181,10 @@ Developer Mode; Samsung's home screen stays. Two ways:
 6. **Build and sign:** `python3 tizen/build.py --sign <profile>` must end with `Built FreeMyTV-tizen.wgt (...,
    signed with "<profile>")`.
 7. **Install:** `python3 tizen/install.py <IP>`: it pushes the app over SDB (port 26101), installs it with the TV's
-   `0 vd_appinstall` and opens it with `0 was_execute` (tested on 2016 Tizen 2.4, 2017 Tizen 3.0, 2019 Tizen 5.0 and
-   2024 Tizen 9.0 TVs, and reported on a 2015 Tizen 2.3 one; Tizen 2.x has no `sdk_toolpath`, so it pushes to
-   `/opt/usr/apps/tmp`; on 2015 firmware `developerMode` on port 8001 can read 0 while SDB works, and SDB resets the
-   connection when the TV's Host PC IP isn't this computer's current one); it only reports success
+   `0 vd_appinstall` and opens it with `0 was_execute` (tested on 2016 Tizen 2.4, 2017 Tizen 3.0, 2019 Tizen 5.0, 2020
+   Tizen 5.5 and 2024 Tizen 9.0 TVs, and reported on a 2015 Tizen 2.3 one; Tizen 2.x has no `sdk_toolpath`, so it
+   pushes to `/opt/usr/apps/tmp`; on 2015 firmware `developerMode` on port 8001 can read 0 while SDB works, and SDB
+   resets the connection when the TV's Host PC IP isn't this computer's current one); it only reports success
    when the TV says `install completed` (`cmd_ret:0` comes after failures too). `--uninstall` removes
    it; some TVs' sdbd doesn't answer that, and then it's removed on the TV (Apps, Settings, Free My TV, Delete).
    A bare `install failed[118]` (Tizen 2.4 gives no reason) can be a copy left by an earlier failed install, signed
@@ -221,9 +221,11 @@ Developer Mode; Samsung's home screen stays. Two ways:
    take Samsung's Home key, so `watchBack` asks the TV's own server (`GET 127.0.0.1:8001/api/v2/applications/<id>`,
    `visible`) every 0.4 s while that app is in front, and once it isn't (twice in a row), `comeBack` opens Free My TV
    as an app control. It can't tell Home from anything else that takes the screen (another input, an app opened by
-   voice or from a phone). Tested on a 2023 QN55Q60C (Tizen 9.0). What it needs: `background-support="enable"`
-   (without it the page freezes once hidden, and nothing is asked), the manifest's `<tizen:app-control>` with
-   `reload="disable"` (without it the page loads again: 2 to 5 s instead of 0.8), and the app's Smart Hub number.
+   voice or from a phone). Tested on a 2023 QN55Q60C (Tizen 9.0); a 2020 UN58TU7020 (Tizen 5.5) installed it too, and
+   there the page stayed running behind Netflix and through standby wakes, where the release's started again (#593).
+   What it needs: `background-support="enable"` (without it the page freezes once hidden, and nothing is asked), the
+   manifest's `<tizen:app-control>` with `reload="disable"` (without it the page loads again: 2 to 5 s instead of
+   0.8), and the app's Smart Hub number.
    The two manifest pieces go in only with that setting (`manifest_for` in `tizen/build.py`), never in the release,
    until someone has installed and updated such a build on older TVs: every TV reads the manifest, the feature on or
    off; Samsung's FAQ says to leave `background-support` on "disable" (the page then runs behind every app: `resting()`
