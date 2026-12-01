@@ -69,6 +69,10 @@
         <package android:name="com.google.android.apps.tv.launcherx" />
         <package android:name="net.cme.voyo.cz.tvapp" />
         <package android:name="com.spotify.tv.android" />
+        <package android:name="hu.telekomnewmedia.android.rtlmost" />
+        <package android:name="tv2.play.tv" />
+        <package android:name="com.yettel.ytv" />
+        <package android:name="com.yettel.xtv" />
         <package android:name="com.tcl.tv" />
         <package android:name="com.google.android.tv" />
         <package android:name="com.mediatek.wwtv.tvcenter" />
