@@ -80,6 +80,8 @@ public class PhotosActivity extends Activity {
             }
         };
         private final Set<String> loading = new HashSet<>();
+        /** Photos whose thumbnail couldn't be read: not asked again at every redraw (their cell stays plain). */
+        private final Set<String> unreadable = new HashSet<>();
 
         private List<File> photos = new ArrayList<>();
         /** -1: the options row; else the photo's index. */
@@ -92,6 +94,8 @@ public class PhotosActivity extends Activity {
         private List<File> moveFrom;
         private Bitmap whole;
         private boolean viewing;
+        /** Counts View's requests: only the newest one's photo is shown (closed and opened again before it came). */
+        private int wholeAsked;
         private boolean released;
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -159,7 +163,7 @@ public class PhotosActivity extends Activity {
         private Thumb thumb(File f) {
             String key = f.getName();
             Thumb t = thumbs.get(key);
-            if (t != null || loading.contains(key) || released) return t;
+            if (t != null || loading.contains(key) || unreadable.contains(key) || released) return t;
             loading.add(key);
             final int w = Math.round(CELL_W * 1.1f * k), h = Math.round(CELL_H * 1.1f * k);
             worker.execute(() -> {
@@ -171,6 +175,7 @@ public class PhotosActivity extends Activity {
                         return;
                     }
                     if (b != null) thumbs.put(key, new Thumb(b));
+                    else unreadable.add(key);
                     invalidate();
                 });
             });
@@ -208,6 +213,7 @@ public class PhotosActivity extends Activity {
         /** The photo whole, on screen (View). */
         private void showWhole(File f) {
             viewing = true;
+            final int asked = ++wholeAsked;
             final int w = getWidth(), h = getHeight();
             worker.execute(() -> {
                 Bitmap b = null;
@@ -223,7 +229,7 @@ public class PhotosActivity extends Activity {
                 }
                 final Bitmap done = b;
                 main.post(() -> {
-                    if (released || !viewing) {
+                    if (released || !viewing || asked != wholeAsked) {
                         if (done != null) done.recycle();
                         return;
                     }
@@ -431,6 +437,7 @@ public class PhotosActivity extends Activity {
             float s = Math.min((float) getWidth() / whole.getWidth(), (float) getHeight() / whole.getHeight());
             float w = whole.getWidth() * s, h = whole.getHeight() * s;
             rect.set((getWidth() - w) / 2, (getHeight() - h) / 2, (getWidth() + w) / 2, (getHeight() + h) / 2);
+            imagePaint.setAlpha(255);   // the grid dims the photos left out of the screensaver with this paint
             c.drawBitmap(whole, null, rect, imagePaint);
         }
 
@@ -455,8 +462,9 @@ public class PhotosActivity extends Activity {
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
             boolean ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
             if (viewing) {
-                // Closed by the next key pressed, not by letting go of the OK that opened it (that closed it at once).
-                if (code == KeyEvent.KEYCODE_HOME) return false;
+                // Closed by the next arrow, OK or Back pressed, not by letting go of the OK that opened it (that closed
+                // it at once). Any other key (volume, mute, Input) goes on to the TV, as in the screensaver's preview.
+                if (!ok && code != KeyEvent.KEYCODE_BACK && !arrow(code)) return false;
                 if (down && e.getRepeatCount() == 0) closeWhole();
                 return true;
             }
@@ -508,6 +516,11 @@ public class PhotosActivity extends Activity {
             follow();
             invalidate();
             return true;
+        }
+
+        private static boolean arrow(int code) {
+            return code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
+                    || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT;
         }
 
         /** Scrolls so the focused photo's row shows. */
@@ -584,8 +597,14 @@ public class PhotosActivity extends Activity {
             switch (code) {
                 case KeyEvent.KEYCODE_DPAD_LEFT: to = focus - 1; break;
                 case KeyEvent.KEYCODE_DPAD_RIGHT: to = focus + 1; break;
-                case KeyEvent.KEYCODE_DPAD_UP: to = focus - COLS; break;
-                case KeyEvent.KEYCODE_DPAD_DOWN: to = focus + COLS; break;
+                // A row up or down, as the focus moves; on the first row and under the last one, it stays where it is
+                case KeyEvent.KEYCODE_DPAD_UP:
+                    if (focus >= COLS) to = focus - COLS;
+                    break;
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    if (focus + COLS < photos.size()) to = focus + COLS;
+                    else if (focus / COLS < (photos.size() - 1) / COLS) to = photos.size() - 1;
+                    break;
                 default:
                     if (!ok) return false;
                     moveFrom = null;
@@ -606,6 +625,7 @@ public class PhotosActivity extends Activity {
 
         /** Asks before removing one photo (or all of them, with null). */
         private void askRemove(File f) {
+            if (f == null && photos.isEmpty()) return;
             String question = f != null ? Ui.tr("Remove this photo?")
                     : Ui.plural("plural|one:Remove {n} photo?|other:Remove {n} photos?", photos.size());
             AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)

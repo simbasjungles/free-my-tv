@@ -171,6 +171,10 @@ final class Photos {
     private static synchronized void writeChoices(Context c, List<File> order, java.util.Set<String> off, String home,
                                                   boolean noHome, int slide, boolean shuffle) {
         File d = dir(c);
+        if (!d.isDirectory() && !d.mkdirs()) {   // no photos yet (or all removed): the row's choices are kept for the next ones
+            AppLog.w("photos: can't create " + d);
+            return;
+        }
         StringBuilder b = new StringBuilder();
         b.append("slide=").append(slide).append('\n');
         if (shuffle) b.append("shuffle\n");
@@ -188,8 +192,9 @@ final class Photos {
         if (!part.renameTo(new File(d, CHOICES))) part.delete();
         listedStamp = -1;   // read again now: the folder's time may not have moved within the same second
         // The home screen's photo may be another one now: built at once (backdrop() compares it with the one built), so
-        // it's ready, or nearly, when the home screen comes back.
-        if (homeOn(c)) backdrop(c, null);
+        // it's ready, or nearly, when the home screen comes back. Not where the home screen has no place for it (picks
+        // or Continue Watching at the top): there it would only take memory. Off lets go of the one built.
+        if (!homeOn(c) || homeShows(c)) backdrop(c, null);
     }
 
     /** In the screensaver (not left out in My Photos). */
@@ -278,6 +283,15 @@ final class Photos {
         return on(c) && !homeOff(c);
     }
 
+    /**
+     * Whether the home screen has a place for your photo now: the clock at its top, or picks without a TMDB key
+     * (HomeView.clockMode). Behind picks and Continue Watching it never shows.
+     */
+    static boolean homeShows(Context c) {
+        String top = Prefs.topContent();
+        return top.equals(Prefs.TOP_NONE) || top.equals(Prefs.TOP_PICKS) && !Recs.hasKey(c);
+    }
+
     /** For the screensaver: the photos in it as picks (no title, no caption), in your order. */
     static List<Recs.Pick> picks(Context c) {
         List<Recs.Pick> out = new ArrayList<>();
@@ -302,22 +316,31 @@ final class Photos {
     private static final java.util.Set<Runnable> readyWaiters = new java.util.LinkedHashSet<>();
     private static Backdrop backdrop;
 
+    /** The photo the home screen wants now: the one picked in My Photos, else this hour's; null when off or none. */
+    private static synchronized File wanted(Context c) {
+        if (!Prefs.photos()) return null;
+        List<File> list = files(c);   // reads the choices too
+        if (list.isEmpty() || homeOff) return null;
+        for (File f : list) if (f.getName().equals(homeName)) return f;
+        return list.get((int) ((System.currentTimeMillis() / 3_600_000L) % list.size()));
+    }
+
     /**
-     * This hour's photo, ready to draw as the home screen's background, or null (off, or the first one still being
-     * built). When the hour changes, the previous one stays until the new one is ready; then `ready` runs.
+     * The home screen's photo (the one picked in My Photos, else this hour's), ready to draw as its background, or null
+     * (off, or the first one still being built). When it changes, the previous one stays until the new one is ready;
+     * then `ready` runs.
      */
     static synchronized Backdrop backdrop(Context c, Runnable ready) {
-        if (!homeOn(c)) {
+        File want = wanted(c);
+        if (want == null) {
             backdrop = null;
             built = null;
             return null;
         }
-        List<File> list = files(c);
-        File chosen = homePhoto(c);
-        File want = chosen != null ? chosen : list.get((int) ((System.currentTimeMillis() / 3_600_000L) % list.size()));
         if (ready != null && !want.equals(built)) readyWaiters.add(ready);   // told when it's done, even if built for another
         if (!want.equals(built) && !want.equals(building)) {
             building = want;
+            Context app = c.getApplicationContext();
             worker.execute(() -> {
                 Backdrop b = null;
                 long t0 = android.os.SystemClock.uptimeMillis();
@@ -330,12 +353,14 @@ final class Photos {
                 }
                 List<Runnable> tell;
                 synchronized (Photos.class) {
-                    building = null;
-                    tell = new ArrayList<>(readyWaiters);
-                    readyWaiters.clear();
-                    if (b == null) return;
+                    if (want.equals(building)) building = null;
+                    // Another one was picked while this was being built (My Photos, in quick turns): dropped, so an
+                    // older choice never lands over a newer one; the newer one's own build tells who waits.
+                    if (b == null || !want.equals(wanted(app))) return;
                     backdrop = b;
                     built = want;
+                    tell = new ArrayList<>(readyWaiters);
+                    readyWaiters.clear();
                 }
                 main.post(() -> { for (Runnable r : tell) r.run(); });
             });
