@@ -553,7 +553,7 @@ var Data = (function () {
   function kidsCheck(p, done) {
     var c = ratings[keyOf(p)], t = Date.now();
     if (c && t >= c.at && t - c.at < RATING_DAYS * 86400000) { done(c.ok); return; }
-    tmdb('/' + p.kind + '/' + p.id + '?include_adult=false&append_to_response=' + ratingsPart(p.kind), function (err, o) {
+    tmdb('/' + p.kind + '/' + p.id + '?append_to_response=' + ratingsPart(p.kind), function (err, o) {
       done(!err && !!o && noteKids(p, o));
     });
   }
@@ -723,7 +723,7 @@ var Data = (function () {
 
   /** Genre, runtime or seasons, and the service it's on among the TV's apps. */
   function details(p, done) {
-    tmdb('/' + p.kind + '/' + p.id + '?language=' + lang() + '&include_adult=false&append_to_response=watch/providers,images'
+    tmdb('/' + p.kind + '/' + p.id + '?language=' + lang() + '&append_to_response=watch/providers,images'
         + (KIDS ? ',' + ratingsPart(p.kind) : '') + '&include_image_language=null,' + I18N.base + ',en', function (err, o) {
       if (err) { done(err); return; }
       if (KIDS) noteKids(p, o);
@@ -765,7 +765,7 @@ var Data = (function () {
     p.title = own;
     if (I18N.lang === 'en' || !own || own !== o['original_' + field] || o.original_language === I18N.base
         || o.original_language === 'en') { done(); return; }
-    tmdb('/' + p.kind + '/' + p.id + '?language=en-US&include_adult=false', function (err, en) {
+    tmdb('/' + p.kind + '/' + p.id + '?language=en-US', function (err, en) {
       if (!err && en && en[field]) p.title = en[field];
       done();
     });
@@ -805,7 +805,7 @@ var Data = (function () {
   }
 
   function fetchList(done) {
-    tmdb('/watch/providers/movie?language=' + lang() + '&watch_region=' + REGION + '&include_adult=false', function (err, res) {
+    tmdb('/watch/providers/movie?language=' + lang() + '&watch_region=' + REGION, function (err, res) {
       if (err) { done(err); return; }
       var ids = [];
       for (var i = 0; res.results && i < res.results.length; i++) {
@@ -816,11 +816,12 @@ var Data = (function () {
       var common = '&language=' + lang() + '&watch_region=' + REGION + '&with_watch_monetization_types=flatrate&include_adult=false'
           + '&sort_by=popularity.desc&with_watch_providers=' + encodeURIComponent(ids.join('|'))
           + (Prefs.hideAnimation() || KIDS ? '&without_genres=' + (Prefs.hideAnimation() ? [ANIMATION] : []).concat(KIDS ? KIDS_OUT : []).join(',') : '');
-      // TMDB filters movies by rating itself; shows only here, with kidsOnly (which checks the movies again).
-      var kidsMovies = KIDS ? '&certification_country=BR&certification=' + encodeURIComponent('L|10') : '';
+      // TMDB filters movies by rating itself (up to 10 is L or 10; one value only, it takes no list); shows only here,
+      // with kidsOnly, which checks the movies again: a title can carry a second, higher rating.
+      var kidsMovies = KIDS ? '&certification_country=BR&certification.lte=10' : '';
       var hot = {movie: [], tv: []}, fresh = {movie: [], tv: []};
       each(['movie', 'tv'], function (kind, next) {
-        tmdb('/trending/' + kind + '/week?language=' + lang() + '&include_adult=false', function (e, r) {
+        tmdb('/trending/' + kind + '/week?language=' + lang(), function (e, r) {
           var candidates = [];
           for (var j = 0; !e && j < r.results.length && j < 16; j++) addPick(candidates, r.results[j], kind);
           // Trending is only kept when it's on one of the TV's apps: the details say where (and, for kids, its rating).
