@@ -230,7 +230,7 @@ public class SettingsActivity extends Activity {
         private int w, h;
         private float k = 1;
         // Burn-in: where the text and rows are drawn this minute (BurnIn); the background stays.
-        private float burnX, burnY;
+        private int burnX, burnY;
         private Paint title, subtitle, version, rowLabel, rowValue, rowSub, header, cellLabel, cellValue, warn, spinner, white, shadow;
         private TextPaint notice, rowValueFit;
 
@@ -583,8 +583,8 @@ public class SettingsActivity extends Activity {
 
             // Burn-in: the title, rows and pictures step a few pixels off their resting place (the background stays).
             int burn = BurnIn.step();
-            burnX = BurnIn.x(burn) * k;
-            burnY = BurnIn.y(burn) * k;
+            burnX = BurnIn.x(burn, k);
+            burnY = BurnIn.y(burn, k);
             int save = c.save();
             c.translate(burnX, burnY);
 
@@ -869,6 +869,8 @@ public class SettingsActivity extends Activity {
 
         /** The row under the pointer, counted from the list's first row (pickScroll's offset included). */
         private int rowAt(float x, float y) {
+            x -= burnX;   // the rows are drawn that far from their resting places (BurnIn)
+            y -= burnY;
             if (x < LIST_X * k || x > LIST_R * k) return -1;
             for (int i = 0; i < rowCount(); i++) {
                 RectF r = rowBox(i);

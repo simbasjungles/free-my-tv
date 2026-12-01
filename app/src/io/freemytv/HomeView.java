@@ -163,7 +163,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private int zone = Z_SHELF;
 
     // Burn-in: where the drawn content rests this minute (BurnIn), in pixels.
-    private float burnX, burnY;
+    private int burnX, burnY;
     private int burnStep = -1;
 
     // Night look (like Apple's "Automatic" appearance): darker from sunset to sunrise, with a 2 s transition.
@@ -894,27 +894,25 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      * Burn-in: what stays on screen (the clock, the tabs and cards, the shelf and the corner buttons) is drawn a few
      * pixels off its resting place, while the background stays. The layers cache their pixels, so moving them costs one
      * translation, not a redraw. The overlays (the drawer, All Apps, the menu, Recents) are not moved: they are open for
-     * a moment and would leave an edge of the screen uncovered.
+     * a moment and would leave an edge of the screen uncovered. Here and not in dispatchDraw, which only calls this for
+     * the layers that are visible (a faded-out layer, and all of them under Recent Apps, are not drawn at all).
      */
-    @Override protected void dispatchDraw(Canvas c) {
-        long time = getDrawingTime();
-        for (int i = 0; i < getChildCount(); i++) {
-            View v = getChildAt(i);
-            boolean still = v == heroLayer || v == status || v == platter || v == tiles;
-            int save = still ? c.save() : 0;
-            if (still) c.translate(burnX, burnY);
-            drawChild(c, v, time);
-            if (still) c.restoreToCount(save);
-        }
+    @Override protected boolean drawChild(Canvas c, View v, long time) {
+        boolean still = (burnX != 0 || burnY != 0) && (v == heroLayer || v == status || v == platter || v == tiles);
+        if (!still) return super.drawChild(c, v, time);
+        int save = c.save();
+        c.translate(burnX, burnY);
+        boolean more = super.drawChild(c, v, time);
+        c.restoreToCount(save);
+        return more;
     }
 
     private void updateBurn() {
-        if (k == 0) return;
         int step = BurnIn.step();
         if (step == burnStep) return;
         burnStep = step;
-        burnX = BurnIn.x(step) * k;
-        burnY = BurnIn.y(step) * k;
+        burnX = BurnIn.x(step, k);
+        burnY = BurnIn.y(step, k);
         invalidate();   // the parent draws the layers: moving them changes its display list, not theirs
     }
 
@@ -2881,6 +2879,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             return;
         }
+        x -= burnX;   // the layers below are drawn that far from their resting places (BurnIn)
+        y -= burnY;
         int z = Z_TOP, hit = topAt(x, y);
         if (hit < 0) {
             z = Z_CARDS;
@@ -2988,6 +2988,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             return;
         }
+        x -= burnX;   // as in hover
+        y -= burnY;
         int hit = topAt(x, y);
         if (hit >= 0) {
             zone = Z_TOP;

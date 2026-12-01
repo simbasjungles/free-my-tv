@@ -23,11 +23,13 @@ final class BurnIn {
         return (int) ((SystemClock.uptimeMillis() / STEP_MS) % STEPS.length);
     }
 
-    static float x(int step) {
-        return STEPS[step][0];
+    /** A step's place at this screen's scale, in whole pixels: half a pixel would blur the text and the logos, which
+     *  are drawn pixel for pixel (a 720p UI scales 5 to 3.33). */
+    static int x(int step, float k) {
+        return Math.round(STEPS[step][0] * k);
     }
 
-    static float y(int step) {
-        return STEPS[step][1];
+    static int y(int step, float k) {
+        return Math.round(STEPS[step][1] * k);
     }
 }
