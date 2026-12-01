@@ -83,10 +83,12 @@ final class Prefs {
             KEY_HISENSE_APPS = 284, KEY_HISENSE_SETTINGS = KeyEvent.KEYCODE_NOTIFICATION, KEY_HISENSE_PROFILE = 288;
     /**
      * Philips' Google TV remote (RemoteKeys.PHILIPS_GTV), read on a 65OLED910 (#437): TP Vision's own numbers, as the
-     * TV reports them (GLOBAL_FUNCTION 811, LOCAL_OTT1 816, NETFLIX 475, YOUTUBE 781, AMAZON_PRIME_VIDEO 788).
+     * TV reports them (GLOBAL_FUNCTION 811, LOCAL_OTT1 816, NETFLIX 475, YOUTUBE 781, AMAZON_PRIME_VIDEO 788). The
+     * 32PHG6918's remote sends other codes for the same buttons: PhilipsRemote.row turns them into these.
      */
-    static final int KEY_PHILIPS_SETTINGS = 811, KEY_PHILIPS_APPS = 816, KEY_PHILIPS_GUIDE = KeyEvent.KEYCODE_GUIDE,
-            KEY_PHILIPS_NETFLIX = 475, KEY_PHILIPS_YOUTUBE = 781, KEY_PHILIPS_PRIME = 788;
+    static final int KEY_PHILIPS_SETTINGS = PhilipsRemote.SETTINGS, KEY_PHILIPS_APPS = PhilipsRemote.APPS,
+            KEY_PHILIPS_GUIDE = PhilipsRemote.GUIDE, KEY_PHILIPS_NETFLIX = PhilipsRemote.NETFLIX,
+            KEY_PHILIPS_YOUTUBE = PhilipsRemote.YOUTUBE, KEY_PHILIPS_PRIME = PhilipsRemote.PRIME;
     /** Google TV Streamer's Vendor_18d1_Product_9451.kl; MACRO_1 (313) was added in API 34. */
     static final int KEY_GOOGLE_YOUTUBE = KeyEvent.KEYCODE_BUTTON_3, KEY_GOOGLE_NETFLIX = KeyEvent.KEYCODE_BUTTON_4,
             KEY_GOOGLE_CUSTOM = 313;

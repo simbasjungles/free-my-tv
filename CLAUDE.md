@@ -480,7 +480,11 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   before reading `adb logcat -s FreeMyTV`.
   Philips' Google TV models (`RemoteKeys.PHILIPS_GTV`: Android 13 and newer, by brand, maker or model name; a 65OLED910,
   `Philips Google TV TA5`, Android 14, gave the codes, #437, and no one has run it yet) send TP Vision's own numbers: 811
-  Settings, 816 apps, `GUIDE`, 475 Netflix, 781 YouTube, 788 Prime Video. `org.droidtv.GlobalKey` hands Settings to
+  Settings, 816 apps, `GUIDE`, 475 Netflix, 781 YouTube, 788 Prime Video. A 32PHG6918 (MStar IR receiver,
+  `Vendor_3697_Product_0001.kl`, Android 14; its owner ran it in a build of their own) sends Android's codes for the
+  same six: `NOTIFICATION`, `ALL_APPS`, `GUIDE`, `STEM_1`, `BUTTON_3` and 206, which `PhilipsRemote.row` puts on the
+  same rows (`tools/test-remote.sh`). Its `user` build shows nothing in `adb logcat` and won't let adb read the key
+  layout; `getevent -l` there gives Linux codes, not Android's. `org.droidtv.GlobalKey` hands Settings to
   launcherx's dashboard, off in our mode, so it opens TV Settings by default, and the apps button our All Apps; the
   app buttons keep working through that receiver until an app is picked (*Philips default*).
   TCL's Settings button sends `KEYCODE_NOTIFICATION`, which only Google TV's home app (launcherx, off in our mode)
