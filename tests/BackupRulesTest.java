@@ -37,9 +37,10 @@ public final class BackupRulesTest {
             check(!ok(secret, "x") && !ok(secret, true) && !ok(secret, 1), secret + " must never be in a file");
         }
         check(BackupRules.managed().contains("shelf") && BackupRules.managed().contains("watchOff")
-                && BackupRules.managed().size() == 13 + 6 + 12 + 10 + 3 + 1, "the managed list");
+                && BackupRules.managed().size() == 13 + 6 + 13 + 10 + 3 + 1, "the managed list");
         check(ok("theme", "schedule") && ok("darkFrom", 1140) && ok("darkUntil", 0) && !ok("darkUntil", 1440)
                 && !ok("darkFrom", -30) && !ok("darkFrom", "1140"), "the Schedule theme and its two times");
+        check(ok("blur", 0) && ok("blur", 2) && !ok("blur", 3) && !ok("blur", "high"), "background blur is 0, 1 or 2");
         check(ok("cornerclock", true) && ok("burnin", false) && ok("bluetoothaudio", true) && !ok("burnin", "true"),
                 "the small clock, burn-in protection and Bluetooth audio are switches");
         check(ok("coinunit0", "USD") && ok("coinunit2", "") && !ok("coinunit3", "USD") && !ok("coinunit1", "EUR")
