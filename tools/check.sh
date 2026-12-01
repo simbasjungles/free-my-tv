@@ -16,6 +16,7 @@ case "$what" in
 esac
 
 if [ "$what" = all ] || [ "$what" = android ]; then
+  bash tools/test-manifest.sh
   ./build.sh
   bash tools/test-remote.sh
   bash tools/test-order.sh
