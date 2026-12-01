@@ -448,10 +448,10 @@ final class HomeMode {
 
     private static void ensureRemoteServiceLocked(Context app) {
         JSONObject s = state(app);
-        if (!RemoteKeys.supported() || !FREE.equals(s.optString("mode")) || s.optBoolean("homeReverted")) return;
+        if (!RemoteKeys.supported() || !FREE.equals(s.optString("mode"))) return;
         try (Adb adb = Adb.connect(app, 10_000, null)) {
             remoteService(app, adb, RemoteKeys.serviceWanted());
-            volumeWatch(adb, volumeWatchWanted(adb));
+            volumeWatch(adb, !s.optBoolean("homeReverted") && volumeWatchWanted(adb));   // the revert stopped it
         } catch (IOException e) {
             AppLog.w("remote buttons service: " + e.getMessage());
         }
@@ -1195,41 +1195,33 @@ final class HomeMode {
 
     // MARK: - TCL: a held Volume key (#543)
 
-    /**
-     * With the key service on, its filter hands every key back to the system as a new event, and the system doesn't
-     * repeat those: a held Volume key moves one step. The service never sees Volume keys (TCL's window manager handles
-     * them first), so the repeat comes from adb's shell: a loop reads the remote with getevent and, 0.4 s after a Volume
-     * key goes down (the system's own delay), sends it again with `input keyevent` (through the window manager, so
-     * HDMI-CEC follows) until the key-up, another key, or MAX steps: a key-up that never came can't run the volume to
-     * full. The first step is the system's. Started with Free My TV mode, ended with Original. pgrep finds the shell and
-     * its subshells by the name in their command lines; the loop is its own session, so stopping kills the group.
-     */
-    private static final String VOLUME = "freemytv-volume";
-    private static final String VOLUME_MATCH = "'freemytv-volum[e]'";
-    private static final String VOLUME_LOOP = "trap \"\" HUP; F=/data/local/tmp/" + VOLUME + "; n=0;"
-            + " getevent -l </dev/null | while read -r d t k v; do [ \"$t\" = EV_KEY ] || continue; [ \"$v\" = REPEAT ] && continue;"
-            + " rm -f $F.*;"
-            + " case \"$k\" in KEY_VOLUMEUP) c=KEYCODE_VOLUME_UP;; KEY_VOLUMEDOWN) c=KEYCODE_VOLUME_DOWN;; *) continue;; esac;"
-            + " [ \"$v\" = DOWN ] || continue; n=$((n+1)); : > $F.$n;"
-            + " ( sleep 0.4; i=0; while [ -f $F.$n ] && [ $i -lt 60 ]; do input keyevent $c; i=$((i+1)); sleep 0.03; done )"
-            + " </dev/null >/dev/null 2>&1 & done";
+    /** Where VolumeWatch's loop runs: TCL's Android 14 and newer, where it was measured (a 55C805; #543's 85C8K). */
+    private static final boolean VOLUME_TV = RemoteKeys.TCL && Build.VERSION.SDK_INT >= 34;
 
-    /** Starts the loop once, or stops it. Only logs: what called it goes on either way. */
-    static void volumeWatch(Adb adb, boolean on) {
+    /**
+     * Starts VolumeWatch's loop in adb's shell once, or stops it; started with Free My TV mode (and by the boot check,
+     * an update and a change in Remote Buttons), ended by Original and the watchdog's revert. The loop is its own
+     * session, so stopping kills its group, getevent included. Only logs: what called it goes on either way.
+     */
+    private static void volumeWatch(Adb adb, boolean on) {
+        if (!VOLUME_TV) return;   // never started anywhere else
         try {
-            String running = adb.shell("pgrep -f " + VOLUME_MATCH).trim();
+            String running = adb.shell("pgrep -f " + VolumeWatch.MATCH).trim();
             boolean there = running.matches("\\d+(\\s+\\d+)*");
             if (!on) {
                 if (!there) return;
-                for (String pid : running.split("\\s+")) adb.shell("kill -- -" + pid);   // its group: getevent too
-                adb.shell("rm -f /data/local/tmp/" + VOLUME + ".*");
-                boolean gone = !adb.shell("pgrep -f " + VOLUME_MATCH).trim().matches("\\d+(\\s+\\d+)*");
+                for (String pid : running.split("\\s+")) adb.shell("kill -- -" + pid);
+                adb.shell("pkill -f " + VolumeWatch.MATCH);   // a subshell left without its group's leader
+                adb.shell("rm -f " + VolumeWatch.FLAGS + ".*");
+                boolean gone = !adb.shell("pgrep -f " + VolumeWatch.MATCH).trim().matches("\\d+(\\s+\\d+)*");
                 AppLog.w(gone ? "volume watch off" : "volume watch didn't stop");
                 return;
             }
             if (there) return;
-            adb.shell("trap \"\" HUP; setsid sh -c '" + VOLUME_LOOP + "' " + VOLUME + " </dev/null >/dev/null 2>&1 &");
-            boolean up = adb.shell("pgrep -f " + VOLUME_MATCH).trim().matches("\\d+(\\s+\\d+)*");
+            // HUP ignored from the start, as for wakeWatch.
+            adb.shell("trap \"\" HUP; setsid sh -c '" + VolumeWatch.loop(REMOTE_SERVICE) + "' " + VolumeWatch.NAME
+                    + " </dev/null >/dev/null 2>&1 &");
+            boolean up = adb.shell("pgrep -f " + VolumeWatch.MATCH).trim().matches("\\d+(\\s+\\d+)*");
             AppLog.w(up ? "volume watch on: a held Volume key repeats (#543)" : "volume watch didn't start");
         } catch (IOException e) {
             AppLog.w("volume watch: " + e.getMessage());
@@ -1237,11 +1229,11 @@ final class HomeMode {
     }
 
     /**
-     * Whether the loop is wanted: TCL's Android 14 and newer (where it was measured), with the key service wanted and
-     * really enabled: without the filter the system repeats the key itself, and two repeats would double it.
+     * Whether the loop is wanted: with the key service wanted and really enabled. Without the filter the system
+     * repeats the key itself, and two repeats would double it (the loop checks that again at every hold).
      */
-    static boolean volumeWatchWanted(Adb adb) {
-        if (!RemoteKeys.TCL || android.os.Build.VERSION.SDK_INT < 34 || !RemoteKeys.serviceWanted()) return false;
+    private static boolean volumeWatchWanted(Adb adb) {
+        if (!VOLUME_TV || !RemoteKeys.serviceWanted()) return false;
         try {
             return adb.shell("settings get secure enabled_accessibility_services").contains(REMOTE_SERVICE);
         } catch (IOException e) {
