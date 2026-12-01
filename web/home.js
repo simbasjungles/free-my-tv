@@ -416,11 +416,11 @@
 
   // MARK: - Focus
 
-  var Z = {TOP: 'top', CARDS: 'cards', SHELF: 'shelf', DRAWER: 'drawer', APPS: 'apps', SETTINGS: 'settings', EDIT: 'edit', LANG: 'lang', CITY: 'city', KEY: 'key', ABOUT: 'about'};
-  var st = {zone: Z.SHELF, top: 0, tab: 0, card: 0, shelf: 0, drawer: 0, grid: 0, row: 0, edit: 0, lang: 0, city: 0, key: 0};
+  var Z = {TOP: 'top', CARDS: 'cards', SHELF: 'shelf', DRAWER: 'drawer', APPS: 'apps', SETTINGS: 'settings', EDIT: 'edit', LANG: 'lang', CITY: 'city', KEY: 'key', IMMICH: 'immich', ABOUT: 'about'};
+  var st = {zone: Z.SHELF, top: 0, tab: 0, card: 0, shelf: 0, drawer: 0, grid: 0, row: 0, edit: 0, lang: 0, city: 0, key: 0, immich: 0};
   var cards = [];
 
-  function sheetOpen() { return st.zone === Z.APPS || st.zone === Z.SETTINGS || st.zone === Z.EDIT || st.zone === Z.LANG || st.zone === Z.CITY || st.zone === Z.KEY || st.zone === Z.ABOUT; }
+  function sheetOpen() { return st.zone === Z.APPS || st.zone === Z.SETTINGS || st.zone === Z.EDIT || st.zone === Z.LANG || st.zone === Z.CITY || st.zone === Z.KEY || st.zone === Z.IMMICH || st.zone === Z.ABOUT; }
 
   function updateFocus() {
     var i, list;
@@ -450,6 +450,7 @@
     if (langHint) langHint.textContent = I18N.digits((st.lang + 1) + ' / ' + languageChoices().length) + '  ·  ' + tr('OK picks, Back cancels.');
     focusRows($('citypick'), st.city, st.zone === Z.CITY);
     focusRows($('keypick'), st.key, st.zone === Z.KEY);
+    focusRows($('immichpick'), st.immich, st.zone === Z.IMMICH);
     setClass(body, 'drawer-open', st.zone === Z.DRAWER);
     followSoon();
   }
@@ -875,8 +876,12 @@
     setClass($('about'), 'open', false);
     closeField('citypick');
     closeField('keypick');
+    closeField('immichpick');
     setClass($('citypick'), 'open', false);
     setClass($('keypick'), 'open', false);
+    setClass($('immichpick'), 'open', false);
+    $('immichpick').firstChild.innerHTML = '';   // nothing typed stays in the page
+    immichSeq++;
     langHint = null;
     st.zone = Z.SHELF;
     updateFocus();
@@ -905,6 +910,8 @@
         step: function (d) { cycle('dim', ['off', 'low', 'medium', 'high', 'auto'], Prefs.dim(), d); applyDim(); }},
       {label: tr('Screensaver'), value: saverMode() === 'clock' ? tr('Clock') : tr('Photos'),
         step: function (d) { cycle('saver', ['photos', 'clock'], saverMode(), d); }},
+      {label: tr('My Photos'), value: Immich.configured() ? 'Immich' : tr('photos|None'), opens: true, photos: true,
+        step: function (d) { if (d >= 0) openImmich(); }},
       {label: tr('Picks per tab'), value: String(I18N.digits(Prefs.cards())),
         step: function (d) { Prefs.set('cards', 3 + (Prefs.cards() - 3 + (d || 1) + 4) % 4); renderCards(); }},
       {label: tr('Cartoons and anime'), toggle: !Prefs.hideAnimation(),
@@ -1054,7 +1061,7 @@
     updateFocus();
   }
 
-  // MARK: - Text fields: typed with the TV's keyboard (the city, the TMDB key)
+  // MARK: - Text fields: typed with the TV's keyboard (the city, the TMDB key, the Immich server)
 
   /** A row with a text field; on the TV, the focus in it brings up the keyboard. */
   function textField(holder, zone, value, placeholder, label) {
@@ -1295,6 +1302,150 @@
     else if (st.key === 0) openField('keypick');
     else if (st.key === 1) saveKey();
     else askRemoveKey(true);
+  }
+
+  // MARK: - My Photos: the person's own Immich server, its address and then its key typed on the TV (data.js: Immich)
+
+  /** 'server' and 'key' (a field and Save), 'set' (Remove) or 'ask' (Cancel, Remove). */
+  var immichStep = 'server', immichServer = '', immichStatus = '', immichWarn = false, immichSeq = 0;
+
+  function immichRows() { return immichStep === 'set' ? 1 : 2; }
+
+  function immichSteps() {
+    if (immichStep === 'server') {
+      // Said once: after an address that can't be used, the same line is the warning above.
+      var how = tr("Type its address: https://…, or http:// for a server on your home network.");
+      return tr('Your own photos on the screensaver, from your Immich server.') + (immichStatus === how ? '' : '\n' + how);
+    }
+    if (immichStep === 'key') return Immich.host(immichServer) + '\n' + tr('In Immich, open Account Settings → API Keys and create a key.');
+    var n = Immich.photos().length;
+    return Immich.host(Prefs.immichServer()) + (n ? '  ·  ' + plural('plural|one:{n} photo|other:{n} photos', n) : '');
+  }
+
+  function renderImmich() {
+    var box = $('immichpick').firstChild, old = fieldOf('immichpick'), typed = old ? old.value : '', inField = typingIn('immichpick');
+    box.innerHTML = '';
+    el('div', 'title', box, tr('My Photos'));
+    var list = el('div', 'list', box), holder = el('div', 'rows', list);
+    list.style.height = immichRows() * 78 + 'px';
+    if (immichStep === 'ask') {
+      hover(el('div', 'row', holder, tr('Cancel')), Z.IMMICH, 0);
+      hover(el('div', 'row', holder, tr('Remove')), Z.IMMICH, 1);
+    } else if (immichStep === 'set') {
+      hover(el('div', 'row', holder, tr('Remove')), Z.IMMICH, 0);
+    } else {
+      var key = immichStep === 'key';
+      var field = textField(holder, Z.IMMICH, typed, key ? tr('Immich API key') : 'https://immich.example.com', key ? tr('Immich API key') : 'Immich');
+      // An address and a key are typed as they are: the TV's keyboard mustn't capitalize or correct them.
+      field.setAttribute('autocapitalize', 'none');
+      field.setAttribute('autocorrect', 'off');
+      var save = el('div', 'row', holder, tr('Save'));
+      forward(el('span', 'value', save));
+      hover(save, Z.IMMICH, 1);
+    }
+    if (immichStatus) setClass(el('div', 'hint', box, immichStatus), 'warn', immichWarn);
+    if (immichStep !== 'ask') el('div', 'hint steps', box, immichSteps());
+    if (inField) openField('immichpick');
+    updateFocus();
+  }
+
+  function setImmichStatus(text, warn) {
+    immichStatus = text;
+    immichWarn = !!warn;
+    if (st.zone === Z.IMMICH) renderImmich();
+  }
+
+  /** A step of the sheet from its start: an empty field, the focus on its first row. */
+  function immichGo(step) {
+    immichStep = step;
+    st.immich = 0;
+    $('immichpick').firstChild.innerHTML = '';
+    renderImmich();
+    if (step === 'server' && immichServer) fieldOf('immichpick').value = immichServer;   // back from the key: as it was typed
+    if (step === 'server' || step === 'key') openField('immichpick');
+  }
+
+  function openImmich() {
+    setClass($('settings'), 'open', false);
+    st.zone = Z.IMMICH;
+    immichStatus = '';
+    immichServer = '';
+    setClass($('immichpick'), 'open', true);   // first: a field in a hidden sheet can't take the focus
+    immichGo(Immich.configured() ? 'set' : 'server');
+  }
+
+  /** Save on the address, then on the key: each is checked with the server before anything is kept. */
+  function saveImmich() {
+    var f = fieldOf('immichpick'), typed = f ? f.value.replace(/\s+/g, '') : '', mine;
+    closeField('immichpick');
+    if (!typed) { st.immich = 0; openField('immichpick'); updateFocus(); return; }
+    if (immichStatus === tr('Checking with Immich…')) return;
+    if (immichStep === 'server') {
+      var server = Immich.address(typed);
+      if (!server) { setImmichStatus(tr("Type its address: https://…, or http:// for a server on your home network."), true); return; }
+      setImmichStatus(tr('Checking with Immich…'));
+      mine = ++immichSeq;   // an answer for a sheet already closed is dropped
+      Immich.ping(server, function (err) {
+        if (mine !== immichSeq || st.zone !== Z.IMMICH) return;
+        if (err) { setImmichStatus(trf("Couldn't reach Immich: {error}", {error: err.message}), true); return; }
+        immichServer = server;
+        immichStatus = '';
+        immichGo('key');
+      });
+    } else if (immichStep === 'key') {
+      // What a header can carry; anything else the server would refuse anyway.
+      if (!/^[\x21-\x7e]{8,512}$/.test(typed)) { setImmichStatus(tr('Immich refused this key.'), true); return; }
+      setImmichStatus(tr('Checking with Immich…'));
+      mine = ++immichSeq;
+      Immich.checkKey(immichServer, typed, function (err) {
+        if (mine !== immichSeq || st.zone !== Z.IMMICH) return;
+        if (err) { setImmichStatus(err.rejected ? tr('Immich refused this key.') : trf("Couldn't reach Immich: {error}", {error: err.message}), true); return; }
+        Immich.forget();
+        Prefs.set('immichServer', immichServer);
+        Prefs.set('immichKey', typed);
+        Immich.refresh(true);
+        immichStatus = tr('Saved. Your photos arrive in a moment.');
+        immichWarn = false;
+        immichGo('set');
+      });
+    }
+  }
+
+  /** The server and its key leave the TV: the screensaver shows the picks' photos again. */
+  function removeImmich() {
+    Prefs.set('immichServer', undefined);   // left out of the saved settings
+    Prefs.set('immichKey', undefined);
+    Immich.forget();
+    closeImmich();
+  }
+
+  /** Back on the My Photos row of Home Settings. */
+  function closeImmich() {
+    closeField('immichpick');
+    setClass($('immichpick'), 'open', false);
+    immichSeq++;
+    immichStatus = '';
+    immichServer = '';
+    $('immichpick').firstChild.innerHTML = '';   // nothing typed stays in the page
+    openSettings();
+    for (var i = 0; i < rowsNow.length; i++) if (rowsNow[i].photos) st.row = i;
+    updateFocus();
+  }
+
+  function activateImmich() {
+    if (immichStep === 'ask') { if (st.immich === 1) removeImmich(); else { immichStatus = ''; immichGo('set'); } }
+    else if (immichStep === 'set') { immichStatus = ''; immichGo('ask'); }
+    else if (st.immich === 0) openField('immichpick');
+    else saveImmich();
+  }
+
+  /** Back: from the question to the sheet, from the key to the address, otherwise to Home Settings. */
+  function backImmich() {
+    immichSeq++;
+    immichStatus = '';
+    if (immichStep === 'ask') immichGo('set');
+    else if (immichStep === 'key') immichGo('server');
+    else closeImmich();
   }
 
   // MARK: - About this TV: what to quote when reporting a problem, without LG's or Samsung's slow menus
@@ -1588,6 +1739,9 @@
       case Z.KEY:
         activateKey();
         return;
+      case Z.IMMICH:
+        activateImmich();
+        return;
       case Z.ABOUT:
         closeAbout();
         return;
@@ -1665,6 +1819,9 @@
       case Z.KEY:
         if (dy) st.key = Math.max(0, Math.min(keyRows() - 1, st.key + dy));
         break;
+      case Z.IMMICH:
+        if (dy) st.immich = Math.max(0, Math.min(immichRows() - 1, st.immich + dy));
+        break;
     }
     updateFocus();
   }
@@ -1681,6 +1838,7 @@
     if (st.zone === Z.LANG) { closeLanguages(false); return; }
     if (st.zone === Z.CITY) { closeCities(false); return; }
     if (st.zone === Z.KEY) { if (keyAsking) askRemoveKey(false); else closeKey(); return; }
+    if (st.zone === Z.IMMICH) { backImmich(); return; }
     if (st.zone === Z.ABOUT) { closeAbout(); return; }
     if (sheetOpen()) { closeSheets(); return; }
     if (st.zone === Z.DRAWER) { closeDrawer(); return; }
@@ -1691,7 +1849,7 @@
   /** The pointer focuses what it's over (the Magic Remote, or a mouse when previewing). */
   function hover(node, zone, index) {
     node.onmouseover = function () {
-      if (saverOn || (sheetOpen() !== (zone === Z.APPS || zone === Z.SETTINGS || zone === Z.EDIT || zone === Z.LANG || zone === Z.CITY || zone === Z.KEY || zone === Z.ABOUT))) return;
+      if (saverOn || (sheetOpen() !== (zone === Z.APPS || zone === Z.SETTINGS || zone === Z.EDIT || zone === Z.LANG || zone === Z.CITY || zone === Z.KEY || zone === Z.IMMICH || zone === Z.ABOUT))) return;
       if (zone === Z.DRAWER && st.zone !== Z.DRAWER) return;
       if (zone !== Z.DRAWER && st.zone === Z.DRAWER && zone !== Z.SHELF) return;
       if (zone === Z.TOP && index < 3 && !Data.hasKey()) return;   // the tabs are hidden without the picks
@@ -1707,6 +1865,7 @@
       else if (zone === Z.LANG) st.lang = index;
       else if (zone === Z.CITY) st.city = index;
       else if (zone === Z.KEY) st.key = index;
+      else if (zone === Z.IMMICH) st.immich = index;
       updateFocus();
     };
     node.onclick = function () { node.onmouseover(); activate(); };
@@ -1738,7 +1897,7 @@
 
   var saverOn = false, idleAt = Date.now(), saverIndex = 0, saverTimer = 0, saverPick = null, SAVER_AFTER = 5 * 60000;
 
-  /** "photos" (the picks' photos, as it always was) or "clock": what the screen shows when nobody touches it. */
+  /** "photos" (the picks' photos, or the person's own from Immich) or "clock": what the screen shows when nobody touches it. */
   function saverMode() { return Prefs.saver(); }
 
   /** Dim, as the person picked it: off, low, medium, high, or automatic (medium from 22:00 to 07:00). */
@@ -1765,8 +1924,11 @@
     return Data.showcase().filter(function (p) { return p.backdrop && Data.usable(p.app); });
   }
 
+  /** Each screensaver's number: a photo that arrives for one already closed is let go. */
+  var saverRun = 0;
+
   function showSaver() {
-    var photos = saverPhotos();
+    var photos = saverPhotos(), mine = Immich.photos(), misses = 0, run = ++saverRun;
     saverOn = true;
     saverPick = null;
     var s = $('saver');
@@ -1779,25 +1941,67 @@
     el('div', 'title', clock);
     var hint = el('div', 'hint', clock);
     var front = a;
-    function next() {
-      if (!saverOn) return;
-      var p = photos.length ? photos[saverIndex++ % photos.length] : null;
+    /** The back layer takes the picture and comes to the front; `whole` shows it all and still (My Photos). */
+    function turn(image, whole, mineUrl) {
       var back = front === a ? b : a;
-      if (p) {
-        back.style.backgroundImage = 'url(' + Data.image(p.backdrop, 'original') + ')';
+      Immich.release(back.mine);   // the photo this layer showed two turns ago
+      back.mine = mineUrl || '';
+      back.style.backgroundImage = 'url(' + image + ')';
+      setClass(back, 'whole', whole);
+      if (whole) {
+        // Still from the first frame: without this it would drift back from the last photo's zoom for 24 s.
+        back.style.webkitTransition = back.style.transition = 'none';
+        back.style.webkitTransform = back.style.transform = 'none';
+        void back.offsetWidth;
+        back.style.webkitTransition = back.style.transition = '';
+      } else {
         back.style.webkitTransform = back.style.transform = 'scale(1.0)';
-        clock.children[2].textContent = I18N.name(p.title);
-        saverPick = p;
-        // With Watch from the screensaver on, OK opens this title's app (any other key only closes).
-        var target = Prefs.saverWatch() ? pickTarget(p) : null;
-        hint.textContent = target ? trf('Press OK to watch on {app} · any other button to close', {app: I18N.name(target.app.title)}) : '';
-        setTimeout(function () {
-          setClass(back, 'on', true);
-          setClass(front, 'on', false);
-          back.style.webkitTransform = back.style.transform = 'scale(1.08) translateX(-1.5%)';
-          front = back;
-        }, 60);
       }
+      setTimeout(function () {
+        setClass(back, 'on', true);
+        setClass(front, 'on', false);
+        if (!whole) back.style.webkitTransform = back.style.transform = 'scale(1.08) translateX(-1.5%)';
+        front = back;
+      }, 60);
+    }
+    function showPick() {
+      var p = photos.length ? photos[saverIndex++ % photos.length] : null;
+      if (!p) return;
+      clock.children[2].textContent = I18N.name(p.title);
+      saverPick = p;
+      // With Watch from the screensaver on, OK opens this title's app (any other key only closes).
+      var target = Prefs.saverWatch() ? pickTarget(p) : null;
+      hint.textContent = target ? trf('Press OK to watch on {app} · any other button to close', {app: I18N.name(target.app.title)}) : '';
+      turn(Data.image(p.backdrop, 'original'), false);
+    }
+    /** One of the person's own photos, once it's here and decoded; three that don't come in a row, and the picks' show. */
+    function showMine() {
+      Immich.load(mine[saverIndex++ % mine.length], function (url) {
+        if (!saverOn || run !== saverRun) { Immich.release(url); return; }
+        var probe = new Image();
+        function missed() {
+          Immich.release(url);
+          if (run !== saverRun) return;
+          if (++misses >= 3) { mine = []; showPick(); } else showMine();
+        }
+        if (!url) { missed(); return; }
+        probe.onerror = missed;
+        probe.onload = function () {
+          if (!saverOn || run !== saverRun) { Immich.release(url); return; }
+          misses = 0;
+          saverPick = null;
+          clock.children[2].textContent = hint.textContent = '';
+          // As on Android: a photo that would lose more than about 30% to fill the screen (a portrait, a panorama)
+          // shows whole and still, on black.
+          var shape = probe.naturalWidth / probe.naturalHeight * 9 / 16;
+          turn(url, !(shape > 0.7 && shape < 1 / 0.7), url);
+        };
+        probe.src = url;
+      });
+    }
+    function next() {
+      if (!saverOn || run !== saverRun) return;
+      if (mine.length) showMine(); else showPick();
       tickSaverClock(clock);
       saverTimer = setTimeout(next, 12000);
     }
@@ -1812,6 +2016,14 @@
   }
 
   function hideSaver() {
+    if (saverOn) {
+      // My Photos' pictures are let go once the screensaver has faded out (1.2 s).
+      var layers = $('saver').querySelectorAll('.photo'), run = ++saverRun;
+      setTimeout(function () {
+        if (run !== saverRun) return;
+        for (var i = 0; i < layers.length; i++) { Immich.release(layers[i].mine); layers[i].mine = ''; layers[i].style.backgroundImage = ''; }
+      }, 1500);
+    }
     saverOn = false;
     clearTimeout(saverTimer);
     setClass($('saver'), 'on', false);
@@ -1889,9 +2101,9 @@
    * its Cancel or ↑ ↓ leave the field. Samsung's keyboard sends Done as 65376 and Cancel as 65385. True: handled here.
    */
   function typing(k) {
-    var sheet = st.zone === Z.CITY ? 'citypick' : st.zone === Z.KEY ? 'keypick' : '';
+    var sheet = st.zone === Z.CITY ? 'citypick' : st.zone === Z.KEY ? 'keypick' : st.zone === Z.IMMICH ? 'immichpick' : '';
     if (!sheet || !typingIn(sheet)) return false;
-    if (k === TV.keys.ok || k === 65376) { if (st.zone === Z.CITY) searchCity(); else saveKey(); }
+    if (k === TV.keys.ok || k === 65376) { if (st.zone === Z.CITY) searchCity(); else if (st.zone === Z.KEY) saveKey(); else saveImmich(); }
     else if (k === TV.keys.back || k === 27 || k === 65385) { closeField(sheet); updateFocus(); }
     else if (k === TV.keys.up || k === TV.keys.down) { closeField(sheet); move(0, k === TV.keys.up ? -1 : 1); }
     return true;   // anything else types into the field
@@ -1994,7 +2206,7 @@
   I18N.setClock(Prefs.clockFormat());
   checkNight();   // now, from the last forecast: not after the TV lists its apps, with the day look until then
   // LG's screensaver waits only when ours will show: not under a sheet (ours waits there), and not without photos.
-  TV.holdScreenSaver(function () { return !sheetOpen() && (saverMode() === 'clock' || saverPhotos().length > 0); });
+  TV.holdScreenSaver(function () { return !sheetOpen() && (saverMode() === 'clock' || saverPhotos().length > 0 || Immich.photos().length > 0); });
   fit();
   renderTop();
   applyDim();
