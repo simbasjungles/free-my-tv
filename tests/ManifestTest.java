@@ -55,8 +55,15 @@ public final class ManifestTest {
         return false;
     }
 
+    /** A component's full class name: ".HomeActivity", "HomeActivity" and "io.freemytv.HomeActivity" are the same. */
+    private static String full(String pkg, String name) {
+        if (name.startsWith(".")) return pkg + name;
+        return name.indexOf('.') < 0 ? pkg + "." + name : name;
+    }
+
     static List<String> problems(Document manifest) {
         List<String> problems = new ArrayList<>();
+        String pkg = manifest.getDocumentElement().getAttribute("package");
         Element application = (Element) manifest.getElementsByTagName("application").item(0);
         if (application == null) {
             problems.add("no <application>");
@@ -71,13 +78,13 @@ public final class ManifestTest {
             if (!tag.equals("activity") && !tag.equals("activity-alias") && !tag.equals("service")
                     && !tag.equals("receiver") && !tag.equals("provider")) continue;
             components.add((Element) n);
-            byName.put(attr((Element) n, "name"), (Element) n);
+            byName.put(full(pkg, attr((Element) n, "name")), (Element) n);
         }
         for (Element e : components) {
             if (!mayBeOn(attr(e, "enabled"))) continue;
             String name = attr(e, "name");
             // An alias has no directBootAware of its own: it takes its target's.
-            Element target = e.getNodeName().equals("activity-alias") ? byName.get(attr(e, "targetActivity")) : null;
+            Element target = e.getNodeName().equals("activity-alias") ? byName.get(full(pkg, attr(e, "targetActivity"))) : null;
             if (aware(e) || (target != null && aware(target))) {
                 problems.add(name + " is directBootAware and on by default");
             }
@@ -94,7 +101,7 @@ public final class ManifestTest {
     }
 
     private static int count(String application) throws Exception {
-        String xml = "<manifest xmlns:android=\"" + ANDROID + "\">" + application + "</manifest>";
+        String xml = "<manifest package=\"io.freemytv\" xmlns:android=\"" + ANDROID + "\">" + application + "</manifest>";
         return problems(parse(xml.getBytes(StandardCharsets.UTF_8))).size();
     }
 
@@ -132,6 +139,9 @@ public final class ManifestTest {
         check(count("<application><activity android:name=\".Boot\" android:directBootAware=\"true\" android:enabled=\"false\"/>"
                 + "<activity-alias android:name=\".BootAlias\" android:targetActivity=\".Boot\">" + BOOT
                 + "</activity-alias></application>") == 2, "an alias that is on takes its target's directBootAware");
+        check(count("<application><activity android:name=\".Boot\" android:directBootAware=\"true\" android:enabled=\"false\"/>"
+                + "<activity-alias android:name=\".BootAlias\" android:targetActivity=\"io.freemytv.Boot\"/></application>") == 1,
+                "an alias finds its target by its full name too");
         // What can come in: the boot Home as its own activity, shipped off, with the home activity untouched.
         check(count("<application><activity android:name=\".HomeActivity\">" + HOME + "</activity>"
                 + "<activity android:name=\".BootHomeActivity\" android:directBootAware=\"true\" android:enabled=\"false\">"
