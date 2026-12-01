@@ -322,9 +322,9 @@ final class Trakt {
                 item.key = (type.equals("show") ? "tv" : "movie") + ":" + tmdb;
                 item.at = watchedAt.compareTo(updatedAt) > 0 ? watchedAt : updatedAt;
                 item.trakt = trakt;
+                out.add(item.key);
                 at.put(item.key, item.at);
-                // A list that changes between two pages can repeat a title: up next asks about each show once.
-                if (out.add(item.key) && type.equals("show")) seen.add(item);
+                if (type.equals("show")) seen.add(item);
             }
             r.endArray();
         });
@@ -378,9 +378,12 @@ final class Trakt {
         List<Seen> items = new ArrayList<>(shows);
         Collections.sort(items, (x, y) -> y.at.compareTo(x.at));
         int asked = 0;
+        // A list that changes between two pages can repeat a show: each Trakt id is asked once. By Trakt id, not by
+        // key: two Trakt entries can share a TMDB id, and the one watched last is the one to ask.
+        Set<Integer> ids = new HashSet<>();
         for (Seen item : items) {
             if (asked >= UP_NEXT_SHOWS) break;
-            if (item.trakt <= 0 || has(out.progress, item.key)) continue;
+            if (item.trakt <= 0 || has(out.progress, item.key) || !ids.add(item.trakt)) continue;
             asked++;
             JSONObject progress = new JSONObject(get(c, "/shows/" + item.trakt + "/progress/watched?specials=false&count_specials=false"));
             JSONObject next = progress.optJSONObject("next_episode");
