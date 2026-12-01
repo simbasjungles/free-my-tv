@@ -61,8 +61,12 @@ public class HomeActivity extends Activity {
         getWindow().setBackgroundDrawable(null);
         if (wantsAllApps(getIntent())) home.showAllApps();
         else if (getIntent().getBooleanExtra(EXTRA_INPUTS, false)) home.showInputs();
-        voiceOnResume = getIntent().getBooleanExtra(EXTRA_VOICE, false);
-        getIntent().removeExtra(EXTRA_VOICE);   // recreate() reuses this intent: listen once, not after every settings change
+        // Restored (recreate(), or :home started again after the system killed it), the saved state says whether the
+        // press is still to answer: the system keeps the intent that first started the activity and hands it back,
+        // so an old press of a Voice Search button would open the listening screen again by itself.
+        voiceOnResume = savedInstanceState != null ? savedInstanceState.getBoolean(EXTRA_VOICE)
+                : getIntent().getBooleanExtra(EXTRA_VOICE, false);
+        getIntent().removeExtra(EXTRA_VOICE);
         // At power-on "Live TV" (#346): the first time the home screen comes up after a full start, in Free My TV mode.
         if (HomeMode.noteHomeShown(this) && SystemClock.elapsedRealtime() < 240_000 && "live".equals(Prefs.powerOn())) {
             org.json.JSONObject s = HomeMode.state(this);
@@ -108,8 +112,7 @@ public class HomeActivity extends Activity {
         if (prefsVersion != Prefs.version) {
             prefsVersion = Prefs.version;
             HomeData.get(this).settingsChanged();
-            if (voiceOnResume) getIntent().putExtra(EXTRA_VOICE, true);   // the button's press survives it
-            recreate();   // a new language or city: draw everything again
+            recreate();   // a new language or city: draw everything again (a Voice Search press waiting survives it)
             return;
         }
         if (home != null) home.resume();
@@ -123,6 +126,11 @@ public class HomeActivity extends Activity {
             voiceOnResume = false;
             listen();
         }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean(EXTRA_VOICE, voiceOnResume);   // onCreate: a press already answered isn't answered again
     }
 
     @Override protected void onPause() {
