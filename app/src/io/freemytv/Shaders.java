@@ -204,8 +204,9 @@ final class Shaders {
     /**
      * Glass clock for the screensaver (like the iOS 26 lock screen's): the digits are clear glass over the photo
      * moving behind them. `slope` (opaque): R and G = the surface slope (the height gradient, pointing into the
-     * stroke; 0.5 = flat), B = the height (0.5 at the edge, 1 in the middle of the strokes); `cover`: the sharp
-     * rendering of the digits (the soft edge comes from it). Near the edge the glass bends the photo (a lens), with
+     * stroke; 0.5 = flat), B = the height (0.5 at the edge, 1 in the middle of the strokes); the glass's outline is
+     * that 0.5 level, anti-aliased over `edgeSoft`, so its corners are as round as the lens inside. Near the edge the
+     * glass bends the photo (a lens), with
      * slight color dispersion; the core brightens a little; a thin highlight on the edge facing the light (top left)
      * and an echo on the opposite side. Photos: `imageA`/`imageB` with each one's on-screen position (x, y) and scale
      * (the same slow zoom as the background), and `mixB` during a transition. Premultiplied color.
@@ -214,7 +215,6 @@ final class Shaders {
         "uniform shader imageA;\n" +
         "uniform shader imageB;\n" +
         "uniform shader slope;\n" +
-        "uniform shader cover;\n" +
         "uniform float3 placeA;\n" +
         "uniform float3 placeB;\n" +
         "uniform float mixB;\n" +
@@ -223,6 +223,7 @@ final class Shaders {
         "uniform float refraction;\n" +     // how many px the edge bends the photo
         "uniform float specular;\n" +
         "uniform float alpha;\n" +
+        "uniform float edgeSoft;\n" +       // half the width, in height units, of the outline's anti-aliasing
         "half3 photo(float2 p) {\n" +
         "  half3 a = imageA.eval((p - placeA.xy) / placeA.z).rgb;\n" +
         "  if (mixB <= 0.0) { return a; }\n" +
@@ -230,12 +231,14 @@ final class Shaders {
         "}\n" +
         "half4 main(float2 xy) {\n" +
         "  float2 local = xy - origin;\n" +
-        "  half a = cover.eval(local).a;\n" +
-        "  if (a <= 0.0) { return half4(0.0); }\n" +
         "  half3 s = slope.eval(local).rgb;\n" +
+        "  float height = float(s.b);\n" +
+        // The outline is the surface's 0.5 level, not the sharp digits: the lens and the rim come from the blurred
+        // surface, so its rounded corners are the glass's corners too (the sharp outline left square tips around them).
+        "  half a = half(smoothstep(0.5 - edgeSoft, 0.5 + edgeSoft, height));\n" +
+        "  if (a <= 0.0) { return half4(0.0); }\n" +
         "  float2 n = (float2(s.r, s.g) - 0.5) * 2.0;\n" +
         "  float bend = length(n);\n" +
-        "  float height = float(s.b);\n" +
         "  float2 p = xy + n * refraction;\n" +
         "  half3 bg;\n" +
         "  if (bend > 0.02) {\n" +
