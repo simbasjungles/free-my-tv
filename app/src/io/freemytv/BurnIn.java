@@ -12,10 +12,13 @@ import android.os.SystemClock;
 final class BurnIn {
     /** How long each position holds. */
     private static final long STEP_MS = 90_000;
+    /** The furthest a step goes from the resting place on each axis, in 1080p pixels. */
+    private static final int REACH = 5;
     /** The positions, in 1080p pixels (scaled with the screen): a small ring around the resting place, then the next
      *  step goes round it rather than back and forth. */
     private static final int[][] STEPS = {
-            {0, 0}, {5, 0}, {5, 5}, {0, 5}, {-5, 5}, {-5, 0}, {-5, -5}, {0, -5}, {5, -5}
+            {0, 0}, {REACH, 0}, {REACH, REACH}, {0, REACH}, {-REACH, REACH}, {-REACH, 0}, {-REACH, -REACH}, {0, -REACH},
+            {REACH, -REACH}
     };
 
     private BurnIn() {}
@@ -33,5 +36,10 @@ final class BurnIn {
 
     static int y(int step, float k) {
         return Math.round(STEPS[step][1] * k);
+    }
+
+    /** The furthest a step goes on this screen, in pixels; 0 while the protection is off. */
+    static int reach(float k) {
+        return Prefs.burnIn() ? Math.round(REACH * k) : 0;
     }
 }
