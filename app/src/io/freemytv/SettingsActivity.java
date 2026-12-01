@@ -79,7 +79,7 @@ public class SettingsActivity extends Activity {
         return true;
     }
 
-    /** The CVTE sources arriving (#577): judge the rows again and draw them (#580 re-review, low 1). */
+    /** The CVTE sources arriving (#577), told on the read's thread: judge the rows again and draw them. */
     private final Runnable cvteArrived = () -> { if (view != null) view.post(view::sourcesArrived); };
 
     @Override protected void onResume() {
