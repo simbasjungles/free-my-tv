@@ -40,6 +40,7 @@ import android.os.SystemClock;
 import android.os.UserHandle;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
+import android.text.InputFilter;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -51,6 +52,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeProvider;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 
 import org.json.JSONArray;
@@ -308,6 +310,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private List<HomeApps.Item> rootOthers = new ArrayList<>();
     private HomeApps.Item openFolder;
     private final RectF folderCell = new RectF();
+    private AlertDialog appMenu;   // the menu of a held app or folder, or the folder's name being typed
     private Spring[] gridFocus = new Spring[0];
     private String[] gridLabels;
     private final Spring sheet = new Spring(0.38f, 0.9f, 0);
@@ -747,6 +750,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         handler.removeCallbacks(holdStart);
         okHeld = holdArmed = false;
         closeMenu(true);
+        closeAppMenu();
         Choreographer.getInstance().removeFrameCallback(this);
         handler.removeCallbacks(tick);
         handler.removeCallbacks(homeTick);
@@ -777,6 +781,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         wake();
         cancelReorder(!animated);
         closeMenu(!animated);
+        closeAppMenu();
         if (recents != null) recents.close();   // Home closes Recent Apps too (twice opens it: HomeActivity)
         zone = Z_SHELF;
         shelfIndex = 0;
@@ -2474,8 +2479,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void setOthers(List<HomeApps.Item> list) {
         rootOthers = list;
-        HomeApps.Item inside = null;
-        if (openFolder != null) for (HomeApps.Item it : list) if (it.kind == HomeApps.FOLDER && it.key.equals(openFolder.key)) inside = it;
+        HomeApps.Item inside = null;   // the open folder, as the new list has it (gone: back to the list)
+        if (sheetOpen && openFolder != null) {
+            for (HomeApps.Item it : list) if (it.kind == HomeApps.FOLDER && it.key.equals(openFolder.key)) inside = it;
+        }
         openFolder = inside;
         showOthers(inside == null ? list : inside.children);
     }
@@ -3126,9 +3133,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
                 // Opens on release, and only if the press happened here: the release of an OK pressed inside another
                 // app opens nothing.
-                // Held (~0.5 s) on a shelf app: move mode; on an app in All Apps: on or off the shelf; on a Continue
-                // Watching card: its menu. A timer, since not every remote repeats a held key, or the long-press repeat,
-                // whichever comes first; the release after a hold opens nothing.
+                // Held (~0.5 s) on a shelf app: move mode; on an app in All Apps: on or off the shelf (with Folders in
+                // All Apps on, its menu, and a folder's); on a Continue Watching card: its menu. A timer, since not
+                // every remote repeats a held key, or the long-press repeat, whichever comes first; the release after
+                // a hold opens nothing.
                 if (down) {
                     if (e.getRepeatCount() == 0) {
                         okDown = true;
@@ -3412,12 +3420,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (!opened) showToast(Ui.trf("Couldn't open {app}.", "app", it.label));
     }
 
-    // MARK: - Holding OK: All Apps puts the app on the shelf or takes it off; on the shelf, the app is lifted to move;
-    // on a Continue Watching card, its menu opens
+    // MARK: - Holding OK: All Apps puts the app on the shelf or takes it off (with Folders in All Apps on, a menu
+    // with that and the folders); on the shelf, the app is lifted to move; on a Continue Watching card, its menu opens
 
     private void hold() {
         if (sheetOpen) {
-            showAppMenu();   // the shelf, and the folders
+            if (Prefs.appFolders()) showAppMenu();
+            else toggleShelf();
         } else if (canReorder()) {
             startReorder();
         } else if (canHold()) {
@@ -3432,7 +3441,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void a11yHold() {
         if (SystemClock.uptimeMillis() - toggledAt < 1000) return;
         if (okDown) okHeld = true;     // the remote's release must not open the app
-        showAppMenu();
+        if (Prefs.appFolders()) showAppMenu();
+        else toggleShelf();
     }
 
     // MARK: - Folders in All Apps
@@ -3456,11 +3466,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         gridDirty = true;
     }
 
-    /** An app, or a folder, can be held for its menu. */
+    /** What holding OK acts on in All Apps: an app, or a folder (there are none while Folders in All Apps is off). */
     private boolean canHold(int i) {
         if (!sheetOpen || i >= others.size()) return false;
-        HomeApps.Item it = others.get(i);
-        return it.kind == HomeApps.FOLDER || (it.kind == HomeApps.APP && it.pkg != null);
+        return others.get(i).kind == HomeApps.FOLDER || canToggleShelf(i);
     }
 
     /** The folder tile: glass, with its first six apps as small cards. */
@@ -3479,68 +3488,144 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
     }
 
-    /** Holding OK in All Apps: the shelf, and the folders (new, into, out of; rename and delete on a folder). */
+    /**
+     * Holding OK in All Apps with Folders in All Apps on: the shelf, and the folders (new, into, out of; rename and
+     * delete on a folder). Android's own dialogs, as in Settings: a name is typed with the TV's keyboard.
+     */
     private void showAppMenu() {
         handler.removeCallbacks(holdStart);
         holdArmed = false;
-        if (!canHold(gridIndex)) return;
+        if (!canHold(gridIndex) || appMenu != null && appMenu.isShowing()) return;
         okHeld = true;
+        toggledAt = SystemClock.uptimeMillis();
         final HomeApps.Item it = others.get(gridIndex);
-        final List<String> labels = new ArrayList<>();
-        final List<Runnable> actions = new ArrayList<>();
+        click.open();
         if (it.kind == HomeApps.FOLDER) {
+            final String folder = it.label;
+            List<String> labels = new ArrayList<>();
+            List<Runnable> actions = new ArrayList<>();
             labels.add(Ui.tr("Rename folder"));
-            actions.add(() -> askFolderName(it.label, name -> {
-                if (!Folders.rename(it.label, name)) showToast(Ui.tr("There is already a folder with that name."));
-                else refreshApps();
+            actions.add(() -> askFolderName(folder, name -> {
+                List<Folders.Folder> folders = Prefs.folders();
+                if (!Folders.rename(folders, folder, name)) {
+                    showToast(Ui.tr("There is already a folder with that name."));
+                    return;
+                }
+                saveFolders(folders);
             }));
             labels.add(Ui.tr("Delete folder"));
-            actions.add(() -> { Folders.delete(it.label); refreshApps(); });
-        } else {
-            final Context app = getContext().getApplicationContext();
-            final boolean onShelf = HomeApps.shelfPackages(app).contains(it.pkg);
-            labels.add(onShelf ? Ui.tr("Take off the shelf") : Ui.tr("Put on the shelf"));
-            actions.add(this::toggleShelf);
-            final String in = Folders.folderOf(it.pkg);
-            if (in != null) {
-                labels.add(Ui.tr("Take out of the folder"));
-                actions.add(() -> { Folders.take(it.pkg); refreshApps(); });
-            }
-            for (Folders.Folder f : Folders.load()) {
-                if (f.name.equals(in)) continue;
-                final String name = f.name;
-                labels.add(Ui.trf("Move to {folder}", "folder", name));
-                actions.add(() -> { Folders.put(it.pkg, name); refreshApps(); });
-            }
-            labels.add(Ui.tr("New folder…"));
-            actions.add(() -> askFolderName("", name -> { Folders.put(it.pkg, name); refreshApps(); }));
+            actions.add(() -> {
+                List<Folders.Folder> folders = Prefs.folders();
+                Folders.delete(folders, folder);
+                saveFolders(folders);
+            });
+            showAppMenu(folder, labels, actions);
+            return;
         }
-        new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(it.label)
-                .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
-                .setNegativeButton(Ui.tr("Cancel"), null)
-                .show();
+        final Context c = getContext().getApplicationContext();
+        final String pkg = it.pkg;
+        LOADER.execute(() -> {
+            final boolean onShelf = HomeApps.onShelf(c, pkg);   // asks the package manager: not on the UI thread
+            final List<Folders.Folder> folders = Prefs.folders();
+            handler.post(() -> {
+                if (!focusedIs(it)) return;   // the focus moved on, or All Apps closed, meanwhile
+                List<String> labels = new ArrayList<>();
+                List<Runnable> actions = new ArrayList<>();
+                labels.add(onShelf ? Ui.tr("Take off the shelf") : Ui.tr("Put on the shelf"));
+                actions.add(() -> { if (focusedIs(it)) toggleShelf(); });
+                final String in = Folders.folderOf(folders, pkg);
+                if (in != null) {
+                    labels.add(Ui.tr("Take out of the folder"));
+                    actions.add(() -> {
+                        List<Folders.Folder> now = Prefs.folders();
+                        Folders.take(now, pkg);
+                        saveFolders(now);
+                    });
+                }
+                for (Folders.Folder f : folders) {
+                    if (f.name.equals(in)) continue;
+                    final String name = f.name;
+                    labels.add(Ui.trf("Move to {folder}", "folder", name));
+                    actions.add(() -> moveToFolder(pkg, name));
+                }
+                labels.add(Ui.tr("New folder…"));
+                actions.add(() -> askFolderName("", name -> moveToFolder(pkg, name)));
+                showAppMenu(it.label, labels, actions);
+            });
+        });
     }
 
+    private void showAppMenu(String title, List<String> labels, List<Runnable> actions) {
+        showDialog(new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(title)
+                .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
+                .setNegativeButton(Ui.tr("Cancel"), null)
+                .create());
+    }
+
+    /** The name typed with the TV's keyboard (its Done key saves, as OK does); an empty one changes nothing. */
     private void askFolderName(String initial, Consumer<String> done) {
         final EditText field = new EditText(activity);
         field.setSingleLine(true);
+        field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(Folders.NAME_MAX)});
         field.setText(initial);
         field.setSelectAllOnFocus(true);
         field.setHint(Ui.tr("Folder name"));
-        new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        final Runnable save = () -> {
+            String name = field.getText().toString().trim();
+            if (!name.isEmpty()) done.accept(name);
+        };
+        final AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(Ui.tr("Folder name"))
                 .setView(field)
-                .setPositiveButton(Ui.tr("OK"), (d, which) -> {
-                    String name = field.getText().toString().trim();
-                    if (!name.isEmpty()) done.accept(name);
-                })
+                .setPositiveButton(Ui.tr("Save"), (d, which) -> save.run())
                 .setNegativeButton(Ui.tr("Cancel"), null)
-                .show();
+                .create();
+        field.setOnEditorActionListener((v, action, event) -> {
+            dialog.dismiss();
+            save.run();
+            return true;
+        });
+        showDialog(dialog);
     }
 
-    /** The folders changed: the list is read again at once (also while All Apps is open). */
-    private void refreshApps() {
+    /** One dialog at a time, and only over the home screen while it shows (pause closes it). */
+    private void showDialog(AlertDialog dialog) {
+        closeAppMenu();
+        if (!running || activity.isFinishing() || activity.isDestroyed()) return;
+        try {
+            dialog.show();
+            appMenu = dialog;
+        } catch (RuntimeException e) {   // no window to show it over: nothing may escape here (the watchdog counts it)
+            AppLog.w("All Apps menu: " + e);
+        }
+    }
+
+    private void closeAppMenu() {
+        AlertDialog dialog = appMenu;
+        appMenu = null;
+        if (dialog == null) return;
+        try {
+            if (dialog.isShowing()) dialog.dismiss();
+        } catch (RuntimeException ignored) {   // its window went with the activity
+        }
+    }
+
+    /** All Apps still shows this item under the focus (a menu's choice acts on what it was opened for). */
+    private boolean focusedIs(HomeApps.Item it) {
+        return sheetOpen && gridIndex < others.size() && others.get(gridIndex) == it;
+    }
+
+    private void moveToFolder(String pkg, String name) {
+        List<Folders.Folder> folders = Prefs.folders();
+        Folders.put(folders, pkg, name);
+        saveFolders(folders);
+    }
+
+    /** The folders changed: saved, and All Apps is read again at once (also while it is open). */
+    private void saveFolders(List<Folders.Folder> folders) {
+        Prefs.setFolders(folders);
         final Context c = getContext().getApplicationContext();
         LOADER.execute(() -> {
             final List<HomeApps.Item> o = HomeApps.groupFolders(HomeApps.others(c));
@@ -3985,7 +4070,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private boolean a11yHolds(int id) {
         int group = (id - 1) / 1000, i = (id - 1) % 1000;
         if (group == RECENT_CARDS) return recentsOpen() && recents.stoppable(i);   // TalkBack's long click closes it, as ▲ does
-        if (group == GRID) return canToggleShelf(i);
+        if (group == GRID) return canHold(i);
         if (group == Z_TOP) {
             return !reordering && !menuOpen && !sheetOpen && lightButtons.size() > 1
                     && i >= 3 && i < 3 + lightButtons.size();

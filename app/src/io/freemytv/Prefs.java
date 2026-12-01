@@ -5,6 +5,10 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.view.KeyEvent;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -451,13 +455,37 @@ final class Prefs {
     static boolean shelfRecent() { return sp().getBoolean("shelfRecent", false); }
     static void setShelfRecent(boolean on) { put("shelfRecent", on); }
 
-    /** The folders of All Apps, as the JSON Folders reads ("[]" until one is made). */
-    static String folders() {
-        return sp().getString("folders", "[]");
+    /** *Folders in All Apps* (Home Settings, off by default): there, holding OK opens a menu instead of going straight to the shelf. */
+    static boolean appFolders() { return sp().getBoolean("appFolders", false); }
+    static void setAppFolders(boolean on) { put("appFolders", on); }
+
+    /** All Apps' folders, in the order they were made (JSON: [{"name": …, "apps": [package…]}]); none until one is made. */
+    static List<Folders.Folder> folders() {
+        List<Folders.Folder> out = new ArrayList<>();
+        try {
+            JSONArray all = new JSONArray(sp().getString("folders", "[]"));
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject o = all.getJSONObject(i);
+                Folders.Folder f = new Folders.Folder(o.getString("name"));
+                JSONArray apps = o.getJSONArray("apps");
+                for (int j = 0; j < apps.length(); j++) f.pkgs.add(apps.getString(j));
+                if (!f.pkgs.isEmpty() && Folders.find(out, f.name) == null) out.add(f);
+            }
+        } catch (JSONException e) {
+            out.clear();   // unreadable: no folders (the apps are all still in All Apps)
+        }
+        return out;
     }
 
-    static void setFolders(String json) {
-        put("folders", json);
+    /** Quietly: the home screen reads them again itself, and a new `version` would make it start over when it comes back. */
+    static void setFolders(List<Folders.Folder> folders) {
+        JSONArray all = new JSONArray();
+        try {
+            for (Folders.Folder f : folders) all.put(new JSONObject().put("name", f.name).put("apps", new JSONArray(f.pkgs)));
+        } catch (JSONException e) {
+            return;
+        }
+        sp().edit().putString("folders", all.toString()).apply();
     }
 
     // MARK: - Sleep timer

@@ -623,25 +623,40 @@ final class HomeApps {
         return "hdmi";
     }
 
-    /** All Apps with the folders: each folder (one that has an app on this TV) first, then the apps that are in none. */
+    /**
+     * All Apps with the folders (Home Settings' *Folders in All Apps*; off, the list as it is): each folder that has
+     * an app on this TV first, in the order they were made, then the apps that are in none.
+     */
     static List<Item> groupFolders(List<Item> all) {
+        if (!Prefs.appFolders()) return all;
         List<Item> out = new ArrayList<>();
         Set<String> inFolder = new HashSet<>();
-        for (Folders.Folder f : Folders.load()) {
+        for (Folders.Folder f : Prefs.folders()) {
             Item folder = new Item();
             folder.kind = FOLDER;
             folder.key = "folder:" + f.name;
             folder.label = f.name;
             folder.children = new ArrayList<>();
             for (String pkg : f.pkgs) {
-                for (Item it : all) if (pkg.equals(it.pkg)) folder.children.add(it);
+                for (Item it : all) if (it.kind == APP && pkg.equals(it.pkg) && inFolder.add(pkg)) folder.children.add(it);
             }
-            if (folder.children.isEmpty()) continue;
-            for (Item it : folder.children) inFolder.add(it.pkg);
-            out.add(folder);
+            if (!folder.children.isEmpty()) out.add(folder);
         }
-        for (Item it : all) if (!inFolder.contains(it.pkg)) out.add(it);
+        for (Item it : all) if (it.kind != APP || !inFolder.contains(it.pkg)) out.add(it);
         return out;
+    }
+
+    /** Whether the app shows on the shelf: in its list, installed and within the limit, as in Settings > Shelf. */
+    static boolean onShelf(Context c, String pkg) {
+        PackageManager pm = c.getPackageManager();
+        int max = maxShelf(c), shown = 0;
+        for (String p : shelfPackages(c)) {
+            if (shown >= max) break;
+            if (launchIntent(pm, p) == null) continue;
+            shown++;
+            if (p.equals(pkg)) return true;
+        }
+        return false;
     }
 
     /** Installed, enabled TV apps that are not on the home screen (the TV's Settings is among them), plus our own. */
