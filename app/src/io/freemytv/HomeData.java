@@ -55,18 +55,42 @@ final class HomeData {
     /** The pair that turns USDT into the local currency (USDTCOP for Colombia). */
     private static String fxSymbol() { return "USDT" + CURRENCY; }
 
-    /** True when the coin row's own unit is dollars (Binance's USDT): never for the dollar row, and never where
-     *  the TV's currency is dollars already — there the unit would change nothing (#486). */
+    /** Home Settings asked for this coin row in dollars (never the dollar row). */
+    private static boolean wantsUsd(int i) {
+        return i < 3 && "USD".equals(Prefs.coinUnit(i));
+    }
+
+    /** The coin rows asked for in dollars, one bit each. */
+    private static int wanted() {
+        return (wantsUsd(0) ? 1 : 0) | (wantsUsd(1) ? 2 : 0) | (wantsUsd(2) ? 4 : 0);
+    }
+
+    /**
+     * Whether a coin row can be in dollars on its own: not where the whole card is in dollars already (the TV's
+     * currency, or one Binance lists no pairs in), where it would change nothing (#486).
+     */
+    static boolean dollarsApart(Context c) {
+        get(c);   // inDollars comes from the cache
+        return !CURRENCY.equals("USD") && !inDollars;
+    }
+
+    /** True when the coin row's own unit is dollars (Binance's USDT) and the card's isn't. */
     static boolean unitUsd(int i) {
-        return i < 3 && !"USD".equals(CURRENCY) && "USD".equals(Prefs.coinUnit(i));
+        return wantsUsd(i) && !CURRENCY.equals("USD") && !inDollars;
+    }
+
+    /** The rows in dollars ("U.." is Bitcoin alone); empty when none is, so the cache's key stays the one from before. */
+    private static String units() {
+        if (!unitUsd(0) && !unitUsd(1) && !unitUsd(2)) return "";
+        StringBuilder units = new StringBuilder();
+        for (int i = 0; i < 3; i++) units.append(unitUsd(i) ? 'U' : '.');
+        return units.toString();
     }
 
     /** The currency, the fallback mode and the rows' units: a cached body from another one must be fetched again,
      *  not shown. */
     private static String currencyKey() {
-        StringBuilder units = new StringBuilder();
-        for (int i = 0; i < 3; i++) units.append(unitUsd(i) ? 'U' : '.');
-        return CURRENCY + (inFx ? "#fx" : inDollars ? "#usd" : "") + units;
+        return CURRENCY + (inFx ? "#fx" : inDollars ? "#usd" : "") + units();
     }
 
     // Both forecasts in one answer, the next 48 hours and today plus 5 days: Home Settings → Forecast switches without
@@ -117,8 +141,28 @@ final class HomeData {
         return a;
     }
 
+    /** The units (`wanted`) the numbers in memory were asked in. */
+    private int heldUnits;
+
+    /**
+     * A row whose unit changed (Home Settings; on Android 11 to 12L the screensaver hears of it in another process)
+     * holds a number in the other unit: it goes until the new one comes, and never shows under the wrong symbol.
+     */
+    private void checkUnits() {
+        int now = wanted(), changed = now ^ heldUnits;
+        if (changed == 0) return;
+        heldUnits = now;
+        for (int k = 0; k < 3; k++) {
+            if ((changed >> k & 1) == 0) continue;
+            prices[k] = Double.NaN;
+            changes[k] = Double.NaN;
+        }
+        pricesAt = 0;
+    }
+
     /** Settings changed (city, coins): fetch again now. */
     void settingsChanged() {
+        checkUnits();
         pricesAt = 0;
         weatherAt = 0;
         pricesFailedAt = 0;
@@ -230,6 +274,7 @@ final class HomeData {
         cache = c.getSharedPreferences("homedata", Context.MODE_PRIVATE);
         inDollars = CURRENCY.equals(cache.getString("dollarsFor", ""));
         inFx = !inDollars && CURRENCY.equals(cache.getString("fxFor", ""));
+        heldUnits = wanted();   // the cache below is for these units, or isn't read
         try {
             if (Prefs.quotes() && currencyKey().equals(cache.getString("pricesFor", ""))) {
                 String p = cache.getString("prices", null);
@@ -266,6 +311,7 @@ final class HomeData {
 
     /** Fetches whatever is stale. The screen calls this when it appears and every minute while it's visible. */
     void refreshIfStale() {
+        checkUnits();
         long now = System.currentTimeMillis();
         // A negative age (the TV's clock went back) counts as stale: otherwise the data would freeze.
         if (!fetchingPrices && coinCount() > 0 && (now - pricesAt > PRICES_EVERY || now < pricesAt) && !failedRecently(pricesFailedAt, now)) {
@@ -273,6 +319,7 @@ final class HomeData {
             io.execute(() -> {
                 try {
                     String body;
+                    int asked = wanted();
                     // Binance refuses the whole request for a currency it lists no pairs in (HTTP 400): the coins are
                     // fetched in USDT and converted with USDT<currency> first, and only in dollars when that's missing too.
                     while (true) {
@@ -299,7 +346,8 @@ final class HomeData {
                         body = getPrices();
                     }
                     parsePrices(body);
-                    pricesAt = System.currentTimeMillis();
+                    // A row's unit changed while Binance answered: this answer has its other pair, so ask again.
+                    pricesAt = asked == wanted() ? System.currentTimeMillis() : 0;
                     cache.edit().putString("prices", body).putLong("pricesAt", pricesAt)
                             .putString("pricesFor", currencyKey())
                             .putString("fxFor", inFx ? CURRENCY : cache.getString("fxFor", "")).apply();

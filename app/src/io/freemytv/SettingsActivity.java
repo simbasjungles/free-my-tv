@@ -1548,21 +1548,14 @@ public class SettingsActivity extends Activity {
                 default:
                     if (row >= keyRow() || !Prefs.quotes()) return;   // the keys and Updates act on OK only
                     int coin = row - COIN_ROWS;
-                    // A coin row cycles: Off, then on in the TV's currency, then on in dollars (#486). Dollars are
-                    // not offered where the TV's currency is one already, and never on the dollar row.
-                    if (coin < 3 && !"USD".equals(Place.currency())) {
-                        if (!Prefs.coin(coin)) {
-                            Prefs.setCoin(coin, true);
-                            Prefs.setCoinUnit(coin, "");
-                        } else if (!HomeData.unitUsd(coin)) {
-                            Prefs.setCoinUnit(coin, "USD");
-                        } else {
-                            Prefs.setCoin(coin, false);
-                            Prefs.setCoinUnit(coin, "");
-                        }
-                    } else {
-                        Prefs.setCoin(coin, !Prefs.coin(coin));
-                    }
+                    // A coin row has three values: Off, on in the TV's currency, on in dollars (#486). Dollars are not
+                    // offered where the card is in dollars already, and never on the dollar row.
+                    int states = coin < 3 && HomeData.dollarsApart(getContext()) ? 3 : 2;
+                    int state = !Prefs.coin(coin) ? 0 : HomeData.unitUsd(coin) ? 2 : 1;
+                    int next = (state + dir + states) % states;
+                    String unit = next == 2 ? "USD" : "";
+                    if (Prefs.coin(coin) != next > 0) Prefs.setCoin(coin, next > 0);
+                    if (coin < 3 && !unit.equals(Prefs.coinUnit(coin))) Prefs.setCoinUnit(coin, unit);
                     break;
             }
             HomeData.get(getContext()).settingsChanged();
