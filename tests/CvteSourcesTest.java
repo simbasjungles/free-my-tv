@@ -110,6 +110,22 @@ public final class CvteSourcesTest {
         check(!s.connected(), "a port without a signal is not connected");
     }
 
+    /** Another firmware's entity, with other field types: read by value, and a field it lacks stays empty. */
+    private static final class OtherEntity {
+        public long id = 7;
+        public StringBuilder name = new StringBuilder("HDMI 2");
+        public String category = "INPUTSOURCE_HDMI";
+        public Object status;
+    }
+
+    private void readsAnEntityOfOtherTypes() {
+        CvteSources.Source s = CvteSources.from(new OtherEntity());
+        check(s.id == 7, "a long id is read by value");
+        check("HDMI 2".equals(s.name) && "hdmi2".equals(s.key()), "a name that is not a String is read as text");
+        check(s.isPort() && !s.connected(), "a category given as text counts, and no status is not connected");
+        check(s.appPackageName == null, "a field the entity lacks stays null");
+    }
+
     /** AC6: without the firmware's library (as in this test JVM) the CVTE path stays off. */
     private void libraryAbsentKeepsTheCvtePathOff() {
         check(!CvteSources.firmwarePresent(),
@@ -161,6 +177,7 @@ public final class CvteSourcesTest {
     public static void main(String[] args) {
         CvteSourcesTest t = new CvteSourcesTest();
         t.readsAnEntity();
+        t.readsAnEntityOfOtherTypes();
         t.keysThePorts();
         t.keysAPortWithoutANumber();
         t.listKeepsOrderAndDropsNulls();

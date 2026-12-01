@@ -15,7 +15,7 @@ import java.util.List;
  * reflection, the values as plain strings, so it can be tested on its own.
  */
 final class CvteSources {
-    /** The categories the Spec makes rows of (RF1); everything else, MEDIA included, stays out. */
+    /** The categories that become rows; everything else, MEDIA (the Android layer) included, stays out. */
     static final String TV = "INPUTSOURCE_TV", AV = "INPUTSOURCE_AV", HDMI = "INPUTSOURCE_HDMI";
     static final String CONNECTED = "INPUT_STATUS_CONNECTED";
 
@@ -23,7 +23,7 @@ final class CvteSources {
 
     /**
      * Whether the firmware's AIDL library (cn.cvte.tv.api) is on this TV: it is what the CVTE path calls, and
-     * without it the path must stay off and today's behaviour stand (AC6). Answered once, since a library cannot
+     * without it the path must stay off and today's behaviour stand. Answered once, since a library cannot
      * appear while the process lives; a library that is there but broken counts as absent, so the home screen
      * never goes down with it.
      */
@@ -108,16 +108,17 @@ final class CvteSources {
                     continue;
                 }
                 String n = f.getName();
+                // Another firmware may type a field differently: read by value, never by a cast that can throw.
                 if ("id".equals(n)) {
-                    if (value instanceof Integer) id = (Integer) value;
+                    if (value instanceof Number) id = ((Number) value).intValue();
                 } else if ("name".equals(n)) {
-                    name = (String) value;
+                    name = value == null ? null : String.valueOf(value);
                 } else if ("category".equals(n)) {
                     category = value == null ? null : String.valueOf(value);
                 } else if ("status".equals(n)) {
                     status = value == null ? null : String.valueOf(value);
                 } else if ("appPackageName".equals(n)) {
-                    appPackageName = (String) value;
+                    appPackageName = value == null ? null : String.valueOf(value);
                 }
             }
         }
@@ -137,7 +138,7 @@ final class CvteSources {
 
     /**
      * The drawer's rows: Live TV first, as allInputs() does, then the ports in the firmware's order. What is not a
-     * row (MEDIA, the Android layer, and any category outside the Spec's three) is left out.
+     * row (MEDIA, the Android layer, and any category outside those three) is left out.
      */
     static List<Source> rows(List<Source> sources) {
         List<Source> out = new ArrayList<>();
