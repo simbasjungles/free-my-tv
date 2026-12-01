@@ -31,9 +31,9 @@ import java.util.regex.Pattern;
  * Original ⇄ Free My TV. "free": our home screen and screensaver, and the apps in the lists below turned off
  * (pm disable-user: still installed, back with one button). "original": everything as it came from the factory.
  *
- * It all goes through the TV's own ADB (Adb, 127.0.0.1:5555), which you allow once on the TV. The switches run as
- * background jobs (ModeJob) in the main process; the settings screen (the :home process) asks for them and follows the
- * state file. Only the TV itself asks for switches: nothing here listens to the network.
+ * It all goes through the TV's own ADB (Adb, 127.0.0.1:5555 or the port of service.adb.tcp.port), which you allow
+ * once on the TV. The switches run as background jobs (ModeJob) in the main process; the settings screen (the :home
+ * process) asks for them and follows the state file. Only the TV itself asks for switches: nothing here listens to the network.
  */
 final class HomeMode {
     private HomeMode() {}
@@ -410,8 +410,9 @@ final class HomeMode {
      */
     static void inputOpened(Context c) {
         Context app = c.getApplicationContext();
-        // Seen on Android 8 to 10 only: from 11 the package isn't in the manifest's <queries>. Add it there once someone
-        // with a newer Droidlogic TV has the picker over an input.
+        // Seen on Android 8 to 10 only. From 11 the package isn't named in the manifest's <queries>, so it resolves only
+        // where one of its activities matches a <queries> intent (LAUNCHER, LEANBACK_LAUNCHER). Name it there once
+        // someone with a newer Droidlogic TV has the picker over an input.
         boolean picker = app.getPackageManager().resolveActivity(new Intent().setComponent(DROIDLOGIC_SOURCES), 0) != null;
         String wake = Cec.streamPath(Cec.address(Config.CEC_WAKE));
         if (!picker && wake == null && !Config.CEC_UNMUTE) return;

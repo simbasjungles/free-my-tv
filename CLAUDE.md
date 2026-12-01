@@ -629,8 +629,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `com.droidlogic.tv.settings/.TvSourceActivity` over the input at every cold start
   (`QuickKeyInfo.startDroidlogicTvSource` at the end of `onCreate`; no setting turns it off): for 8 s after we open an
   input (`HomeMode.inputOpened`, Free My TV mode only, since it's all through ADB), Back goes to that picker when it's
-  in front, and the input keeps playing. Only where that activity resolves: Android 8 to 10, as the package isn't in the
-  manifest's `<queries>` (add it when someone with a newer Droidlogic TV has the picker over an input).
+  in front, and the input keeps playing. Only where that activity resolves: Android 8 to 10, and from 11 only where the
+  package is visible anyway (it isn't named in `<queries>`, but an activity of it matching the LAUNCHER or
+  LEANBACK_LAUNCHER query there would show it; name it when a newer Droidlogic TV has the picker over an input).
   It has no tuner, so *At power-on* and the Live TV top button count as available when *Live TV button* points at an
   HDMI input (`Capabilities.NEED_LIVE_BUTTON`).
   Its input switch only selects the port (`portSelect`), never a device behind it, and a sleeping box isn't in its CEC
