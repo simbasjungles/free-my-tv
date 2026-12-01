@@ -221,7 +221,9 @@ Developer Mode; Samsung's home screen stays. Two ways:
    take Samsung's Home key, so `watchBack` asks the TV's own server (`GET 127.0.0.1:8001/api/v2/applications/<id>`,
    `visible`) every 0.4 s while that app is in front, and once it isn't (twice in a row), `comeBack` opens Free My TV
    as an app control. It can't tell Home from anything else that takes the screen (another input, an app opened by
-   voice or from a phone). Tested on a 2023 QN55Q60C (Tizen 9.0). What it needs: `background-support="enable"`
+   voice or from a phone). Tested on a 2023 QN55Q60C (Tizen 9.0). A 2017 UE55MU6449 (Tizen 3.0) answers that GET with
+   401 from the network, by any id (#560; from the TV itself not known yet): a 401 or 403 ends the watch with a
+   console warning (Web Inspector, below). What it needs: `background-support="enable"`
    (without it the page freezes once hidden, and nothing is asked), the manifest's `<tizen:app-control>` with
    `reload="disable"` (without it the page loads again: 2 to 5 s instead of 0.8), and the app's Smart Hub number.
    The two manifest pieces go in only with that setting (`manifest_for` in `tizen/build.py`), never in the release,

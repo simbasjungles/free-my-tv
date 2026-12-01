@@ -647,6 +647,11 @@ var TV = (function () {
         var r = null;
         try { r = JSON.parse(x.responseText); } catch (e) {}
         if (x.status === 200 && r && typeof r.visible === 'boolean') { ids.length = 0; ids.push(id); done(r.visible); }
+        else if (x.status === 401 || x.status === 403) {
+          // Refused, not unknown: a 2017 Tizen 3 set answers 401 from the network (#560). No other id fares better.
+          try { console.warn('Home button: port 8001 answered ' + x.status + ' for ' + id); } catch (e) {}
+          done(null);
+        }
         else next();   // that id unknown there: the next one
       };
       x.ontimeout = x.onerror = function () { if (!over) { over = true; done(undefined); } };   // asked again next time
