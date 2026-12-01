@@ -482,7 +482,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `Philips Google TV TA5`, Android 14, gave the codes, #437, and no one has run it yet) send TP Vision's own numbers: 811
   Settings, 816 apps, `GUIDE`, 475 Netflix, 781 YouTube, 788 Prime Video. `org.droidtv.GlobalKey` hands Settings to
   launcherx's dashboard, off in our mode, so it opens TV Settings by default, and the apps button our All Apps; the
-  app buttons keep working through that receiver until an app is picked (*Philips default*).
+  app buttons keep working through that receiver until an app is picked (*Philips default*). A TA7 (Android 14, #522)
+  sends its Menu button as a plain `KEYCODE_MENU` (scan 139): `HomeView` opens TV Settings with it on our home screen
+  only (never in the key service, so Menu in other apps is theirs).
   TCL's Settings button sends `KEYCODE_NOTIFICATION`, which only Google TV's home app (launcherx, off in our mode)
   answers with its quick settings panel. It is a *Remote Buttons* row (`Prefs.KEY_TCL_SETTINGS`) whose default is TV
   Settings (`com.android.tv.settings`, as #289 does from the home screen); its choice `Prefs.QUICK_PANEL` makes
