@@ -234,9 +234,9 @@ Developer Mode; Samsung's home screen stays. Two ways:
    brought Free My TV back instead of Smart Hub's empty page.
    The Smart Hub number (`HUB_IDS`; `0 vd_applist` over SDB lists each `app_id`): by its Tizen id the server doesn't
    know the built-in apps, and says YouTube (`9Ur5IzDKqV.TizenYouTube`, which runs as `com.samsung.tv.cobalt-yt`) is
-   never visible; by the number its `visible` follows the screen, on that Tizen 4.0 TV too. Only `visible` tells:
-   there `running` stayed false for YouTube in front and read true for Netflix behind, and SDB has no other source
-   (`0 runningapps` and `0 getappinfo` are refused; `0 vd_applist` has no state).
+   never visible; by the number its `visible` follows the screen, on that Tizen 4.0 TV too. Of the answer, only
+   `visible` tells: there `running` stayed false for YouTube in front and read true for Netflix behind, and SDB has no
+   other source (`0 runningapps` and `0 getappinfo` are refused; `0 vd_applist` has no state).
    The app's own status listener (`addAppStatusChangeListener`) says nothing there, and a POST to that
    server from the app is refused (from a computer it works). A Tizen Web Service could watch without the page, but it
    needs a Partner certificate (see `on-boot` above).
