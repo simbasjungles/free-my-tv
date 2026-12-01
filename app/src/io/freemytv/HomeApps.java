@@ -122,6 +122,11 @@ final class HomeApps {
         {"premier", "Premier", "gpm.tnt_premier", "FF2D55", "", "1"},
         {"amediateka", "Амедиатека", "ru.amediateka", "E31E24", "", "1"},
         {"wink", "Wink", "ru.rt.video.app.tv", "FF5A1F", "", "1"},
+        // Russia's other big services, not in Recs.SERVICES: the picks find one only by its name (Recs.byName).
+        {"ivi", "Иви", "ru.ivi.client", "EA1B1B", "", "1"},
+        {"start", "START", "ru.start.androidtv", "E4002B", "", "1"},
+        {"kion", "KION", "ru.mts.mtstv", "8B2FD6", "", "1"},
+        {"vkvideo", "VK Видео", "com.vk.tv", "0077FF", "", "1"},
         {"spotify", "Spotify", "com.spotify.tv.android", "1DB954", "", "1"},
     };
     /**

@@ -63,6 +63,10 @@
         <package android:name="gpm.tnt_premier" />
         <package android:name="ru.amediateka" />
         <package android:name="ru.rt.video.app.tv" />
+        <package android:name="ru.ivi.client" />
+        <package android:name="ru.start.androidtv" />
+        <package android:name="ru.mts.mtstv" />
+        <package android:name="com.vk.tv" />
         <package android:name="in.startv.hotstar" />
         <package android:name="com.crunchyroll.crunchyroid" />
         <package android:name="fr.anidn" />
