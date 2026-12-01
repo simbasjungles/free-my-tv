@@ -180,7 +180,7 @@
  "OK picks, Back cancels.": "OK vyberie, Späť zruší.",
  "OK removes them; the arrows turn them on or off.": "OK ich odstráni; šípky ich zapínajú a vypínajú.",
  "OK restores your choices from that file.": "OK obnoví vaše voľby z tohto súboru.",
- "OK saves your choices to a file, for tools/settings.py. No keys go in it.": "OK uloží vaše voľby do súboru pre tools/settings.py. Neobsahuje žiadne kľúče.",
+ "OK saves your choices to a file. No keys go in it.": "OK uloží vaše voľby do súboru. Neobsahuje žiadne kľúče.",
  "OK shows or hides an input. ← → change the order.": "OK zobrazí alebo skryje vstup. ← → mení poradie.",
  "OK turns an app on or off in Continue Watching.": "OK zapne alebo vypne aplikáciu v Pokračovať v sledovaní.",
  "OK: send it from your phone, or type it.": "OK: pošlite ho z telefónu alebo ho napíšte.",

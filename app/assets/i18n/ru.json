@@ -180,7 +180,7 @@
  "OK picks, Back cancels.": "OK — выбрать, «Назад» — отменить.",
  "OK removes them; the arrows turn them on or off.": "OK удаляет их; стрелки включают или выключают.",
  "OK restores your choices from that file.": "OK восстанавливает ваш выбор из этого файла.",
- "OK saves your choices to a file, for tools/settings.py. No keys go in it.": "OK сохраняет ваш выбор в файл для tools/settings.py. Ключей в нём нет.",
+ "OK saves your choices to a file. No keys go in it.": "OK сохраняет ваш выбор в файл. Ключей в нём нет.",
  "OK shows or hides an input. ← → change the order.": "OK — показать или скрыть вход. ← → — изменить порядок.",
  "OK turns an app on or off in Continue Watching.": "OK включает или отключает приложение в «Продолжить просмотр».",
  "OK: send it from your phone, or type it.": "OK: отправьте с телефона или введите.",

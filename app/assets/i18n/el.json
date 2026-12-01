@@ -180,7 +180,7 @@
  "OK picks, Back cancels.": "OK για επιλογή, Πίσω για ακύρωση.",
  "OK removes them; the arrows turn them on or off.": "Το OK τις αφαιρεί· τα βέλη τις ενεργοποιούν ή απενεργοποιούν.",
  "OK restores your choices from that file.": "Το OK επαναφέρει τις επιλογές σας από αυτό το αρχείο.",
- "OK saves your choices to a file, for tools/settings.py. No keys go in it.": "Το OK αποθηκεύει τις επιλογές σας σε αρχείο για το tools/settings.py. Δεν περιλαμβάνονται κλειδιά.",
+ "OK saves your choices to a file. No keys go in it.": "Το OK αποθηκεύει τις επιλογές σας σε αρχείο. Δεν περιλαμβάνονται κλειδιά.",
  "OK shows or hides an input. ← → change the order.": "Το OK εμφανίζει ή αποκρύπτει μια είσοδο. Τα ← → αλλάζουν τη σειρά.",
  "OK turns an app on or off in Continue Watching.": "Το OK ενεργοποιεί ή απενεργοποιεί μια εφαρμογή εδώ.",
  "OK: send it from your phone, or type it.": "OK: στείλτε το από το τηλέφωνο ή πληκτρολογήστε το.",

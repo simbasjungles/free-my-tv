@@ -180,7 +180,7 @@
  "OK picks, Back cancels.": "OK väljer, Tillbaka avbryter.",
  "OK removes them; the arrows turn them on or off.": "OK tar bort dem; pilarna slår på eller av dem.",
  "OK restores your choices from that file.": "OK återställer dina val från den filen.",
- "OK saves your choices to a file, for tools/settings.py. No keys go in it.": "OK sparar dina val i en fil för tools/settings.py. Inga nycklar ingår.",
+ "OK saves your choices to a file. No keys go in it.": "OK sparar dina val i en fil. Inga nycklar ingår.",
  "OK shows or hides an input. ← → change the order.": "OK visar eller döljer en ingång. ← → ändrar ordningen.",
  "OK turns an app on or off in Continue Watching.": "OK slår på eller av en app i Fortsätt titta.",
  "OK: send it from your phone, or type it.": "OK: skicka den från telefonen, eller skriv den.",

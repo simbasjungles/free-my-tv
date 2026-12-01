@@ -2524,7 +2524,7 @@ public class SettingsActivity extends Activity {
                     : screen == POWER && powerRow() != P_SHOW && unavailable(focus) == null ? Ui.tr("OK opens the list. ← → change the value.")
                     : screen == HOME_SETTINGS && from + focus == POWER_ON_ROW && unavailable(focus) == null
                     ? Ui.tr("Only after a full start, not from standby.")
-                    : screen == HOME_SETTINGS && from + focus == exportRow() ? Ui.tr("OK saves your choices to a file, for tools/settings.py. No keys go in it.")
+                    : screen == HOME_SETTINGS && from + focus == exportRow() ? Ui.tr("OK saves your choices to a file. No keys go in it.")
                     : screen == HOME_SETTINGS && from + focus == importRow() ? Ui.tr("OK restores your choices from that file.")
                     : screen == HOME_SETTINGS && (from + focus == keyRow() || from + focus == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
                     : screen == HOME_SETTINGS && from + focus == updatesRow() ? (Updates.ready(updates, installed)

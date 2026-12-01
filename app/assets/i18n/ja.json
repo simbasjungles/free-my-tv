@@ -180,7 +180,7 @@
  "OK picks, Back cancels.": "OKで選択、戻るでキャンセル。",
  "OK removes them; the arrows turn them on or off.": "OKで削除、矢印でオン/オフします。",
  "OK restores your choices from that file.": "OKでそのファイルから選択内容を復元します。",
- "OK saves your choices to a file, for tools/settings.py. No keys go in it.": "OKで選択内容を tools/settings.py 用のファイルに保存します。キーは含まれません。",
+ "OK saves your choices to a file. No keys go in it.": "OKで選択内容をファイルに保存します。キーは含まれません。",
  "OK shows or hides an input. ← → change the order.": "OKで入力を表示・非表示。← → で順番を変更。",
  "OK turns an app on or off in Continue Watching.": "OKで「視聴を続ける」のアプリをオン/オフします。",
  "OK: send it from your phone, or type it.": "OK: スマホから送るか、入力します。",

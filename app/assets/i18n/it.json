@@ -180,7 +180,7 @@
  "OK picks, Back cancels.": "OK sceglie, Indietro annulla.",
  "OK removes them; the arrows turn them on or off.": "OK le rimuove; le frecce le attivano o disattivano.",
  "OK restores your choices from that file.": "OK ripristina le tue scelte da quel file.",
- "OK saves your choices to a file, for tools/settings.py. No keys go in it.": "OK salva le tue scelte in un file per tools/settings.py. Nessuna chiave al suo interno.",
+ "OK saves your choices to a file. No keys go in it.": "OK salva le tue scelte in un file. Nessuna chiave al suo interno.",
  "OK shows or hides an input. ← → change the order.": "OK mostra o nasconde un ingresso. ← → cambiano l'ordine.",
  "OK turns an app on or off in Continue Watching.": "OK attiva o disattiva l'app in Continua a guardare.",
  "OK: send it from your phone, or type it.": "OK: inviala dal telefono o digitala.",

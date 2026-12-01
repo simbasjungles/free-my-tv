@@ -180,7 +180,7 @@
  "OK picks, Back cancels.": "OK 选择，返回取消。",
  "OK removes them; the arrows turn them on or off.": "按 OK 删除；方向键开启或关闭。",
  "OK restores your choices from that file.": "按 OK 从该文件恢复你的选择。",
- "OK saves your choices to a file, for tools/settings.py. No keys go in it.": "按 OK 将你的选择保存到文件，供 tools/settings.py 使用。文件中不含密钥。",
+ "OK saves your choices to a file. No keys go in it.": "按 OK 将你的选择保存到文件。文件中不含密钥。",
  "OK shows or hides an input. ← → change the order.": "按 OK 显示或隐藏输入。← → 调整顺序。",
  "OK turns an app on or off in Continue Watching.": "按 OK 在继续观看中开启或关闭应用。",
  "OK: send it from your phone, or type it.": "OK：用手机发送，或直接输入。",
