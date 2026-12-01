@@ -969,14 +969,26 @@
     Prefs.set(name, values[(i + (d || 1) + values.length) % values.length]);
   }
 
-  var rowsNow = [], traktLeaving = false;
+  var rowsNow = [], traktLeaving = false, traktLeavingTimer = 0, traktSaid = '';
 
-  /** The Trakt row's words: the code to type while signing in, then the account's name. */
+  /**
+   * The Trakt row's words: the code to type while signing in, then the account's name. How a sign-in went (declined,
+   * the code expired, no connection) is a toast: those lines are wider than the row in most languages.
+   */
   function traktValue() {
     if (Trakt.code) return trf('{url}, code {code}', {url: Trakt.url, code: Trakt.code});
     if (Trakt.busy()) return tr('Connecting…');
     if (Trakt.signedIn()) return traktLeaving ? tr('Sign out') : Trakt.user() || tr('Signed in');
-    return Trakt.message() || tr('Sign in');
+    return tr('Sign in');
+  }
+
+  /** The sign-out question is over (answered, the row left, or its toast gone): the row reads the account again. */
+  function traktStays() {
+    clearTimeout(traktLeavingTimer);
+    if (!traktLeaving) return;
+    traktLeaving = false;
+    setClass($('toast'), 'on', false);
+    if (st.zone === Z.SETTINGS) renderSettings();
   }
 
   /** OK on the Trakt row: a code to sign in with; signed in, a first OK asks, a second signs out. */
@@ -985,9 +997,12 @@
     if (!traktLeaving) {
       traktLeaving = true;
       toast(trf("Sign out of {name}? The picks go back to TMDB's alone.", {name: Trakt.user() || 'Trakt'}));
+      // The question lasts as long as its toast: a second OK later (or a click after the pointer came back) asks again.
+      clearTimeout(traktLeavingTimer);
+      traktLeavingTimer = setTimeout(traktStays, 6000);
       return;
     }
-    traktLeaving = false;
+    traktStays();
     Trakt.signOut();
   }
 
@@ -1668,7 +1683,7 @@
         if (g >= 0 && g < others.length && (dx === 0 || Math.floor(g / 5) === Math.floor(st.grid / 5))) st.grid = g;
         break;
       case Z.SETTINGS:
-        if (dy) { st.row = Math.max(0, Math.min(rowsNow.length - 1, st.row + dy)); traktLeaving = false; }   // off the row: no sign-out pending
+        if (dy) { st.row = Math.max(0, Math.min(rowsNow.length - 1, st.row + dy)); traktStays(); }   // off the row: no sign-out pending
         else if (dx && rowsNow[st.row]) {
           var r = rowsNow[st.row];
           // A row that opens a list opens toward its chevron, which points left when mirrored.
@@ -1726,7 +1741,7 @@
       else if (zone === Z.SHELF) st.shelf = index;
       else if (zone === Z.DRAWER) st.drawer = index;
       else if (zone === Z.APPS) st.grid = index;
-      else if (zone === Z.SETTINGS) st.row = index;
+      else if (zone === Z.SETTINGS) { if (st.row !== index) { st.row = index; traktStays(); } }
       else if (zone === Z.EDIT) st.edit = index;
       else if (zone === Z.LANG) st.lang = index;
       else if (zone === Z.CITY) st.city = index;
@@ -1998,9 +2013,12 @@
     loadApps(function () { renderShelf(); renderDrawer(); restInDrawer(); Data.refresh(); });
   }
 
-  // Trakt: each step of a sign-in shows in its row; signing in or out brings the picks again.
+  // Trakt: each step of a sign-in shows in its row, and how it ended in a toast; signing in or out brings the picks again.
   Trakt.onChange(function () {
     Data.traktChanged();
+    var said = Trakt.message();
+    if (said && said !== traktSaid) toast(said);
+    traktSaid = said;
     if (st.zone === Z.SETTINGS) renderSettings();
   });
 
