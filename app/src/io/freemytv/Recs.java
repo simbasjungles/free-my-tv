@@ -518,7 +518,8 @@ final class Recs {
         }
         io.execute(() -> {
             try {
-                loadImage(p);
+                // Built for a blur (or a design) that changed meanwhile: again, since nobody else asks while it's pending.
+                for (int tries = 0; tries < 3; tries++) if (loadImage(p)) break;
             } finally {
                 synchronized (images) { pending.remove(key); }
             }
@@ -609,9 +610,9 @@ final class Recs {
 
     /** Background blur (Prefs.blur()): the ready images are rebuilt with it. */
     void setBlur(int value) {
-        if (value == blur) return;
-        blur = value;
-        synchronized (images) {
+        synchronized (images) {   // with loadImage's check: nothing built for the old one gets in afterwards
+            if (value == blur) return;
+            blur = value;
             images.clear();
             posters.clear();
         }
@@ -1386,10 +1387,13 @@ final class Recs {
         prune(f.getParentFile());
     }
 
-    /** Reads the photo (≥ the UI's width) and builds the backdrop (Backdrop: cards plus frosted and glass versions). */
-    private void loadImage(Pick p) {
+    /**
+     * Reads the photo (≥ the UI's width) and builds the backdrop (Backdrop: cards plus frosted and glass versions).
+     * False when the design or the blur changed while it was built: that one is thrown away.
+     */
+    private boolean loadImage(Pick p) {
         synchronized (images) {
-            if (images.containsKey(p.backdrop)) return;
+            if (images.containsKey(p.backdrop)) return true;
         }
         File f = imageFile(p);
         try {
@@ -1406,9 +1410,10 @@ final class Recs {
             boolean forLight = light;
             int level = blur;
             Backdrop backdrop = Backdrop.make(b, forLight, level);
-            if (forLight != light || level != blur) return;   // the design changed midway: this one is stale
+            if (forLight != light || level != blur) return false;   // the design or the blur changed midway: this one is stale
             Poster poster = forLight ? loadPoster(p) : null;
             synchronized (images) {
+                if (forLight != light || level != blur) return false;
                 images.put(p.backdrop, backdrop);
                 if (poster != null) posters.put(p.backdrop, poster);
                 while (images.size() > (forLight ? Prefs.cards() + 7 : 4)) images.remove(images.keySet().iterator().next());
@@ -1420,6 +1425,7 @@ final class Recs {
             f.delete();
             AppLog.w("recommendation image: " + e.getMessage());
         }
+        return true;
     }
 
     /** The poster at the narrow card's size, or null (not downloaded yet or unreadable). */
