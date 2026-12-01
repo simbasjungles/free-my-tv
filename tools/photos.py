@@ -13,6 +13,7 @@ and deletes what was sent. Up to 100 photos in all; remove them on the TV: Home 
 and WebP; HEIC on Android 9 and newer.
 """
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -105,7 +106,7 @@ def main():
             # Some TVs let adb make the folder but not write into it (a Yandex TV on Android 11: "remote fchown
             # failed: Operation not permitted"): this photo and the rest go through the app instead.
             if r.returncode != 0 and 'not permitted' in (r.stdout + r.stderr).lower():
-                adb('shell', 'rm', '-f', f'{INBOX}/{name}')
+                adb('shell', 'rm -f ' + shlex.quote(f'{INBOX}/{name}'))   # the name is the file's own: quoted for the TV's shell
                 if not app_inbox():
                     return 1
                 direct = False
