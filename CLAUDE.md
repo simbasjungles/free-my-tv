@@ -594,7 +594,12 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   sides, `VisibleOrder` on Android). Never by signal; until it's used, everything shows in the TV's order; a port
   that turns up later joins at the end, and one that's gone keeps its place. The quick panel follows it, and with no
   input at all the row is Unavailable. *Home Settings* → *Live TV button* (`Prefs.liveButton`, #422, #503) is separate:
-  what the first top button opens, Live TV or an HDMI input, even one hidden from the drawer.
+  what the first top button opens, Live TV or an HDMI input, even one hidden from the drawer. On Samsung it also offers
+  Samsung TV Plus where the TV has `HEPsqFNie0.tvplusstandalone` (`TV.tvPlus`, #516; a 2023 QN55Q60C, Tizen 9.0, the
+  one TV it was tried on): Smart Hub's own `com.samsung.tv.tvPlusDeeplinker` answers launch with success and shows
+  nothing, and `com.samsung.tv.tvplus` refuses it. It's for a set with channels scanned and no aerial, where Live TV
+  now tunes the antenna (#499) and shows "no signal". Kept on a TV without the app, the choice counts as Live TV
+  (`boxKey`). Port 8001 knows none of the three ids, so the *Home button* doesn't come back from it.
   *Shelf* (Google TV and Android TV) lists those inputs after the apps, off until picked (#441): a picked one is saved
   in `Prefs.shelf` by its key ("live", "hdmi1"; `ShelfKeys`) and shows as its white icon and name on a dark card
   (`HomeApps.inputTile`). The TV's inputs are read for the shelf only while the saved list names one; then every
