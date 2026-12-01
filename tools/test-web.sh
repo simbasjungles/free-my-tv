@@ -2,3 +2,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node tests/WebPrefsTest.js
+node tests/WebHubTest.js

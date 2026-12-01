@@ -234,6 +234,9 @@ Developer Mode; Samsung's home screen stays. Two ways:
    never visible. The app's own status listener (`addAppStatusChangeListener`) says nothing there, and a POST to that
    server from the app is refused (from a computer it works). A Tizen Web Service could watch without the page, but it
    needs a Partner certificate (see `on-boot` above).
+   *Smart Hub button* (`samsung_hub_shortcut=true`, their own build; `TV.canOpenHub`, `TV.smartHub`): a drawer shortcut
+   that opens Samsung's home (`com.samsung.tv.csfs`), for TVs where another tool (Vetro, #469) made Free My TV the Home
+   app. It is never watched by `watchBack`. The same entry was tried on one 2023 CU7000 (Tizen 9), nowhere else.
 
 ## Releases
 
