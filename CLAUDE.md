@@ -596,7 +596,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   same rows (`tools/test-remote.sh`). Its `user` build shows nothing in `adb logcat` and won't let adb read the key
   layout; `getevent -l` there gives Linux codes, not Android's. `org.droidtv.GlobalKey` hands Settings to
   launcherx's dashboard, off in our mode, so it opens TV Settings by default, and the apps button our All Apps; the
-  app buttons keep working through that receiver until an app is picked (*Philips default*).
+  app buttons keep working through that receiver until an app is picked (*Philips default*). A TA7 (Android 14, #522)
+  sends its Menu button as a plain `KEYCODE_MENU` (scan 139): `HomeView` opens TV Settings with it on our home screen
+  only (never in the key service, so Menu in other apps is theirs).
   TCL's Settings button sends `KEYCODE_NOTIFICATION`, which only Google TV's home app (launcherx, off in our mode)
   answers with its quick settings panel. It is a *Remote Buttons* row (`Prefs.KEY_TCL_SETTINGS`) whose default is TV
   Settings (`com.android.tv.settings`, as #289 does from the home screen); its choice `Prefs.QUICK_PANEL` makes

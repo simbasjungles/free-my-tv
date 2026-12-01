@@ -3314,6 +3314,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 if (RemoteKeys.HISENSE || RemoteKeys.TCL) return false;
                 if (down && e.getRepeatCount() == 0) HomeApps.open(activity, HomeApps.tvSettings(), this, w / 2, h / 2, 1, 1);
                 return true;
+            case KeyEvent.KEYCODE_MENU:
+                // Philips' Google TV TA7 sends a plain MENU from its Menu button (scan code 139, #522), which nothing on
+                // our home screen answered: there it opens TV Settings. Only here, never through the key service, so
+                // Menu inside other apps stays theirs; on other brands the key is left alone.
+                if (!RemoteKeys.PHILIPS_GTV) return false;
+                if (down && e.getRepeatCount() == 0) HomeApps.open(activity, HomeApps.tvSettings(), this, w / 2, h / 2, 1, 1);
+                return true;
             case KeyEvent.KEYCODE_BACK:
                 if (down) {
                     if (e.getRepeatCount() == 0) backDown = true;
