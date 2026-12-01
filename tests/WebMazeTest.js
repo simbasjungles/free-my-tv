@@ -47,7 +47,7 @@ var IMAGES = {
     background(1400, 'https://static.tvmaze.com/c.jpg);background:url(https://example.com/x')],
   12: [background(2560), background(3000)],
   13: [{type: 'poster', resolutions: {original: {url: IMG + 'p13.jpg', width: 680}}}],
-  14: [background(1200), background(3000)],
+  14: [{type: 'background', resolutions: {}}, {type: 'background'}, null, background(1200), background(3000)],
   20: [background(1000)]
 };
 

@@ -820,7 +820,9 @@ var Data = (function () {
     var best = '', top = 0;
     for (var i = 0; imgs && i < imgs.length; i++) {
       var im = imgs[i] || {}, r = im.resolutions && im.resolutions.original, w = r ? r.width : 0;
-      if (im.type !== 'background' || !mazeImage(r.url)) continue;
+      // TVmaze is edited by its users: an entry without its original mustn't throw out of the answer (the refresh
+      // would never end, and the picks, a key's too, would wait for a restart).
+      if (im.type !== 'background' || !r || !mazeImage(r.url)) continue;
       var score = !(w >= 1000) || w > 3840 ? 0 : w < 1280 ? 10000 + w : w <= 1920 ? 30000 + w : small ? 0 : 20000 - w;
       if (score > top) { top = score; best = r.url; }
     }
