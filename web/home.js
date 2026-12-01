@@ -1511,7 +1511,7 @@
   function smartHub() {
     lookingUp = '';
     TV.smartHub(function (ok) {
-      if (!ok) toast(trf("Couldn't open {app}.", {app: 'Smart Hub'}));
+      if (!ok) toast(trf("Couldn't open {app}.", {app: I18N.name('Smart Hub')}));
     });
   }
 
