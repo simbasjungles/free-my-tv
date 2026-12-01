@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 PACKAGE = 'io.freemytv'
 NAME = 'freemytv-settings.json'
@@ -22,6 +23,7 @@ REMOTE = '/sdcard/Android/data/%s/files/%s' % (PACKAGE, NAME)
 # Where the shell can't open the app's folder in Android/data (some Android 11 builds, Fire OS 8), the app hands the
 # file over through this provider (BackupFile): content read gives it, content write replaces it.
 URI = 'content://io.freemytv.backup/file'
+STAGED = '/data/local/tmp/freemytv-settings'   # the file on its way to BackupFile (adb's shell can always write here)
 SERIAL = []
 
 
@@ -63,11 +65,18 @@ def push(local):
     r = adb('push', local, REMOTE)
     if r.returncode == 0:
         return 0
-    # exec-in says nothing of what the TV did: read it back to know it arrived whole.
-    adb('exec-in', 'content', 'write', '--uri', URI, input=data)
-    back = adb('exec-out', 'content', 'read', '--uri', URI)
-    if back.returncode == 0 and back.stdout == data:
-        return 0
+    # Through the app: read from a file on the TV, as tools/photos.py does (fed by `adb exec-in`, `content write` can
+    # lose the end of what it's sent, #380).
+    staged = adb('push', local, STAGED)
+    if staged.returncode == 0:
+        adb('shell', "content write --uri '%s' < %s; rm -f %s" % (URI, STAGED, STAGED))
+        # `content write` says nothing of what the app did, and the app takes the file a moment after the write ends:
+        # read it back to know it arrived whole.
+        for _ in range(10):
+            back = adb('exec-out', 'content', 'read', '--uri', URI)
+            if back.returncode == 0 and back.stdout == data:
+                return 0
+            time.sleep(0.3)
     print('Could not copy it to the TV. adb said: ' + text(r))
     return 1
 
