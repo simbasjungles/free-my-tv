@@ -673,6 +673,15 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   buttons' row while the picks or Continue Watching are on top, never beside the big clock. `HomeView` measures it at
   layout and on the minute, not while drawing, and the buttons move when its width changes (9:59 to 10:00); on LG and
   Samsung `placeButtons` in home.js does the same, and again once the font is in.
+- *Bluetooth audio* (Home Settings, off by default, #448): the paired speakers and headphones as a group of drawer
+  tiles (`BluetoothAudio`, `HomeApps.BLUETOOTH`); OK connects or disconnects one. Connecting is a hidden call that needs
+  `BLUETOOTH_PRIVILEGED`, which the shell has and the app doesn't, so `BtTool` (a `main()` in our own dex, nothing else
+  of the app) runs through the TV's ADB: `CLASSPATH=<the APK> app_process /system/bin io.freemytv.BtTool list`, or
+  `connect`/`disconnect <address>` (checked against a pattern first, and refused for a device that isn't paired). So
+  Free My TV mode only, and Android 14 and newer (`BluetoothAudio.MIN_SDK`: up to 13 the A2DP proxy binds its service
+  from the caller's Context, which the system refuses to a bare shell process; the row is Unavailable there). Tested on
+  one TCL on Google TV 14. Each read starts a process: only while the drawer is open, every 10 s, a minute after one
+  that failed, and one press at a time. No discovery, no pairing, A2DP only; names and addresses are never logged.
 - A mouse or an air mouse works on the home screen and in Settings (`onTouchEvent`, `onHoverEvent`,
   `onGenericMotionEvent`; the remote's keys never go through them): a click acts on what's drawn under the pointer, the
   wheel moves like the arrows, and hover moves the focus only when the pointer comes onto another item (a hand's nudge
