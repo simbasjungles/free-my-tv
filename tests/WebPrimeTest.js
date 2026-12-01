@@ -66,4 +66,4 @@ expect(patterns(source('home.js'), 'SHELF', 'prime'), picks ? picks[1] + ' ' + p
     'home.js SHELF and data.js SERVICES find Prime Video the same way');
 
 if (failures) process.exit(1);
-console.log('WebServicesTest: all checks passed.');
+console.log('WebPrimeTest: all checks passed.');
