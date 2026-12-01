@@ -162,6 +162,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private RecentApps recents;
     private int zone = Z_SHELF;
 
+    // Burn-in: where the drawn content rests this minute (BurnIn), in pixels.
+    private int burnX, burnY;
+    private int burnStep = -1;
+    // How far past the screen's sides the top layer reaches (BurnIn.reach): a row of cards that runs off the edge is
+    // drawn that much further, so a step away from that edge opens no gap there. 0 with the protection off.
+    private int bleed;
+
     // Night look (like Apple's "Automatic" appearance): darker from sunset to sunrise, with a 2 s transition.
     private static final long NIGHT_MS = 2000;
     private boolean nightTarget;
@@ -614,6 +621,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!running) return;
+            updateBurn();
             wake();
             playing.start();   // the listener allowed after the screen showed (a no-op once watching)
             data.refreshIfStale();
@@ -751,6 +759,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         sheet.snap(sheet.target);
         motionDirty = true;
+        updateBurn();
         invalidateAll();
         idle = false;
         Choreographer.getInstance().postFrameCallback(this);
@@ -867,7 +876,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
         float kk = width / 1920f;
         measure(sky, width, height);
-        measure(heroLayer, width, Math.round(790 * kk));
+        bleed = BurnIn.reach(kk);
+        measure(heroLayer, width + 2 * bleed, Math.round(790 * kk));
         // The icons at the top left need the whole width; with them off the layer keeps its old size (the corner buttons
         // only), so the GPU still composites a small layer.
         statusWide = Prefs.statusIcons();
@@ -892,7 +902,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         int width = r - l, height = b - t;
         float kk = width / 1920f;
         sky.layout(0, 0, width, height);
-        place(heroLayer, 0, 0);
+        place(heroLayer, -bleed, 0);
         place(status, statusWide ? 0 : width - status.getMeasuredWidth(), 0);
         place(platter, 0, Math.round(750 * kk));
         place(tiles, 0, Math.round(790 * kk));
@@ -909,10 +919,38 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         v.layout(x, y, x + v.getMeasuredWidth(), y + v.getMeasuredHeight());
     }
 
+    /**
+     * Burn-in: what stays on screen (the clock, the tabs and cards, the shelf and the corner buttons) is drawn a few
+     * pixels off its resting place, while the background stays. The layers cache their pixels, so moving them costs one
+     * translation, not a redraw. The overlays (the drawer, All Apps, the menu, Recents) are not moved: they are open for
+     * a moment and would leave an edge of the screen uncovered. Here and not in dispatchDraw, which only calls this for
+     * the layers that are visible (a faded-out layer, and all of them under Recent Apps, are not drawn at all).
+     */
+    @Override protected boolean drawChild(Canvas c, View v, long time) {
+        boolean still = (burnX != 0 || burnY != 0) && (v == heroLayer || v == status || v == platter || v == tiles);
+        if (!still) return super.drawChild(c, v, time);
+        int save = c.save();
+        c.translate(burnX, burnY);
+        boolean more = super.drawChild(c, v, time);
+        c.restoreToCount(save);
+        return more;
+    }
+
+    private void updateBurn() {
+        int step = BurnIn.step();
+        if (step == burnStep) return;
+        burnStep = step;
+        burnX = BurnIn.x(step, k);
+        burnY = BurnIn.y(step, k);
+        invalidate();   // the parent draws the layers: moving them changes its display list, not theirs
+    }
+
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         w = width;
         h = height;
         k = w / 1920f;
+        burnStep = -1;
+        updateBurn();
         screen.set(0, 0, w, h);
         scene.setSize(w, h);
         watchArt.setScale(k);
@@ -2877,6 +2915,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             return;
         }
+        x -= burnX;   // the layers below are drawn that far from their resting places (BurnIn)
+        y -= burnY;
         int z = Z_TOP, hit = topAt(x, y);
         if (hit < 0) {
             z = Z_CARDS;
@@ -2984,6 +3024,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             return;
         }
+        x -= burnX;   // as in hover
+        y -= burnY;
         int hit = topAt(x, y);
         if (hit >= 0) {
             zone = Z_TOP;
@@ -4280,7 +4322,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // Cards scrolled past the left margin slide out under this edge instead of leaving a sliver there (the first
         // card's focus growth and shadow still fit).
         c.save();
-        c.clipRect(watchLeftEdge(), 0, w, h);
+        c.clipRect(watchLeftEdge(), 0, w + bleed, h);
         for (int i = 0; i < watching.size(); i++) if (i != top) drawWatchCard(c, i);
         if (top >= 0) drawWatchCard(c, top);
         c.restore();
@@ -4317,7 +4359,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** Like a pick's card (same focus, shadow, sheen and rim), with the progress bar on the picture. */
     private void drawWatchCard(Canvas c, int i) {
         watchRect(i, cell);
-        if (cell.left > w || cell.right <= watchLeftEdge()) return;   // scrolled off screen
+        if (cell.left > w + bleed || cell.right <= watchLeftEdge()) return;   // scrolled off screen
         WatchNext.Item it = watching.get(i);
         float v = watchFocus[i].value, f = Ui.clamp(v), s = 1 + 0.05f * v;
         float bw = cell.width(), bh = cell.height(), r0 = 18 * k, r = r0 * s;
@@ -4808,7 +4850,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      */
     private void drawLightCard(Canvas c, int i) {
         RectF base = cardRects[i];
-        if (base.right < 0 || base.left > getWidth()) return;   // slid off screen
+        if (base.right < -bleed || base.left > getWidth() + bleed) return;   // slid off screen
         Recs.Pick p = i < cards.size() ? cards.get(i) : null;
         float v = cardFocus[i].value, f = Ui.clamp(v), s = 1 + 0.05f * v;
         float bw = base.width(), bh = base.height(), r0 = 18 * k;
