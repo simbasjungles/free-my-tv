@@ -566,7 +566,7 @@
     slide(holder, -scroll);
   }
 
-  var bgUrl = null, bgFront = 'bgA';
+  var bgUrl = null, bgFront = 'bgA', bgImg = null;
 
   /** The focused pick's photo as the background: drawn tiny and stretched, it's already as soft as a heavy blur. */
   function backdrop(url) {
@@ -574,13 +574,17 @@
     bgUrl = url;
     var next = bgFront === 'bgA' ? 'bgB' : 'bgA';
     if (!url) {
+      bgImg = null;
       setClass($('bgA'), 'on', false);
       setClass($('bgB'), 'on', false);
       return;
     }
     var img = new Image();
+    bgImg = img;
     img.onload = function () {
-      if (bgUrl !== url) return;
+      // Only the newest: two loads of the same photo (Background blur pressed twice) would both draw on `next`, and
+      // the second would hide the canvas the first had just shown.
+      if (bgImg !== img) return;
       var canvas = $(next), ctx = canvas.getContext('2d');
       canvas.width = 96 >> Prefs.blur();   // 96, 48 or 24 wide: the smaller, the blurrier once stretched
       canvas.height = Math.round(canvas.width * 9 / 16);
