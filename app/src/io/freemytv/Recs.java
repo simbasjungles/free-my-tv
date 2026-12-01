@@ -52,7 +52,7 @@ final class Recs {
         String kind;            // "movie" or "tv"
         String title, backdrop, poster, meta = "", app, pkg;   // poster: the portrait image of the narrow cards
         String link;            // opens the title in its app (looked up with Watchmode), or null: the app's home
-        String servicePkg;      // open_in_stremio/-_nuvio: the TV's own app it streams on (pkg is then Stremio's or Nuvio's)
+        String servicePkg;      // open_in_stremio/-_nuvio/-_lampa: the TV's own app it streams on (pkg is then the opener's)
         String tag;             // Trakt: "Up next: S2 E5", "On your watchlist"…, first in the meta; else null
         int mine;               // Trakt: PROGRESS, LIKED (watchlist, recommended) or 0 (TMDB's)
         boolean detailed;
@@ -139,9 +139,9 @@ final class Recs {
      */
     private static final String[] NUVIO = {"com.nuvio.tv", "com.nuvio.app"};
     /**
-     * Lampa (open_in_lampa, #525): opens the title's page on themoviedb.org, which it reads directly — no IMDb id
-     * needed, so no external_ids fetch either. Asked after Nuvio and before Stremio: with several of the three
-     * installed and their flags on, Nuvio opens first, then Lampa, then Stremio.
+     * Lampa (open_in_lampa, #525): its manifest takes the title's address on themoviedb.org
+     * (https://www.themoviedb.org/<movie|tv>/<tmdb id>) and opens its own card for it, so it needs no IMDb id. Nothing
+     * is fetched from that address here: it only travels in the intent. Asked after Nuvio and before Stremio.
      */
     private static final String LAMPA = "top.rootu.lampa";
     private static final Map<String, String> SERVICE_NAME = new HashMap<>();
@@ -1140,8 +1140,8 @@ final class Recs {
         return Config.OPEN_IN_STREMIO && HomeApps.launchIntent(context.getPackageManager(), STREMIO) != null;
     }
 
-    /** Lampa's package when open_in_lampa is on and the app is on the TV: the launch intent also lets forks of
-     *  Lampa with the same package work, as with Stremio. */
+    /** open_in_lampa is on and Lampa is on the TV. A build of it that doesn't take the address opens on its own home
+     *  (HomeApps.open's fallback). */
     private boolean lampa() {
         return Config.OPEN_IN_LAMPA && HomeApps.launchIntent(context.getPackageManager(), LAMPA) != null;
     }
@@ -1158,8 +1158,7 @@ final class Recs {
         return "nuvio://tmdb/" + ("movie".equals(kind) ? "movie" : "series") + "/" + id;
     }
 
-    /** Lampa's page for a title: its own site view of themoviedb.org (https://www.themoviedb.org/movie/603), the
-     *  form the app itself opens for a TMDB link (#525). */
+    /** The title's address on themoviedb.org (https://www.themoviedb.org/movie/603), which Lampa opens as its card. */
     static String lampaLink(String kind, long id) {
         return "https://www.themoviedb.org/" + ("movie".equals(kind) ? "movie" : "tv") + "/" + id;
     }
