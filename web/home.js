@@ -1474,7 +1474,7 @@
 
   /**
    * Opens a pick's target: in Nuvio as picked, else its app, on its title where this TV's app takes one and Watchmode
-   * knows it (watchmode_key; on Samsung, Prime Video: TV.takesTitle). LG opens the app as before.
+   * knows it (watchmode_key; TV.takesTitle: Prime Video on Samsung, Prime Video and Apple TV on LG).
    */
   function openTarget(p, target) {
     if (!target) return;

@@ -696,7 +696,10 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `watchmode_key`, a Prime Video pick opens its title (`TV.takesTitle`, `samsungDeepLink`: the `eden_resume` operation
   with `{"values": "<GTI>"}` under PAYLOAD, the GTI from Watchmode's web address, #483). Disney+ (Tizen 9: the entity
   id, the address, eden_resume or view, running or not), Netflix and HBO Max open at home, so only Prime is looked up,
-  and only when a pick is opened (`Data.titleLink`). Samsung's own
+  and only when a pick is opened (`Data.titleLink`). On LG the title goes as the launch's `contentTarget` (a 2021
+  NANO80, webOS 6, #585; no other webOS tried): Prime Video (`amazon`) takes the bare GTI, and opens at home with the
+  whole address; Apple TV (`com.apple.appletv`) takes `https://tv.apple.com/<cc>/movie/…` or `/show/<id>`, the id from
+  `showId` when Watchmode gives an episode's address; Disney+ opens at home there too. Samsung's own
   data is unreliable: on Tizen 3 no app's `iconPath` loads (on Tizen 4 and 5, YouTube's and Prime Video's are a
   placeholder), so logos are bundled in `web/icons/` and keyed by app id in `SAMSUNG_ICONS` (SVGs need a width and
   height for old WebKit); some names are empty or long (`SAMSUNG_TITLES`); and Tizen 3 answers no "settings" app
