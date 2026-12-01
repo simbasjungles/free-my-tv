@@ -734,7 +734,11 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   to Developer Mode apps, the list comes from the TV's remote control API on `ws://127.0.0.1:3000` once the TV has
   allowed it (it asks once; a "no" isn't asked again; firmware that gives the page its own origin,
   `file://io.freemytv-webos`, gets 1008 "invalid origin" there, and the call goes through `webos/service`, a JS
-  service in the package whose handshake says `file://`; webOS 22 with 2026 firmware tested), and until then from
+  service in the package whose handshake says `file://`; webOS 22 with 2026 firmware tested. The page also hands the
+  call to the service when its socket fails before opening: newer firmware resets plain connections on 3000 (a 2024
+  set, #355; a 2025 75UA841CPSA) and answers the same API over TLS on 3001 with the TV's own certificate, which the
+  service tries after plain 3000 (#529; run against a stand-in only, no one has seen the prompt on such a TV yet).
+  Icons listed there are https on that certificate: one that doesn't load falls back to our logo, then the name), and until then from
   `getAppLoadStatus` over a list of known app ids, which shows the logo bundled in `web/icons/` where there is one, otherwise the name on the brand's color);
   on Samsung, `tizen.application` (`getAppsInfo`, `launch`), the `VIDEOSOURCE` property and
   `tizen.tvwindow.setSource` for the inputs, then Samsung's viewer (`org.tizen.tv-viewer`) to show them. The viewer
