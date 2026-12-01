@@ -464,7 +464,9 @@ var Data = (function () {
     ['apple tv', 'appletv', /appletv|apple\.tv/, /apple tv/i, 'Apple TV'],
     ['hotstar', 'hotstar', /hotstar/, /hotstar/i, 'JioHotstar'],
     ['crunchyroll', 'crunchyroll', /crunchyroll/, /crunchyroll/i, 'Crunchyroll'],
-    ['now tv', 'now', /nowtv|now\.tv/, /^now( tv)?$/i, 'NOW']
+    ['now tv', 'now', /nowtv|now\.tv/, /^now( tv)?$/i, 'NOW'],
+    // France and where else CANAL+ streams (TMDB: "Canal+", "Canal+ Séries"; "Canal VOD" is its store). LG: canalplus (#480)
+    ['canal+', 'canalplus', /mycanal|canal[. _-]*plus/i, /mycanal|canal\s*\+|canal plus/i, 'CANAL+']
   ];
 
   var installed = [];   // the TV's apps, from TV.apps()
