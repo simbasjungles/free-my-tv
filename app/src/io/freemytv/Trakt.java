@@ -322,9 +322,9 @@ final class Trakt {
                 item.key = (type.equals("show") ? "tv" : "movie") + ":" + tmdb;
                 item.at = watchedAt.compareTo(updatedAt) > 0 ? watchedAt : updatedAt;
                 item.trakt = trakt;
-                out.add(item.key);
                 at.put(item.key, item.at);
-                if (type.equals("show")) seen.add(item);
+                // A list that changes between two pages can repeat a title: up next asks about each show once.
+                if (out.add(item.key) && type.equals("show")) seen.add(item);
             }
             r.endArray();
         });
@@ -334,20 +334,6 @@ final class Trakt {
     /** One page of a /sync list: PAGE items. */
     private static String paged(String path, int page) {
         return path + (path.indexOf('?') >= 0 ? "&" : "?") + "limit=" + PAGE + "&page=" + page;
-    }
-
-    /** Every page of a /sync list, as one array. */
-    private static JSONArray all(Context c, String path) throws Exception {
-        JSONArray out = new JSONArray();
-        for (int page = 1, pages = 1; page <= pages && page <= PAGES_MAX; page++) {
-            Response r = send("GET", paged(path, page), null, token(c));
-            if (r.code == 401) throw new IOException("Trakt refused the key or the sign-in");
-            if (r.code != 200) throw new IOException("Trakt returned HTTP " + r.code);
-            JSONArray a = new JSONArray(r.body);
-            for (int i = 0; i < a.length(); i++) out.put(a.get(i));
-            pages = r.pages;
-        }
-        return out;
     }
 
     private static String string(JsonReader r) throws IOException {
@@ -419,14 +405,25 @@ final class Trakt {
 
     /** The newest additions first (listed_at is ISO 8601 in UTC, so it sorts as text). */
     private static void watchlist(Context c, String path, String type, List<String> out) throws Exception {
-        JSONArray a = all(c, path);   // every page: sorted below, the newest may be on the last one
-        List<JSONObject> items = new ArrayList<>();
-        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) items.add(a.optJSONObject(i));
-        Collections.sort(items, (x, y) -> y.optString("listed_at").compareTo(x.optString("listed_at")));
-        for (JSONObject item : items) {
+        // Every page: sorted below, the newest may be on the last one. Of each title only the date and the key are
+        // kept, so a long watchlist is never whole in memory either.
+        List<String[]> items = new ArrayList<>();
+        for (int page = 1, pages = 1; page <= pages && page <= PAGES_MAX; page++) {
+            Response r = send("GET", paged(path, page), null, token(c));
+            if (r.code == 401) throw new IOException("Trakt refused the key or the sign-in");
+            if (r.code != 200) throw new IOException("Trakt returned HTTP " + r.code);
+            JSONArray a = new JSONArray(r.body);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject item = a.optJSONObject(i);
+                String key = key(item, type);
+                if (key != null) items.add(new String[] {item.optString("listed_at"), key});
+            }
+            pages = r.pages;
+        }
+        Collections.sort(items, (x, y) -> y[0].compareTo(x[0]));
+        for (String[] item : items) {
             if (out.size() >= WATCHLIST_MAX) break;
-            String key = key(item, type);
-            if (key != null && !out.contains(key)) out.add(key);
+            if (!out.contains(item[1])) out.add(item[1]);
         }
     }
 
