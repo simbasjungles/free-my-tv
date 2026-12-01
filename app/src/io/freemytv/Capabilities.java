@@ -99,7 +99,7 @@ final class Capabilities {
         if (saverStateNow == null) {
             boolean stayAwake = android.provider.Settings.Global.getInt(c.getContentResolver(),
                     android.provider.Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0) != 0;
-            saverStateNow = SaverRule.state(Config.SCREENSAVER, stayAwake, dreamsSupported());
+            saverStateNow = SaverRule.state(Config.SCREENSAVER, stayAwake, dreamsSupported(c));
         }
         return saverStateNow;
     }
@@ -111,14 +111,16 @@ final class Capabilities {
     private static Boolean dreamsNow;
 
     /**
-     * The framework's config_dreamsSupported, read once. A name that doesn't resolve, or a read that throws, counts as
-     * supported: an unknown framework must not make the settings claim the screensaver is unavailable.
+     * The framework's config_dreamsSupported, read once, through the app's own resources: like the system's, they carry
+     * every overlay that is on (Resources.getSystem() has only the ones built in). A name that doesn't resolve, or a
+     * read that throws, counts as supported: an unknown framework must not make the settings claim the screensaver is
+     * unavailable.
      */
-    static synchronized boolean dreamsSupported() {
+    static synchronized boolean dreamsSupported(Context c) {
         if (dreamsNow == null) {
             boolean supported = true;
             try {
-                android.content.res.Resources r = android.content.res.Resources.getSystem();
+                android.content.res.Resources r = c.getResources();
                 int id = r.getIdentifier("config_dreamsSupported", "bool", "android");
                 if (id != 0) supported = r.getBoolean(id);
             } catch (RuntimeException e) {
