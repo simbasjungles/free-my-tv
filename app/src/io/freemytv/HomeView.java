@@ -327,6 +327,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private String clockText = "", dateText = "", weatherLine = "";
     /** "Off in 42 min" next to the round buttons while the sleep timer runs (Settings > Sleep Timer); "" otherwise. */
     private String sleepText = "";
+    private float smallClockW, smallClockCap;   // the small clock's width as the top buttons were laid out; 0 while it doesn't show
     private long weatherLineAt = -1;
     private int weatherLinePrefs = -1;
     private String weatherLineLanguage = "";
@@ -336,6 +337,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final RectF hitBox = new RectF();   // the mouse's hit tests (menu rows, Continue Watching cards)
 
     private Paint labelPaint, metaPaint, clockPaint, buttonPaint, capsuleText, tipPaint, quotePaint, staleQuote;
+    private Paint lSmallClock;
     private Paint rowTitle, drawerLabel, cardTitle, cardText, cardDim, cardDimRight, rainPaint, bigTemp, hourPaint, hourTemp, dayLow;
     private Paint pricePaint, changePaint, sheetTitle;
     private TextPaint titlePaint, gridLabel, toastPaint;
@@ -935,6 +937,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         lClock.setLetterSpacing(-0.01f);
         lWeather = Ui.text(Ui.medium, 34 * k, L_DIM);
         lClockQuote = Ui.numbers(Ui.medium, 28 * k, L_DIM);
+        lSmallClock = Ui.numbers(Ui.medium, 29 * k, L_INK);
+        smallClockCap = Ui.cap(lSmallClock);
         lightGradient = tintShade = null;
         buttonPaint = Ui.text(Ui.semibold, 29 * k, INK);
         capsuleText = Ui.numbers(Ui.medium, 29 * k, 0xF2FFFFFF);
@@ -1049,6 +1053,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         drawerWasMoving = drawerMoving;
         tilesDirty = statusDirty = heroDirty = drawerDirty = gridDirty = motionDirty = false;
         if (updateClock()) {
+            // 9:59 to 10:00 (or 12 to 24 hours): the small clock got wider or narrower, and the buttons follow.
+            if (smallClockWidth() != smallClockW) layoutLight();
             layoutStatus();
             status.invalidate();
             if (hero != null && hero.clock) {
@@ -1414,6 +1420,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         lClock.setColor(tone(L_INK, WHITE));
         lWeather.setColor(tone(L_DIM, 0xFF98989D));
         lClockQuote.setColor(tone(L_DIM, 0xFF98989D));
+        lSmallClock.setColor(Ui.alpha(tone(L_INK, 0xEBFFFFFF), 0.85f));   // as the status icons on the same line
         staleQuote.setColor(tone(L_FAINT, 0x99FFFFFF));
         if (continueMode()) applyWatchContrast();
     }
@@ -4040,7 +4047,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             x = topRects[i].right + 4 * k;
         }
         float b = L_BUTTON * k, right = CONTENT_R * k, cy = L_BUTTON_CY * k;
-        if (smallClockShowing()) right -= 16 * k + capsuleText.measureText(clockText);   // the small clock takes the far right
+        smallClockW = smallClockWidth();
+        if (smallClockW > 0) right -= smallClockW + 16 * k;   // the small clock takes the far right
         for (int i = lightButtons.size() - 1; i >= 0; i--) {
             topRects[3 + i].set(right - b, cy - b / 2, right, cy + b / 2);
             right -= b + L_BUTTON_GAP * k;
@@ -4130,6 +4138,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return Prefs.cornerClock() && !clockMode();
     }
 
+    /** Its width now; 0 while it doesn't show. Measured at layout and on the minute, never while drawing. */
+    private float smallClockWidth() {
+        return smallClockShowing() ? lSmallClock.measureText(clockText) : 0;
+    }
+
     private boolean continueMode() {
         return topMode.equals(Prefs.TOP_CONTINUE);
     }
@@ -4152,7 +4165,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return;
         }
         topMode = mode;
-        if (modeChanged) closeMenu(false);
+        if (modeChanged) {
+            closeMenu(false);
+            layoutLight();   // the small clock comes and goes with the big one, and the top buttons make room
+        }
         watching = list;
         watchTitles = null;
         watchIndex = Math.min(watchIndex, Math.max(0, list.size() - 1));
@@ -4881,14 +4897,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             if (transform) c.restore();
         }
-        if (smallClockShowing() && !clockText.isEmpty()) {
-            c.drawText(clockText, CONTENT_R * k - capsuleText.measureText(clockText), L_BUTTON_CY * k + Ui.halfCap(capsuleText), capsuleText);
-        }
+        float cy = L_BUTTON_CY * k;
+        if (smallClockW > 0) c.drawText(clockText, CONTENT_R * k - smallClockW, cy + smallClockCap / 2, lSmallClock);
         if (sleepText.isEmpty()) return;
-        float right = lightButtons.isEmpty() ? CONTENT_R * k : topRects[3].left, cy = L_BUTTON_CY * k;
-        if (lightButtons.isEmpty() && smallClockShowing() && !clockText.isEmpty())
-            right -= capsuleText.measureText(clockText);   // no buttons: the countdown keeps left of the small clock
-        right -= 28 * k;
+        // No buttons: the countdown keeps left of the small clock.
+        float right = (lightButtons.isEmpty() ? CONTENT_R * k - smallClockW : topRects[3].left) - 28 * k;
         float tw = lQuote.measureText(sleepText), size = lQuote.getTextSize();
         c.drawText(sleepText, right - tw, cy + Ui.halfCap(lQuote), lQuote);
         Symbols.draw(getContext(), c, "bedtime", right - tw - size * 0.9f, cy, size, lQuote.getColor());
