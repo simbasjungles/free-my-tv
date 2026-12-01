@@ -17,7 +17,7 @@ final class BackupRules {
 
     static final List<String> BOOLEANS = Collections.unmodifiableList(Arrays.asList("hideAnimation", "statusicons",
             "sounds", "saverWatch", "weather", "quotes", "photos", "androidapps", "shelfRecent", "sleepShown",
-            "cornerclock", "burnin", "bluetoothaudio"));
+            "cornerclock", "burnin", "bluetoothaudio", "appFolders"));
     /** Comma lists (shelf, top buttons, inputs, services): not set in Home Settings until the person changes them. */
     static final List<String> LISTS = Collections.unmodifiableList(Arrays.asList("servicesOff", "servicesOn", "shelf",
             "topButtons", "inputsOrder", "inputsHidden"));
