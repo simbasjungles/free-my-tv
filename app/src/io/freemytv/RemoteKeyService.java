@@ -1,6 +1,7 @@
 package io.freemytv;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.ActivityManager;
 import android.content.Intent;
 import android.os.Handler;
@@ -27,6 +28,19 @@ public class RemoteKeyService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
         if (!HomeMode.AMAZON) return;
+        // No remote button is ours on Fire TV, so the key filter goes: the system never waits for this service on a key
+        // there, and no volume key is filtered (on TCL's Android 11 a filter alone made one press move two steps, #325).
+        if (!RemoteKeys.supported()) {
+            try {
+                AccessibilityServiceInfo info = getServiceInfo();
+                if (info != null && (info.flags & AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0) {
+                    info.flags &= ~AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+                    setServiceInfo(info);
+                }
+            } catch (RuntimeException e) {
+                AppLog.w("key filter: " + e);
+            }
+        }
         // At a power-on the launcher can be up before this service, so its window change is never seen: bring the home
         // screen up once, after the TV has settled. Only then: connected later (turned on in the TV's settings, or
         // started again by the system), it waits for the next Home press and never comes up over what's playing.

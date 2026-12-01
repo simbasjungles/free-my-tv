@@ -34,7 +34,8 @@ before you do it, and let them do the taps on the TV.
   alone. The TV's own ADB never answered the app on the Fire TVs tried (AFTSSS, AFTBR92D74), so the person turns the
   service on in the TV's *Settings* > *Accessibility* (the Home Screen choice says so while it's off, and a Fire OS
   update can turn it off again), and what needs ADB stays Unavailable (`Capabilities.adb`); where ADB answered once
-  (`adbAuthorized`), the switch turns the service on and *Original* also runs its usual steps. TV Settings is the
+  (`adbAuthorized`), the switch turns the service on and *Original* also runs its usual steps. No remote button is
+  ours there, so the service drops its key filter when it connects (no key waits on it). TV Settings is the
   launcher's own window: opening it from our screens holds the takeover for 6 s (`HomeMode.holdHome`).
   `FireHomeActivity` answers HOME there and is off everywhere else (in the manifest; `App.fireHome` turns it on only on
   Fire OS), so no other TV has two home activities (#467).
