@@ -318,22 +318,24 @@ var TV = (function () {
   /**
    * Netflix on 2017 and 2018 Samsungs (Tizen 3 and 4): launch answers success and Netflix stays black, Back and all
    * (MU6100, MU6122, NU7400, #257). Smart Hub's own number for it, through the TV's REST API, opens it normally, as
-   * phones do; the TV may ask once whether to allow it, so that call waits for the person.
+   * phones do; the TV may ask once whether to allow it, so that call waits for the person. From the app itself that
+   * call can be refused (port 8001's REST API answers 401 on Tizen 3, #560; 1.5 still opened Netflix black on a MU6122),
+   * so the TV's DIAL server on port 8080, which opened Netflix on a 2017 MU6179 (#483), comes next, and launch last.
    */
   var NETFLIX_HUB = '11101200001';
 
-  function dialLaunch(name, done) {
-    post('/ws/apps/' + name, 8000, done);
+  function dialLaunch(name, done, port) {
+    post('/ws/apps/' + name, 8000, done, port);
   }
 
   function hubLaunch(hubId, done) {
     post('/api/v2/applications/' + hubId, 30000, done);
   }
 
-  /** A POST to the TV's own server on port 8001 (DIAL and its REST API); done(ok). */
-  function post(path, timeout, done) {
+  /** A POST to the TV's own server on port 8001 (DIAL and its REST API), or on `port`; done(ok). */
+  function post(path, timeout, done, port) {
     var x = new XMLHttpRequest(), over = false;
-    x.open('POST', 'http://127.0.0.1:8001' + path, true);
+    x.open('POST', 'http://127.0.0.1:' + (port || 8001) + path, true);
     x.timeout = timeout;
     x.onreadystatechange = function () {
       if (x.readyState !== 4 || over) return;
@@ -377,7 +379,12 @@ var TV = (function () {
     }
     function failed() { if (done) done(false); }
     if (tizen34 && dial === 'Netflix') {
-      hubLaunch(NETFLIX_HUB, function (ok) { if (ok) { if (done) done(true); } else launch(function () { dialLaunch(dial, done); }); });
+      hubLaunch(NETFLIX_HUB, function (ok) {
+        if (ok) { if (done) done(true); return; }
+        dialLaunch(dial, function (dialed) {
+          if (dialed) { if (done) done(true); } else launch(function () { dialLaunch(dial, done); });
+        }, 8080);
+      });
       return;
     }
     // A native id: DIAL first (launch doesn't open those on Tizen 2.3), and launch where DIAL doesn't answer.

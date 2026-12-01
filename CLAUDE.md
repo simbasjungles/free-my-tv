@@ -671,7 +671,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `tizen.application.launch` doesn't open them, the TV's DIAL server does (`POST http://127.0.0.1:8001/ws/apps/<name>`,
   `dialLaunch`). On Tizen 3 and 4 (2017 and 2018) `launch` answers success for Netflix and it stays black (#257); Smart
   Hub's number for it through the same server's REST API opens it, as phones do (`POST
-  /api/v2/applications/11101200001`, `hubLaunch`; the TV may ask once whether to allow it). On Tizen 9, some
+  /api/v2/applications/11101200001`, `hubLaunch`; the TV may ask once whether to allow it). From the app that call
+  can be refused (401 on Tizen 3, #560; 1.5 still opened it black on a MU6122), so DIAL on port 8080 (`/ws/apps/Netflix`,
+  201 on a 2017 MU6179 from a computer, #483) comes next, and `launch` last. On Tizen 9, some
   broadcasters' apps don't open from another app at all (#469): BBC iPlayer (`DqEoaplKlw.bbchybrid`, a 45 KB "hybrid"
   shell that loads the BBC's hosted app; a 2025 QE50LS03F) and SVT Play (an S95F) leave Free My TV and land on Smart
   Hub's home screen, with no error to catch. Tried from the page, all the same: `launch`, `launchAppControl` with the
