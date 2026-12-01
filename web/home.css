@@ -317,6 +317,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #clock .date { display: block; font-size: 40px; font-weight: 500; letter-spacing: 0; margin-top: 18px; color: #6E6E73; }
 .no-picks #clock { display: block; }
 .no-key #title, .no-key #tabs { visibility: hidden; }
+/* TVmaze's picks (no TMDB key) are shows only: "Shows" alone, as the list's name. */
+.shows-only .tab:nth-child(1), .shows-only .tab:nth-child(2) { display: none; }
 .night #clock { color: #F5F5F7; }
 .night #clock .date { color: rgba(245, 245, 247, 0.62); }
 
