@@ -601,6 +601,19 @@ var Data = (function () {
     return style === 'custom' ? Prefs.rpdbKey() : RPDB_FREE[style] || '';
   }
 
+  // RPDB addresses that didn't load, and when: TMDB's poster for the next hour (the picks have changed by then).
+  var rpdbFailed = {}, rpdbFailures = 0;
+
+  /** RPDB's poster for a pick, by the TMDB id it already has; '' when off, or while that address is failing. */
+  function rpdbPoster(p) {
+    var key = rpdbKey();
+    if (!key || !(p.id > 0) || (p.kind !== 'movie' && p.kind !== 'tv')) return '';
+    // fallback=true: the plain poster for a title RPDB has no scores for yet, where it would answer with an error.
+    var address = RPDB + encodeURIComponent(key) + '/tmdb/poster-default/' + (p.kind === 'tv' ? 'series-' : 'movie-') + p.id + '.jpg?fallback=true';
+    var since = Date.now() - rpdbFailed[address];
+    return since >= 0 && since < 3600000 ? '' : address;
+  }
+
   /** An RPDB key typed on the TV, checked with RPDB's /isValid before it's kept (403 for a key it doesn't know). */
   function checkRpdbKey(key, done) {
     get(RPDB + encodeURIComponent(key) + '/isValid', {}, function (err, r) {
@@ -897,10 +910,18 @@ var Data = (function () {
     checkKey: checkKey,
     checkWatchmodeKey: checkWatchmodeKey,
     checkRpdbKey: checkRpdbKey,
-    /** Whether the posters come from RPDB now (their scores' strip is along the bottom: the card keeps it in view). */
-    rpdbOn: function () { return !!rpdbKey(); },
+    /** Whether a poster's address is RPDB's (its scores' strip is along the bottom: the card keeps it in view). */
+    rated: function (address) { return !!address && address.indexOf(RPDB) === 0; },
+    /**
+     * RPDB's poster didn't load (a title it doesn't have, a key it refuses, RPDB out of reach): Data.poster gives
+     * TMDB's for the next hour, so the card isn't left empty.
+     */
+    posterFailed: function (address) {
+      if (++rpdbFailures > 200) { rpdbFailed = {}; rpdbFailures = 1; }
+      rpdbFailed[address] = Date.now();
+    },
     /** Posters with ratings changed on the TV (a style, or a key typed or removed): the cards are drawn again. */
-    rpdbChanged: function () { changed(); },
+    rpdbChanged: function () { rpdbFailed = {}; rpdbFailures = 0; changed(); },
     /** A Watchmode key typed (or removed) on the TV: lookups start again with it (a refused key no longer stops them). */
     watchmodeKeyChanged: function () { wmRefused = false; wmRetryAt = 0; },
     /** A key typed (or removed) on the TV: the picks come again with it, or go. */
@@ -914,11 +935,7 @@ var Data = (function () {
      * asked by the TMDB id it already has; else TMDB's, as before ('' without one).
      */
     poster: function (p, size) {
-      var key = rpdbKey();
-      if (key && p.id > 0 && (p.kind === 'movie' || p.kind === 'tv')) {
-        return RPDB + encodeURIComponent(key) + '/tmdb/poster-default/' + (p.kind === 'tv' ? 'series-' : 'movie-') + p.id + '.jpg';
-      }
-      return p.poster ? 'https://image.tmdb.org/t/p/' + (size || 'w342') + p.poster : '';
+      return rpdbPoster(p) || (p.poster ? 'https://image.tmdb.org/t/p/' + (size || 'w342') + p.poster : '');
     },
 
     /** Night at the location: from sunset to sunrise (the last forecast; without one, 6:00 and 18:00). */

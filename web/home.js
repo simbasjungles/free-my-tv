@@ -539,7 +539,7 @@
       var art = Data.poster(p, 'w342');
       cardArt.push(art);
       poster.style.backgroundImage = 'url(' + (art || Data.image(p.backdrop, 'w780')) + ')';
-      if (Data.rpdbOn() && art) poster.style.backgroundPosition = '50% 100%';   // RPDB's scores along the bottom: never cropped
+      if (Data.rated(art)) ratedPoster(poster, p, art);
       el('div', 'layer back', img);
       el('div', 'name', card, I18N.name(p.title));
       if (p.meta) el('div', 'meta', card, p.meta);
@@ -549,6 +549,23 @@
     if (!list.length && st.zone === Z.CARDS) st.zone = Z.SHELF;
     backdrop(list.length ? Data.image(list[st.card].backdrop, 'w300') : '');
     updateFocus();
+  }
+
+  /**
+   * RPDB's poster on a card, bottom-aligned so its scores' strip is never cropped. Where it doesn't load (a title RPDB
+   * doesn't have, a key it refuses, RPDB out of reach), TMDB's as before: a failed background leaves the card empty.
+   */
+  function ratedPoster(node, p, art) {
+    node.style.backgroundPosition = '50% 100%';
+    var probe = new Image();
+    probe.onerror = function () {
+      Data.posterFailed(art);
+      var plain = Data.poster(p, 'w342');
+      for (var i = 0; i < cards.length; i++) if (cards[i] === p && cardArt[i] === art) cardArt[i] = plain;   // no need to draw the row again
+      node.style.backgroundPosition = '';
+      node.style.backgroundImage = 'url(' + (plain || Data.image(p.backdrop, 'w780')) + ')';
+    };
+    probe.src = art;
   }
 
   /**
