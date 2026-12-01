@@ -22,7 +22,7 @@ final class BackupRules {
     static final List<String> LISTS = Collections.unmodifiableList(Arrays.asList("servicesOff", "servicesOn", "shelf",
             "topButtons", "inputsOrder", "inputsHidden"));
     static final List<String> CHOICES = Collections.unmodifiableList(Arrays.asList("language", "temperature", "theme",
-            "clock", "topContent", "recents", "powerOn", "forecast", "cards", "sleepPlace"));
+            "clock", "topContent", "recents", "powerOn", "forecast", "cards", "sleepPlace", "darkFrom", "darkUntil"));
     static final int COINS = 10;
     /** A coin row in dollars (#486): only Bitcoin, Ethereum and Solana have one; "" is the TV's currency. */
     static final int COIN_UNITS = 3;
@@ -56,7 +56,9 @@ final class BackupRules {
         switch (key) {
             case "language": return value instanceof String && (value.equals("auto") || languages.contains(value));
             case "temperature": return one(value, "auto", "C", "F");
-            case "theme": return one(value, "auto", "light", "dark");
+            case "theme": return one(value, "auto", "light", "dark", "schedule");
+            case "darkFrom": case "darkUntil":   // Theme > Schedule's two times, in minutes of the day
+                return value instanceof Integer && (Integer) value >= 0 && (Integer) value < 1440;
             case "clock": return one(value, "auto", "24", "12");
             case "topContent": return one(value, "picks", "continue", "none");
             case "recents": return one(value, "off", "drawer", "home");
