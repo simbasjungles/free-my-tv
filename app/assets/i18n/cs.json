@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "Žádná z home_assistant_entities nemůže být tlačítkem (viz README).",
  "None of the TV's streaming apps can give picks.": "Žádná streamovací aplikace TV nedává doporučení.",
  "None yet.": "Zatím žádná.",
+ "Not available on Fire TV.": "Na Fire TV není k dispozici.",
  "Not installed": "Nenainstalováno",
  "Not set": "Nenastaveno",
  "Nothing": "Nic",

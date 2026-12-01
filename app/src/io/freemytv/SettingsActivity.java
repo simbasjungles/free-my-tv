@@ -61,7 +61,6 @@ public class SettingsActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        HomeMode.ensureFireChoice(this);
         if (openFireHome(getIntent())) return;
         Watchdog.install(this);
         Updates.schedule(this);   // the week's update check, once (a fresh install has had no boot or update yet)
@@ -217,6 +216,8 @@ public class SettingsActivity extends Activity {
         private boolean running, okDown, backDown, wasBusy, framePending;
         private String pollStamp = "";
         private StaticLayout errorLayout;   // the last error, wrapped (rebuilt only when it changes)
+        private StaticLayout fireLayout;    // Fire TV: where to turn the service on (rebuilt with the size or language)
+        private String fireShown;
         private Toast whyToast;   // why the focused option is unavailable
         private String[] whyRows;  // each row's reason, worked out once per screen (null: again on the next frame)
         private int whyScreen = -1, whyScroll = -1;
@@ -346,7 +347,7 @@ public class SettingsActivity extends Activity {
                     return row - 1 < names.length ? names[row - 1] : "";
                 }
                 case HOME_CHOICE: {
-                    String name = row == 0 ? "Free My TV, " + (Capabilities.screensaver(getContext())
+                    String name = row == 0 ? "Free My TV, " + (Capabilities.screensaver(getContext()) && !HomeMode.AMAZON
                             ? Ui.tr("no ads, with the new screensaver") : Ui.tr("no ads"))
                             : "Original, " + Ui.tr("the TV's factory home screen");
                     boolean inUse = (row == 0) == freeActive();
@@ -758,7 +759,8 @@ public class SettingsActivity extends Activity {
         private void drawChoice(Canvas c) {
             Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
             c.drawText(Ui.tr("Home Screen"), LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
-            String free = Capabilities.screensaver(getContext()) ? Ui.tr("No ads, with the new screensaver") : Ui.tr("No ads");
+            // Fire TV keeps Amazon's screensaver, and its switch measures nothing.
+            String free = Capabilities.screensaver(getContext()) && !HomeMode.AMAZON ? Ui.tr("No ads, with the new screensaver") : Ui.tr("No ads");
             String[][] options = {{"Free My TV", free},
                     {Ui.tr("Original"), Ui.tr("The TV's factory home screen")}};
             int current = freeActive() ? 0 : 1;
@@ -775,23 +777,23 @@ public class SettingsActivity extends Activity {
                     Symbols.draw(getContext(), c, "check", rowRect.right - 30 * k - cw / 2, rowRect.centerY(), 26 * k, blend(0xFFFFFFFF, INK, f));
                 }
             }
-            Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
-            c.drawText(Ui.tr("Switching takes a few seconds; the screen blinks while it measures."), LIST_X * k + 30 * k,
-                    (LIST_TOP + 20 + 2 * (CHOICE_H + ROW_GAP) + 40) * k, hint);
-            // Fire TV: Free My TV mode is only complete with the accessibility service, and that one is turned on by hand
-            // until the switch has ADB. Say it here, where the choice is made, not only in the notice after the switch.
-            if (HomeMode.AMAZON && freeActive() && !fireService) {
-                TextPaint service = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                service.setTypeface(Ui.regular);
-                service.setTextSize(22 * k);
-                service.setColor(AMBER);
+            float hy = (LIST_TOP + 20 + 2 * (CHOICE_H + ROW_GAP) + 40) * k;
+            if (!HomeMode.AMAZON) {
+                Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
+                c.drawText(Ui.tr("Switching takes a few seconds; the screen blinks while it measures."), LIST_X * k + 30 * k, hy, hint);
+            } else if (freeActive() && !fireService) {
+                // Fire TV: Free My TV mode is only complete with the accessibility service, turned on by hand where the
+                // switch has no ADB. Said here, where the choice is made, not only in the notice after the switch.
                 String text = Ui.tr("Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back.");
-                StaticLayout layout = StaticLayout.Builder.obtain(text, 0, text.length(), service,
-                        (int) ((LIST_R - LIST_X - 60) * k)).build();
-                int saved = c.save();
-                c.translate(LIST_X * k + 30 * k, (LIST_TOP + 20 + 2 * (CHOICE_H + ROW_GAP) + 70) * k);
-                layout.draw(c);
-                c.restoreToCount(saved);
+                int width = Math.round((LIST_R - LIST_X - 60) * k);
+                if (fireLayout == null || !text.equals(fireShown) || fireLayout.getWidth() != width) {
+                    fireShown = text;
+                    fireLayout = StaticLayout.Builder.obtain(text, 0, text.length(), new TextPaint(warn), width).build();
+                }
+                c.save();
+                c.translate(LIST_X * k + 30 * k, hy - fireLayout.getLineBaseline(0));
+                fireLayout.draw(c);
+                c.restore();
             }
         }
 

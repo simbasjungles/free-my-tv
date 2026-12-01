@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "Không có home_assistant_entities nào làm nút được (xem README).",
  "None of the TV's streaming apps can give picks.": "Không ứng dụng xem phim nào của TV cho đề xuất.",
  "None yet.": "Chưa có.",
+ "Not available on Fire TV.": "Không khả dụng trên Fire TV.",
  "Not installed": "Chưa cài đặt",
  "Not set": "Chưa đặt",
  "Nothing": "Không có",

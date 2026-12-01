@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "Żadna z home_assistant_entities nie może być przyciskiem (zobacz README).",
  "None of the TV's streaming apps can give picks.": "Żadna aplikacja streamingowa TV nie daje poleceń.",
  "None yet.": "Jeszcze brak.",
+ "Not available on Fire TV.": "Niedostępne na Fire TV.",
  "Not installed": "Niezainstalowane",
  "Not set": "Nie ustawiono",
  "Nothing": "Nic",

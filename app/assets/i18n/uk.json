@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "Жодна з home_assistant_entities не може бути кнопкою (див. README).",
  "None of the TV's streaming apps can give picks.": "Жоден стрімінговий додаток цього ТВ не дає рекомендацій.",
  "None yet.": "Поки немає.",
+ "Not available on Fire TV.": "Недоступно на Fire TV.",
  "Not installed": "Не встановлено",
  "Not set": "Не задано",
  "Nothing": "Нічого",

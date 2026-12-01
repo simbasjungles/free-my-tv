@@ -27,12 +27,11 @@ public class RemoteKeyService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
         if (!HomeMode.AMAZON) return;
-        HomeMode.ensureFireChoice(this);
-        // At a power-on the launcher can be up before this service (so its window change is never seen), and a task
-        // left from before may be there but behind it: bring the home screen up once, after the TV has settled.
+        // At a power-on the launcher can be up before this service, so its window change is never seen: bring the home
+        // screen up once, after the TV has settled. Only then: connected later (turned on in the TV's settings, or
+        // started again by the system), it waits for the next Home press and never comes up over what's playing.
         handler.postDelayed(() -> {
-            if (!HomeMode.fireHome(this)) return;
-            if (SystemClock.elapsedRealtime() < BOOT_SETTLE || !hasTask()) showHome();
+            if (SystemClock.elapsedRealtime() < BOOT_SETTLE && HomeMode.fireHome(this)) showHome();
         }, 3000);
     }
 
@@ -42,58 +41,52 @@ public class RemoteKeyService extends AccessibilityService {
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (!HomeMode.AMAZON || event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
-        if (!HomeMode.fireHome(this)) return;
         CharSequence pkg = event.getPackageName();
         if (pkg == null || !"com.amazon.tv.launcher".contentEquals(pkg)) return;
+        long now = SystemClock.uptimeMillis();
+        if (now - lastHome < 1000) return;
+        // Only now the two small files (the mode, and the hold below): every other app's windows cost nothing.
+        if (!HomeMode.fireHome(this)) return;
         // TV Settings is part of Amazon's launcher (the same home window, with navigate_node=l_settings): the app holds
         // the Home button for a moment when it opens it, so the settings are not covered by our home screen at once.
         if (HomeMode.homeHeld(this)) return;
-        long now = SystemClock.uptimeMillis();
-        if (now - lastHome < 1000) return;
         lastHome = now;
         showHome();
     }
 
     /**
      * Brings Free My TV's own task back to the front. Fire OS stops a background app's activity starts for a few
-     * seconds after Home, but moving a task the app owns is not an activity start, so this is immediate.
+     * seconds after Home, but moving a task the app owns is not an activity start, so this is immediate. Nothing may
+     * escape: this process has no watchdog, and a service that keeps crashing is one the system stops binding.
      */
     private void showHome() {
-        ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
-        List<ActivityManager.AppTask> tasks = am == null ? null : am.getAppTasks();
-        if (tasks != null) {
-            for (ActivityManager.AppTask task : tasks) {
-                ActivityManager.RecentTaskInfo info = task.getTaskInfo();
-                if (info.id < 0) continue;   // one still being created
-                android.content.ComponentName top = info.topActivity != null ? info.topActivity : info.baseActivity;
-                String cls = top == null ? "" : top.getClassName();
-                // The settings task is ours too: Home must come back to the home screen, never to the settings. If no
-                // home task is there yet (the settings were opened first), start one instead of moving any other task.
-                if (cls.endsWith("HomeActivity") && move(task)) return;
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            List<ActivityManager.AppTask> tasks = am == null ? null : am.getAppTasks();
+            if (tasks != null) {
+                for (ActivityManager.AppTask task : tasks) {
+                    ActivityManager.RecentTaskInfo info = task.getTaskInfo();
+                    if (info.id < 0) continue;   // one still being created
+                    android.content.ComponentName top = info.topActivity != null ? info.topActivity : info.baseActivity;
+                    String cls = top == null ? "" : top.getClassName();
+                    // The settings task is ours too: Home must come back to the home screen, never to the settings. If
+                    // no home task is there yet (the settings were opened first), start one instead of moving another.
+                    if (!cls.endsWith("HomeActivity")) continue;
+                    task.moveToFront();
+                    AppLog.w("Home: task " + info.id + " back to the front");
+                    return;
+                }
             }
+        } catch (RuntimeException e) {   // a task that went away meanwhile: start the home screen instead
+            AppLog.w("Home: couldn't bring the home screen's task back: " + e);
         }
         AppLog.w("Home: no home task of ours, starting the home screen");
-        startActivity(new Intent(this, FireHomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-    }
-
-    private boolean move(ActivityManager.AppTask task) {
         try {
-            task.moveToFront();
-            AppLog.w("Home: task " + task.getTaskInfo().id + " back to the front");
-            return true;
+            startActivity(new Intent(this, FireHomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         } catch (RuntimeException e) {
-            AppLog.w("Home: couldn't bring task " + task.getTaskInfo().id + " back: " + e);
-            return false;
+            AppLog.w("Home: couldn't start the home screen: " + e);
         }
-    }
-
-    private boolean hasTask() {
-        ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
-        List<ActivityManager.AppTask> tasks = am == null ? null : am.getAppTasks();
-        if (tasks == null) return false;
-        for (ActivityManager.AppTask task : tasks) if (task.getTaskInfo().id >= 0) return true;
-        return false;
     }
 
     @Override public void onInterrupt() {}

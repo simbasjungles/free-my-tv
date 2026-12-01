@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "home_assistant_entities içindekilerin hiçbiri düğme olamıyor (README'ye bakın).",
  "None of the TV's streaming apps can give picks.": "TV'deki yayın uygulamalarının hiçbiri öneri sunamıyor.",
  "None yet.": "Henüz yok.",
+ "Not available on Fire TV.": "Fire TV'de kullanılamaz.",
  "Not installed": "Yüklü değil",
  "Not set": "Ayarlanmadı",
  "Nothing": "Hiçbiri",

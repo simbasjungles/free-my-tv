@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "ไม่มี home_assistant_entities ตัวไหนเป็นปุ่มได้ (ดู README)",
  "None of the TV's streaming apps can give picks.": "ไม่มีแอปสตรีมมิงในทีวีที่ให้คำแนะนำได้",
  "None yet.": "ยังไม่มี",
+ "Not available on Fire TV.": "ใช้ไม่ได้บน Fire TV",
  "Not installed": "ไม่ได้ติดตั้ง",
  "Not set": "ยังไม่ได้ตั้ง",
  "Nothing": "ไม่ทำอะไร",

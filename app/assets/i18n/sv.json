@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "Ingen av home_assistant_entities kan bli en knapp (se README).",
  "None of the TV's streaming apps can give picks.": "Ingen av tv:ns streamingappar ger rekommendationer.",
  "None yet.": "Inga än.",
+ "Not available on Fire TV.": "Inte tillgängligt på Fire TV.",
  "Not installed": "Inte installerad",
  "Not set": "Inte angiven",
  "Nothing": "Ingenting",

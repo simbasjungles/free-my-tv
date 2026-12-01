@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "Mikään home_assistant_entities-kohteista ei voi olla painike (katso README).",
  "None of the TV's streaming apps can give picks.": "Mikään TV:n suoratoistosovellus ei anna suosituksia.",
  "None yet.": "Ei vielä yhtään.",
+ "Not available on Fire TV.": "Ei käytettävissä Fire TV:ssä.",
  "Not installed": "Ei asennettu",
  "Not set": "Ei asetettu",
  "Nothing": "Ei mitään",

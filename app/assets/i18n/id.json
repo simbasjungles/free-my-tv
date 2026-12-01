@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "Tidak ada home_assistant_entities yang bisa menjadi tombol (lihat README).",
  "None of the TV's streaming apps can give picks.": "Tidak ada aplikasi streaming TV ini yang memberi rekomendasi.",
  "None yet.": "Belum ada.",
+ "Not available on Fire TV.": "Tidak tersedia di Fire TV.",
  "Not installed": "Belum terpasang",
  "Not set": "Belum diatur",
  "Nothing": "Tidak ada",

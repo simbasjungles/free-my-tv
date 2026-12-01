@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "Καμία από τις home_assistant_entities δεν μπορεί να γίνει κουμπί (δείτε το README).",
  "None of the TV's streaming apps can give picks.": "Καμία εφαρμογή streaming της TV δεν δίνει προτάσεις.",
  "None yet.": "Καμία ακόμα.",
+ "Not available on Fire TV.": "Δεν διατίθεται στο Fire TV.",
  "Not installed": "Δεν είναι εγκατεστημένη",
  "Not set": "Δεν έχει οριστεί",
  "Nothing": "Τίποτα",

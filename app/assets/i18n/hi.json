@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "home_assistant_entities में से कोई भी बटन नहीं बन सकता (README देखें)।",
  "None of the TV's streaming apps can give picks.": "इस TV का कोई स्ट्रीमिंग ऐप सुझाव नहीं देता।",
  "None yet.": "अभी कोई नहीं।",
+ "Not available on Fire TV.": "Fire TV पर उपलब्ध नहीं है।",
  "Not installed": "इंस्टॉल नहीं",
  "Not set": "सेट नहीं",
  "Nothing": "कुछ नहीं",

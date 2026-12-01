@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "لا يمكن جعل أي من home_assistant_entities زرًّا (راجع README).",
  "None of the TV's streaming apps can give picks.": "لا يمكن لأي من تطبيقات البث في التلفزيون تقديم ترشيحات.",
  "None yet.": "لا شيء بعد.",
+ "Not available on Fire TV.": "غير متاح على Fire TV.",
  "Not installed": "غير مثبّت",
  "Not set": "غير محدّد",
  "Nothing": "لا شيء",

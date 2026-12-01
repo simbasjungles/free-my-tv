@@ -99,23 +99,9 @@ final class HomeMode {
         return FREE.equals(s.optString("mode")) && !s.optBoolean("homeReverted");
     }
 
-    /**
-     * Fire TV, first start of this version: older versions took the Home button over whenever the accessibility service
-     * was on, without a Home Screen choice. Keep that (the settings now show it), and leave it off where the service is.
-     */
-    static void ensureFireChoice(Context c) {
-        if (!AMAZON) return;
-        JSONObject s = state(c);
-        if (s.has("fireChoice")) return;
-        try {
-            s.put("fireChoice", true);
-            if (fireServiceOn(c)) s.put("mode", FREE).put("homeReverted", false);
-        } catch (JSONException ignored) {}
-        save(c, s);
-    }
-
-    /** Whether RemoteKeyService is enabled in the TV's accessibility settings. */
+    /** Fire TV: whether RemoteKeyService is enabled in the TV's accessibility settings. */
     static boolean fireServiceOn(Context c) {
+        if (!AMAZON) return false;
         AccessibilityManager am = c.getSystemService(AccessibilityManager.class);
         if (am == null) return false;
         for (AccessibilityServiceInfo info : am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
@@ -356,7 +342,6 @@ final class HomeMode {
 
     /** After the TV boots (and after a TV update): wait for the system to settle and check Free My TV mode. */
     static void bootCheck(Context c) {
-        ensureFireChoice(c);
         if (AMAZON) return;
         ensureRemoteService(c, 30_000);
         ModeJob.schedule(c, ModeJob.VERIFY, null, 45_000);
@@ -583,16 +568,20 @@ final class HomeMode {
                 s.put("mode", FREE).put("since", System.currentTimeMillis()).put("homeReverted", false).put("error", "");
             } catch (JSONException ignored) {}
             save(c, s);
+            Watchdog.clear(c);
             boolean service = fireServiceOn(c);
-            // The switch can turn the service on through the TV's own ADB, as it does for the remote buttons. Only when
-            // ADB was allowed before: otherwise the switch keeps its old, quick path and the settings say where to do it.
+            // The switch can turn the service on through the TV's own ADB, as it does for the remote buttons. Only where
+            // ADB answered before (on most Fire TVs it never answers the app): otherwise the settings say where to do it.
             if (!service && s.optBoolean("adbAuthorized")) {
                 try (Adb adb = connect(c, s)) {
                     remoteService(c, adb, true);
+                    for (int i = 0; i < 10 && !service; i++) {   // the system takes a moment to bind it
+                        SystemClock.sleep(200);
+                        service = fireServiceOn(c);
+                    }
                 } catch (IOException e) {
                     AppLog.w("Fire TV accessibility service: " + e.getMessage());
                 }
-                service = fireServiceOn(c);
             }
             done(c, null);
             notice(c, service
@@ -762,9 +751,14 @@ final class HomeMode {
                 s.put("mode", ORIGINAL).put("since", System.currentTimeMillis()).put("homeReverted", false).put("error", "");
             } catch (JSONException ignored) {}
             save(c, s);
-            done(c, null);
-            notice(c, Ui.tr("Original mode: the Home button opens Amazon's home screen again."));
-            return;
+            // The Home button is back with that alone. Where the TV's ADB never answered the app (most Fire TVs),
+            // nothing else was ever changed. Where it did, the usual way below takes back what went through it: the
+            // service, Home Settings' permissions, and what a version before 1.2 turned off on a Fire TV.
+            if (!s.optBoolean("adbAuthorized")) {
+                done(c, null);
+                notice(c, Ui.tr("Original mode: the Home button opens Amazon's home screen again."));
+                return;
+            }
         }
         try (Adb adb = connect(c, s)) {
             busy(c, Ui.tr("Turning the apps back on…"));
@@ -914,12 +908,20 @@ final class HomeMode {
     static void revertHomeNow(Context app) {
         synchronized (RUN) {
             JSONObject s = state(app);
-            if (AMAZON) {
+            if (AMAZON) {   // the Home button is the service's there: it follows the state, and needs no ADB
+                if (!FREE.equals(s.optString("mode")) || s.optBoolean("homeReverted")) return;
                 try {
-                    s.put("mode", ORIGINAL).put("homeReverted", true);
+                    s.put("homeReverted", true);
                 } catch (JSONException ignored) {}
                 save(app, s);
                 notice(app, Ui.tr("Free My TV's home screen crashed 3 times in a row; the Home button goes back to Amazon's home screen."));
+                SleepTimer.stop(app);
+                if (!s.optBoolean("adbAuthorized")) return;   // no ADB there: nothing else was ever allowed
+                try (Adb adb = Adb.connect(app, 10_000, null)) {
+                    nowPlaying(app, adb, false);   // as on every TV: the revert takes the listener back
+                } catch (IOException e) {
+                    AppLog.w("now playing: " + e.getMessage());
+                }
                 return;
             }
             try (Adb adb = Adb.connect(app, 10_000, null)) {
@@ -982,7 +984,6 @@ final class HomeMode {
      */
     static void verifyNow(Context app) {
         synchronized (RUN) {
-            ensureFireChoice(app);
             JSONObject s = state(app);
             String fingerprint = Build.FINGERPRINT;
             boolean updated = !fingerprint.equals(s.optString("fingerprint", fingerprint));
@@ -1502,6 +1503,7 @@ final class HomeMode {
     // MARK: - State (a file shared by the two processes; atomic writes)
 
     private static final String HOME_HOLD = "home-hold";
+    private static final long HOLD_MAX = 30_000;
 
     /**
      * Fire TV: leave Amazon's launcher alone for a moment, so the settings it opens are not covered by our home screen.
@@ -1521,7 +1523,9 @@ final class HomeMode {
         try (FileInputStream in = new FileInputStream(new File(c.getFilesDir(), HOME_HOLD))) {
             byte[] data = new byte[32];
             int n = in.read(data);
-            return n > 0 && System.currentTimeMillis() < Long.parseLong(new String(data, 0, n, StandardCharsets.US_ASCII).trim());
+            if (n <= 0) return false;
+            long left = Long.parseLong(new String(data, 0, n, StandardCharsets.US_ASCII).trim()) - System.currentTimeMillis();
+            return left > 0 && left <= HOLD_MAX;   // a clock set back since must not hold Home for good
         } catch (IOException | NumberFormatException e) {
             return false;
         }

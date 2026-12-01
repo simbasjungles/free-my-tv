@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "home_assistant_entities 中没有可以做成按钮的实体（见 README）。",
  "None of the TV's streaming apps can give picks.": "这台电视的流媒体应用都不支持推荐。",
  "None yet.": "暂无。",
+ "Not available on Fire TV.": "Fire TV 上不可用。",
  "Not installed": "未安装",
  "Not set": "未设置",
  "Nothing": "无",

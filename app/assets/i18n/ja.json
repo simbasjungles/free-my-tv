@@ -160,6 +160,7 @@
  "None of home_assistant_entities can be a button (see the README).": "home_assistant_entities にボタンにできるものがありません（README を参照）。",
  "None of the TV's streaming apps can give picks.": "このテレビの配信アプリはおすすめに対応していません。",
  "None yet.": "まだありません。",
+ "Not available on Fire TV.": "Fire TVでは利用できません。",
  "Not installed": "未インストール",
  "Not set": "未設定",
  "Nothing": "なし",
