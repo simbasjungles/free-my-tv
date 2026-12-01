@@ -226,6 +226,7 @@ public class SettingsActivity extends Activity {
         private float skySeconds;
         private long requestedAt;   // the switch asked for: its stamp, to tell whether its job ever started
         private boolean stalled;    // it didn't: a TV maker's background blocker (stalledText says what to do)
+        private boolean homeTaken;  // Free My TV mode, but Home opens a launcher they installed (read when Home Screen opens)
         private final boolean phone;   // installed on a phone: the settings say where it goes (HomeMode.phone)
         private int w, h;
         private float k = 1;
@@ -340,7 +341,7 @@ public class SettingsActivity extends Activity {
                     String name = row == 0 ? "Free My TV, " + (Capabilities.screensaver(getContext())
                             ? Ui.tr("no ads, with the new screensaver") : Ui.tr("no ads"))
                             : "Original, " + Ui.tr("the TV's factory home screen");
-                    boolean inUse = (row == 0) == freeActive();
+                    boolean inUse = row == 0 ? freeActive() && !homeTaken : !freeActive();
                     return name + (inUse ? Ui.tr(". In use") : "") + ", " + Ui.trf("{i} of {n}", "i", row + 1, "n", 2);
                 }
                 case HOME_SETTINGS:
@@ -752,7 +753,7 @@ public class SettingsActivity extends Activity {
             String free = Capabilities.screensaver(getContext()) ? Ui.tr("No ads, with the new screensaver") : Ui.tr("No ads");
             String[][] options = {{"Free My TV", free},
                     {Ui.tr("Original"), Ui.tr("The TV's factory home screen")}};
-            int current = freeActive() ? 0 : 1;
+            int current = !freeActive() ? 1 : homeTaken ? -1 : 0;   // neither: Home opens a launcher they installed
             for (int i = 0; i < 2; i++) {
                 float y = (LIST_TOP + 20 + i * (CHOICE_H + ROW_GAP)) * k;
                 rowRect.set(LIST_X * k, y, LIST_R * k, y + CHOICE_H * k);
@@ -2483,7 +2484,9 @@ public class SettingsActivity extends Activity {
             if (tellWhy()) return;
             if (screen == HOME_CHOICE) {
                 boolean wantFree = focus == 0;
-                boolean already = wantFree ? freeActive() : HomeMode.ORIGINAL.equals(state.optString("mode", HomeMode.ORIGINAL));
+                // Free My TV again while a launcher they installed holds Home: the switch takes it back.
+                boolean already = wantFree ? freeActive() && !homeTaken
+                        : HomeMode.ORIGINAL.equals(state.optString("mode", HomeMode.ORIGINAL));
                 if (!already && !busy()) {
                     requestedAt = HomeMode.request(c, wantFree ? HomeMode.FREE : HomeMode.ORIGINAL);
                     pendingAt = SystemClock.uptimeMillis();
@@ -2579,6 +2582,7 @@ public class SettingsActivity extends Activity {
                 if (busy()) return;
                 screen = HOME_CHOICE;
                 focus = freeActive() ? 0 : 1;
+                homeTaken = freeActive() && HomeMode.homeIsTheirs(getContext());
             } else if (focus == 1) {
                 pause();
                 activity.showPreview();
