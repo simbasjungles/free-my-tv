@@ -711,7 +711,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   reports `ro.boot.bootreason` `cold,quiescent`, #489), the 10 s count again
   when it comes on with our home screen in front; a key or Home before that cancels it, and each outcome is in the
   log (`at power-on: ...`). `home`: a `POWER_ON` job
-  10 s after boot, for up to a minute, sends the HOME intent through the TV's ADB when an app of `LIVE_TV_APPS` is in
+  10 s after the home screen first comes up (`noteHomeShown`) and again 10 s after the boot broadcast (a Changhong got
+  it at 96 s, #396; the later one takes over), each for up to a minute, sends the HOME intent through the TV's ADB
+  when an app of `LIVE_TV_APPS` is in
   front and `dumpsys power`'s last user activity (`mLastUserActivityTime`; `lastUserActivityTime` per display group on
   Android 14) is still older than that uptime (a key moves it; a Changhong on
   MediaTek stamped it once at 23 s, Home came up at 26 s and its TV center took the screen at 27 s). An unreadable
