@@ -1,6 +1,7 @@
 /*
  * The first top button's setting (Home Settings > Live TV button, web/ on LG and Samsung): the choice kept on the TV
- * is checked, and anything unexpected falls back to Live TV. Run by tools/test-web.sh.
+ * is checked, and anything unexpected falls back to Live TV. And the Dollar row (#530): there when the Dollar card can
+ * show (reais, or a currency converted from USDT), gone once the prices fall back to dollars. Run by tools/test-web.sh.
  */
 'use strict';
 var fs = require('fs'), path = require('path'), vm = require('vm');
