@@ -334,6 +334,7 @@ It's your code, and Claude Code finds its way around it. Try:
 | [`KeyPage.java`](app/src/io/freemytv/KeyPage.java), [`Qr.java`](app/src/io/freemytv/Qr.java) | The TMDB and Watchmode keys sent from a phone, and the QR code |
 | [`WatchNext.java`](app/src/io/freemytv/WatchNext.java) | Continue Watching from the TV's lists |
 | [`WatchArt.java`](app/src/io/freemytv/WatchArt.java) | Continue Watching pictures, from the TV and the apps' own picture addresses ([`NetPicture.java`](app/src/io/freemytv/NetPicture.java) fetches those; Plex's from Plex, once you sign in) |
+| [`Plex.java`](app/src/io/freemytv/Plex.java) | Plex, once you sign in on the TV: what's in progress on your server and your watchlist, for Continue Watching |
 | [`HomeData.java`](app/src/io/freemytv/HomeData.java) | Weather and prices |
 | [`HomeApps.java`](app/src/io/freemytv/HomeApps.java) | The shelf, inputs and All Apps |
 | [`DreamView.java`](app/src/io/freemytv/DreamView.java) | The screensaver |
