@@ -428,16 +428,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private long appsAt;
 
     private final TvInputManager.TvInputCallback inputCallback = new TvInputManager.TvInputCallback() {
-        @Override public void onInputStateChanged(String inputId, int state) { inputsChanged(); }
-        @Override public void onInputAdded(String inputId) { inputsChanged(); }
-        @Override public void onInputRemoved(String inputId) { inputsChanged(); }
+        @Override public void onInputStateChanged(String inputId, int state) { reloadSoon(); }
+        @Override public void onInputAdded(String inputId) { reloadSoon(); }
+        @Override public void onInputRemoved(String inputId) { reloadSoon(); }
     };
-
-    /** The drawer's inputs are read again; the shelf too when it holds one (its name and icon follow the device). */
-    private void inputsChanged() {
-        if (HomeApps.shelfWantsInputs) appsStale = true;
-        reloadSoon();
-    }
 
     private void reloadSoon() {
         handler.removeCallbacks(reloadSoon);
@@ -2734,7 +2728,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // another process (Android 11 to 12L) changed only the file.
         final List<HomeApps.Item> from = !apps && Prefs.shelfRecent() ? shelf : null;
         LOADER.execute(() -> {
-            final List<HomeApps.Item> s = apps ? HomeApps.shelf(c, true) : null;
+            // An input on the shelf follows its device (its name, its icon): the shelf alone is read again for that,
+            // on every return to the home screen too, since the inputs change while it isn't showing.
+            final List<HomeApps.Item> s = apps || HomeApps.shelfInputsChanged(c) ? HomeApps.shelf(c, true) : null;
             final List<HomeApps.Item> recent = from != null ? Recent.order(c, from) : null;
             final List<HomeApps.Item> st = statusList(c);
             final List<HomeApps.Item> d = drawerList(c);
@@ -2751,7 +2747,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 setTopContent(mode, w, allowed);
                 if (s != null && !keepOrder) setShelf(s);
                 else if (s == null && recent != null && shelf == from && !keepOrder) showRecent(recent);
-                if (apps && keepOrder) appsStale = true;
+                if (s != null && keepOrder) appsStale = true;
                 setStatusItems(st);
                 setDrawerItems(d);
                 if (o != null && !sheetOpen) setOthers(o);

@@ -574,7 +574,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   what the first top button opens, Live TV or an HDMI input, even one hidden from the drawer.
   *Shelf* (Google TV and Android TV) lists those inputs after the apps, off until picked (#441): a picked one is saved
   in `Prefs.shelf` by its key ("live", "hdmi1"; `ShelfKeys`) and shows as its white icon and name on a dark card
-  (`HomeApps.inputTile`). The TV's inputs are read for the shelf only while the saved list names one.
+  (`HomeApps.inputTile`). The TV's inputs are read for the shelf only while the saved list names one; then every
+  reload compares them with what the shelf last read (`HomeApps.shelfInputsChanged`) and reads the shelf alone again
+  when a name or an icon changed, which mostly happens while another app or the input itself is in front.
 - *At power-on* (Home Settings, `Prefs.powerOn()`: `tv`, the default, `home` or `live`; #396, #346) acts only after a
   full start, never on a wake from standby. `HomeActivity` keeps the uptime of the first time the home screen came up
   in this start (`HomeMode.noteHomeShown`, the file `home-shown` with `Settings.Global.BOOT_COUNT`). `live`: 10 s later,

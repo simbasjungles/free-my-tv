@@ -180,8 +180,8 @@ final class HomeApps {
     private static final Map<String, Bitmap> TILES = new HashMap<>();   // key → ready card
     private static final Map<String, Bitmap> INPUT_TILES = new HashMap<>();   // input key → its card on the shelf
     private static final Map<String, String> INPUT_DRAWN = new HashMap<>();   // input key → the icon and name on that card
-    /** The saved shelf names an input (Settings > Shelf): the home screen reads the shelf again when the inputs change. */
-    static volatile boolean shelfWantsInputs;
+    /** The TV's inputs as the shelf last read them (each one's key, icon and name); null while the saved shelf names none. */
+    private static volatile String shelfInputs;
     private static final Map<String, Bitmap> LOGOS = new HashMap<>();   // key → colored logo with no background
 
     /**
@@ -201,9 +201,10 @@ final class HomeApps {
         // are read only then, never for a shelf of apps.
         boolean wanted = false;
         for (String key : keys) wanted |= !launches.containsKey(key) && ShelfKeys.mayBeInput(key);
-        shelfWantsInputs = wanted;
+        List<Item> listed = wanted ? allInputs(c) : new ArrayList<>();
+        shelfInputs = wanted ? inputsRead(listed) : null;
         Map<String, Item> inputs = new HashMap<>();
-        if (wanted) for (Item it : allInputs(c)) inputs.put(it.key, it);
+        for (Item it : listed) inputs.put(it.key, it);
         for (String pkg : ShelfKeys.resolve(keys, launches.keySet(), inputs.keySet(), maxShelf(c))) {
             Item input = inputs.get(pkg);
             if (input != null) {
@@ -234,7 +235,30 @@ final class HomeApps {
             }
             items.add(it);
         }
+        // The card of an input that left the shelf isn't kept (every MB counts on a 1 GB TV).
+        Set<String> cards = new HashSet<>();
+        for (Item it : items) if (it.kind != APP) cards.add(it.key);
+        synchronized (HomeApps.class) {
+            INPUT_TILES.keySet().retainAll(cards);
+            INPUT_DRAWN.keySet().retainAll(cards);
+        }
         return Prefs.shelfRecent() ? Recent.order(c, items) : items;
+    }
+
+    /**
+     * Off the UI thread: the shelf holds an input (Settings > Shelf) and the TV's inputs aren't as it last read them, so
+     * it's read again. A console that was turned on gives its port a name and an icon, usually while another app or
+     * that very input was in front, when the home screen wasn't listening.
+     */
+    static boolean shelfInputsChanged(Context c) {
+        String read = shelfInputs;
+        return read != null && !read.equals(inputsRead(allInputs(c)));
+    }
+
+    private static String inputsRead(List<Item> inputs) {
+        StringBuilder sb = new StringBuilder();
+        for (Item it : inputs) sb.append(it.key).append('\n').append(it.symbol).append('\n').append(it.label).append('\n');
+        return sb.toString();
     }
 
     private static String[] known(String pkg) {
