@@ -649,11 +649,12 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   (`signature|amazon`). An accessibility service binds at ~21 s of uptime and an activity it starts is on screen at
   ~22.6 s, while `BOOT_COMPLETED` reaches apps at ~60-68 s; DNS doesn't resolve yet at ~22 s. After a Home press,
   activity starts from another app wait ~5 s (the app-switch delay), from an accessibility service too. On wake from
-  standby Amazon's launcher can come to the front again: the test app's service brought it back on that window change,
-  as after Home. `am force-stop` turns an app's accessibility service off. Keys from `adb shell input keyevent` don't
-  reach the accessibility key filter, and neither do the TV remote's keys over CEC (`deviceId` -1, source `0x2000001`),
-  which reach only the app in front. CEC: the TV's `<Standby>` puts the Stick to sleep, but the Stick never sends one to
-  the TV, even with `hdmi_control_auto_device_off_enabled=1`; TV volume goes only through Amazon's Equipment Control
+  standby Amazon's launcher can come to the front again; on that window change the test app's service put its own app
+  back in front, as after Home (seen after sleeps of up to ~10 min; the one night it didn't, the service wasn't
+  running). `am force-stop` turns an app's accessibility service off. Keys from `adb shell input keyevent` don't reach
+  the accessibility key filter, and neither do the TV remote's keys over CEC (`deviceId` -1, source `0x2000001`), which
+  reach only the app in front. CEC: the TV's `<Standby>` puts the Stick to sleep, but the Stick never sends one to the
+  TV, even with `hdmi_control_auto_device_off_enabled=1`; TV volume goes only through Amazon's Equipment Control
   (`com.amazon.tv.devicecontrol`), which is unavailable with the Lite remote. A note, not a feature (nothing here sets
   it): `settings put global com.amazon.tv.oobe.RESTRICT_REMOTE_BUTTONS 1` locks Home, Alexa, the TV (guide) button and
   the app buttons (arrows, OK, Back, Menu and media keys still work), and `com.amazon.tv.oobe/.BootCompleteReceiver`
