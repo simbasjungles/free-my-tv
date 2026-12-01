@@ -493,7 +493,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `RemoteKeys` open `QuickPanelActivity`, and *Nothing* leaves the key alone (`HomeView` too, as for Hisense). On TCL's
   Android 11 the key service is off (#325), so there the row works on the home screen only. The panel is our own, over
   what's playing (a window on the left, drawn as glass since TVs turn window blur off), whose tiles open the TV's own screens
-  (TCL's Picture and Sound panels through `DISPLAY_SETTINGS` and `VIEW_SOUND_SETTINGS`; TCL Google TV 14 tested).
+  (TCL's Picture and Sound panels through `DISPLAY_SETTINGS` and `VIEW_SOUND_SETTINGS`; TCL Google TV 14 tested). On
+  Philips, Network asks for `com.android.tv.settings`'s `NetworkActivity` by name first: `WIFI_SETTINGS` opened the
+  whole settings on the 32PHG6918.
   TCL's BeyondTV (Android 9, Realtek RTD2851, build `PPR1.180610.011`) sends each remote key through
   `com.tcl.keycustomfunctionservice` (`KeyMultipleService`). This service injects the key again (the log shows
   `deviceId=-1`). The key service is on and runs in `:keys`, but it does not receive these keys. Thus Remote Buttons
