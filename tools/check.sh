@@ -23,6 +23,7 @@ if [ "$what" = all ] || [ "$what" = android ]; then
   bash tools/test-net.sh
   bash tools/test-choice.sh
   bash tools/test-cec.sh
+  bash tools/test-backup.sh
 fi
 
 if [ "$what" = all ] || [ "$what" = web ]; then

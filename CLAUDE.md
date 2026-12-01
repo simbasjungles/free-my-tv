@@ -464,6 +464,14 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   started tvlauncher at wakes on a Philips TPM171E). `Capabilities.screensaver` (`stay_on_while_plugged_in`, read once) says whether
   Android can start ours at all: that Philips stays awake and runs its own from its system UI, burn-in protection that must
   not be turned off or raced (#451); the switch's texts leave the screensaver out there, and its rows are Unavailable.
+- *Export settings* and *Import settings* (Home Settings, `Backup`; Google TV and Android TV only): the choices in
+  `Prefs` as `freemytv-settings.json` in the app's external folder, carried by `tools/settings.py <IP> pull|push` (an
+  uninstall deletes that folder; where adb can't open it, through `BackupFile`, shell only). `BackupRules` names every
+  setting the file may carry and its good values, and nothing else is written or read: never a key or token, the Now
+  Playing and Home Assistant switches, the Live TV button's input id or a running sleep timer. A new choice in `Prefs`
+  goes there, or stays out on purpose. Import makes the TV match the file, takes Remote Buttons only from the same
+  remote (`sameRemote`: the same code is another button on another brand), and then does what each row does after a
+  change (`SettingsActivity.importSettings`). Export also names what a build takes from `config.properties`.
 - Settings rows that need something this TV lacks stay, dimmed as *Unavailable*: `SettingsActivity.need` names what a
   row needs, `Capabilities.missing` says why it's missing (once per screen), and OK on the row shows it in a toast.
 - The remote's app buttons (`RemoteKeys`, `RemoteKeyService`) use each brand's key codes: they run only on TCL,

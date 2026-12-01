@@ -34,6 +34,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.util.ArrayList;
@@ -1033,7 +1034,7 @@ public class SettingsActivity extends Activity {
         /** Home Settings: language, temperature, theme, clock, my photos, sounds, top of the screen, picks, Continue
          *  Watching's apps, watch from the screensaver, Android apps, status icons, Bluetooth audio, Recent Apps, at power-on, Live TV button,
          *  burn-in protection, weather, city, forecast, now playing, Home Assistant (only on builds with its address), quotes, one row
-         *  per coin, then the small clock, the TMDB and Watchmode keys and updates (the last row). */
+         *  per coin, then the small clock, export and import settings, the TMDB and Watchmode keys and updates (the last row). */
         private static final int CLOCK_ROW = 3, PHOTOS_ROW = 4, TOP_ROW = 6, PICKS_ROW = 7, WATCH_ROW = 8,
                 SAVER_ROW = 9, ANDROID_APPS_ROW = 10, STATUS_ICONS_ROW = 11, BLUETOOTH_ROW = 12, RECENTS_ROW = 13,
                 POWER_ON_ROW = 14, LIVE_BUTTON_ROW = 15, BURN_IN_ROW = 16, WEATHER_ROW = 17, CITY_ROW = 18, FORECAST_ROW = 19,
@@ -1091,6 +1092,8 @@ public class SettingsActivity extends Activity {
             l.add("Solana");
             if (dollar()) l.add(Ui.tr("Dollar"));
             l.add(Ui.tr("Small clock"));
+            l.add(Ui.tr("Export settings"));
+            l.add(Ui.tr("Import settings"));
             l.add(Ui.tr("TMDB key"));
             l.add(Ui.tr("Watchmode key"));
             l.add(Ui.tr("Updates"));
@@ -1106,13 +1109,22 @@ public class SettingsActivity extends Activity {
             return updatesRow() - 2;
         }
 
+        /** The two Backup rows, just before the keys: OK writes or reads freemytv-settings.json. */
+        private int exportRow() {
+            return updatesRow() - 4;
+        }
+
+        private int importRow() {
+            return updatesRow() - 3;
+        }
+
         private int watchmodeRow() {
             return updatesRow() - 1;
         }
 
-        /** The small clock's row: before the TMDB and Watchmode keys, after the coins (their count varies with the dollar). */
+        /** The small clock's row: after the coins (their count varies with the dollar), before the Backup rows. */
         private int smallClockRow() {
-            return keyRow() - 1;
+            return exportRow() - 1;
         }
 
         /** A key's row: "Not set", or the key's last 4 characters (all that's ever shown of it). */
@@ -1211,6 +1223,8 @@ public class SettingsActivity extends Activity {
                         : HomeData.unitUsd(k) ? Ui.tr("On, in dollars") : Ui.tr("On");
             }
             v[smallClockRow()] = onOff(Prefs.cornerClock());
+            v[exportRow()] = "›";
+            v[importRow()] = "›";
             v[v.length - 3] = keyValue(Recs.key());
             v[v.length - 2] = keyValue(Recs.watchmodeKey());
             v[v.length - 1] = updatesValue();
@@ -1291,6 +1305,62 @@ public class SettingsActivity extends Activity {
                 }
             }
             return whyRows[i];
+        }
+
+        /** OK on Export settings: writes the file and says where it is. */
+        private void exportSettings() {
+            Context c = getContext().getApplicationContext();
+            new Thread(() -> {   // the file is synced to the flash, which can take a moment on a slow TV
+                int n = Backup.export(c);
+                handler.post(() -> say(n < 0 ? Ui.tr("Couldn't save the settings.")
+                        : Ui.trf("Saved {n} settings. Take the file with tools/settings.py.", "n", n)));
+            }, "export-settings").start();
+        }
+
+        /** OK on Import settings: asks first, since it changes what the screens show right now. */
+        private void askImport() {
+            File f = Backup.file(getContext());
+            if (!f.isFile()) {
+                say(Ui.tr("There is no settings file. Export first, or send one with tools/settings.py."));
+                return;
+            }
+            AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(Ui.tr("Import settings"))
+                    .setMessage(Ui.tr("Replace your choices with the ones in the settings file? Keys and photos stay as they are."))
+                    .setPositiveButton(Ui.tr("Import"), (d, which) -> importSettings())
+                    .setNegativeButton(Ui.tr("Cancel"), null)
+                    .show();
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();   // one stray OK keeps what is there
+        }
+
+        /** The file is read on a worker thread; its choices are applied here, followed by what each row does after a change. */
+        private void importSettings() {
+            Context c = getContext().getApplicationContext();
+            new Thread(() -> {
+                JSONObject file = Backup.read(Backup.file(c));
+                handler.post(() -> {
+                    boolean icons = Prefs.statusIcons(), recent = Prefs.shelfRecent();
+                    int n = Backup.apply(c, file);
+                    if (n >= 0) {
+                        HomeData.get(c).settingsChanged();
+                        SleepOverlay.update(c);   // the pill's place, glass and language
+                        if (Prefs.statusIcons() && !icons) requestBluetooth();
+                        if (recent && !Prefs.shelfRecent()) Recent.clear(c);   // back to "My order": the list goes, as from its row
+                        watchPickPending = true;   // Continue Watching may have come on: its permission, as from its row
+                        commitWatch();
+                        whyRows = null;   // the Quotes widget may have changed, and the language
+                    }
+                    say(n < 0 ? Ui.tr("That isn't a Free My TV settings file.") : Ui.trf("Restored {n} settings.", "n", n));
+                    invalidate();
+                    spoken.focusMoved();
+                });
+            }, "import-settings").start();
+        }
+
+        private void say(String text) {
+            if (whyToast != null) whyToast.cancel();
+            whyToast = Toast.makeText(getContext(), text, Toast.LENGTH_LONG);
+            whyToast.show();
         }
 
         /** OK on an unavailable row: a toast says why; false if it isn't unavailable. */
@@ -1548,7 +1618,7 @@ public class SettingsActivity extends Activity {
                 return;
             }
             int row = pickScroll + focus;
-            if (row == smallClockRow()) {   // before the TMDB and Watchmode keys
+            if (row == smallClockRow()) {   // after the coins, before the Backup rows
                 Prefs.setCornerClock(!Prefs.cornerClock());
                 spoken.focusMoved();   // TalkBack reads the row's new value
                 return;
@@ -1635,7 +1705,7 @@ public class SettingsActivity extends Activity {
                     return;
                 case QUOTES_ROW: Prefs.setQuotes(!Prefs.quotes()); break;
                 default:
-                    if (row >= keyRow() || !Prefs.quotes()) return;   // the keys and Updates act on OK only
+                    if (row >= exportRow() || !Prefs.quotes()) return;   // Backup, the keys and Updates act on OK only
                     int coin = row - COIN_ROWS;
                     // A coin row has three values: Off, on in the TV's currency, on in dollars (#486). Dollars are not
                     // offered where the card is in dollars already, and never on the dollar row.
@@ -2629,6 +2699,8 @@ public class SettingsActivity extends Activity {
                     ? Ui.tr("Only after a full start, not from standby.")
                     : screen == HOME_SETTINGS && from + focus == BURN_IN_ROW
                     ? Ui.tr("For OLED TVs: the screen shifts a few pixels every 90 seconds.")
+                    : screen == HOME_SETTINGS && from + focus == exportRow() ? Ui.tr("OK saves your choices to a file. No keys go in it.")
+                    : screen == HOME_SETTINGS && from + focus == importRow() ? Ui.tr("OK restores your choices from that file.")
                     : screen == HOME_SETTINGS && (from + focus == keyRow() || from + focus == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
                     : screen == HOME_SETTINGS && from + focus == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
@@ -2711,6 +2783,12 @@ public class SettingsActivity extends Activity {
                 openPhotoSources();
             } else if (screen == HOME_SETTINGS && pickScroll + focus == PHOTOS_ROW) {
                 askRemovePhotos();
+                return;
+            } else if (screen == HOME_SETTINGS && pickScroll + focus == exportRow()) {
+                exportSettings();
+                return;
+            } else if (screen == HOME_SETTINGS && pickScroll + focus == importRow()) {
+                askImport();
                 return;
             } else if (screen == HOME_SETTINGS && pickScroll + focus == updatesRow()) {
                 updateNow();
