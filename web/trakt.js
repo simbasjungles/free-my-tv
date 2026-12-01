@@ -14,8 +14,8 @@ var Trakt = (function () {
   // As on Android: watchlist titles and recommendations read per kind, and the shows watched most recently whose next
   // episode is looked up (one request each).
   var WATCHLIST_MAX = 12, RECOMMENDED_MAX = 10, UP_NEXT_SHOWS = 8;
-  // Trakt's sync lists come in pages: 100 by default, 250 at most however many are asked (a long history was cut at
-  // its first 100). Every page is read, up to PAGES_MAX.
+  // Trakt's sync lists come in pages: 100 by default, 250 at most however many are asked, and it may apply fewer than
+  // asked (a long history was cut at its first 100). Every page is read, up to PAGES_MAX.
   var PAGE = 250, PAGES_MAX = 40;
   var state = {code: '', url: '', message: ''}, busy = false, listeners = [];
 
@@ -42,7 +42,7 @@ var Trakt = (function () {
     return out;
   }
 
-  /** One request: done(status, json or null); 0 when it never answered. */
+  /** One request: done(status, json or null, pages); 0 when it never answered. pages: Trakt's page count, 0 unknown. */
   function send(method, path, body, token, done) {
     var x = new XMLHttpRequest(), over = false;
     x.open(method, API + path, true);
@@ -54,11 +54,12 @@ var Trakt = (function () {
     x.onreadystatechange = function () {
       if (x.readyState !== 4 || over) return;
       over = true;
-      var json = null;
+      var json = null, pages = 0;
       try { json = x.responseText ? JSON.parse(x.responseText) : null; } catch (e) {}
-      done(x.status, json);
+      try { pages = parseInt(x.getResponseHeader('X-Pagination-Page-Count'), 10) || 0; } catch (e2) {}
+      done(x.status, json, pages);
     };
-    x.ontimeout = x.onerror = function () { if (!over) { over = true; done(0, null); } };
+    x.ontimeout = x.onerror = function () { if (!over) { over = true; done(0, null, 0); } };
     x.send(body ? JSON.stringify(body) : null);
   }
 
@@ -73,7 +74,11 @@ var Trakt = (function () {
 
   // MARK: - Sign in and out
 
-  /** Asks Trakt for a code (state.code, to type at state.url), then waits for it; an expired code makes a new one. */
+  /**
+   * Asks Trakt for a code (state.code, to type at state.url), then waits for it. As on Android, a code that expired
+   * (10 minutes) ends it with a message, and OK asks for a new one: asking again by itself would keep a TV left on
+   * that screen calling Trakt every 5 seconds for as long as it's on.
+   */
   function signIn() {
     if (!ID || busy || signedIn()) return;
     busy = true;
@@ -93,9 +98,10 @@ var Trakt = (function () {
       state.url = String(start.verification_url || 'https://trakt.tv/activate').replace(/^https?:\/\//, '');
       changed();
       var interval = Math.max(5, start.interval || 5) * 1000, until = Date.now() + (start.expires_in || 600) * 1000;
+      function stop(message) { busy = false; state.code = ''; state.message = message; changed(); }
       (function poll() {
         if (!busy) return;   // signed out (or cancelled) meanwhile
-        if (Date.now() > until) { busy = false; signIn(); return; }
+        if (Date.now() > until) { stop(tr('The code expired. Press OK for a new one.')); return; }
         setTimeout(function () {
           send('POST', '/oauth/device/token', {code: start.device_code, client_id: ID, code_verifier: verifier}, '', function (s, t) {
             if (!busy) return;
@@ -112,9 +118,11 @@ var Trakt = (function () {
               return;
             }
             if (s === 429) interval += 1000;   // slow down
-            if (s === 418) { busy = false; state.code = ''; state.message = tr('Sign-in declined on Trakt.'); changed(); return; }
-            if (s === 410) until = 0;   // expired: a new code
-            poll();   // 400: not typed yet
+            if (s === 418) { stop(tr('Sign-in declined on Trakt.')); return; }
+            if (s === 410) until = 0;   // expired
+            // Trakt doesn't know the code, or it was used already: waiting won't change that.
+            if (s === 404 || s === 409) { stop(trf("Couldn't sign in: {error}", {error: 'HTTP ' + s})); return; }
+            poll();   // 400: not typed yet (and no answer or a busy server: the next one may come)
           });
         }, interval);
       })();
@@ -166,18 +174,27 @@ var Trakt = (function () {
   function get(path, done) {
     token(function (err, access) {
       if (err) { done(err); return; }
-      send('GET', path, null, access, function (s, json) { done(s === 200 ? null : new Error('Trakt returned HTTP ' + s), json); });
+      send('GET', path, null, access, function (s, json, pages) { done(s === 200 ? null : new Error('Trakt returned HTTP ' + s), json, pages); });
     });
   }
 
-  /** Every page of a sync list; done(error, items), the error only when the first page failed. */
+  /**
+   * Every page of a sync list; done(error, items): with an error, the items are the pages that came before it. The last
+   * page is the one Trakt's page count names, not the first short one: Trakt may apply a smaller limit than asked.
+   * Where the browser hides that header, a page shorter than the first ends it, or an empty one, or the same page
+   * again (a list that isn't paged).
+   */
   function getAll(path, done) {
-    var all = [], page = 1, sep = path.indexOf('?') >= 0 ? '&' : '?';
+    var all = [], page = 1, size = 0, last = '', sep = path.indexOf('?') >= 0 ? '&' : '?';
     (function one() {
-      get(path + sep + 'limit=' + PAGE + '&page=' + page, function (err, a) {
-        if (err || !a) { done(page === 1 ? err || new Error('empty') : null, all); return; }
+      get(path + sep + 'limit=' + PAGE + '&page=' + page, function (err, a, pages) {
+        if (err || !(a instanceof Array)) { done(err || new Error('Trakt returned no list'), all); return; }
+        var head = a.length ? JSON.stringify(a[0]) : '';
+        if (!a.length || head === last) { done(null, all); return; }
+        last = head;
+        if (page === 1) size = a.length;
         all = all.concat(a);
-        if (a.length < PAGE || ++page > PAGES_MAX) { done(null, all); return; }
+        if ((pages ? page >= pages : a.length < size) || ++page > PAGES_MAX) { done(null, all); return; }
         one();
       });
     })();
@@ -196,7 +213,7 @@ var Trakt = (function () {
   /**
    * done(error, lists): {watched: {key: true}, progress: [{key, season, episode, paused}], watchlistMovies,
    * watchlistShows, recommendedMovies, recommendedShows: [keys], activity}. One part failing leaves the others, as on
-   * Android; the watched titles failing fails the whole (the picks would bring back what was seen).
+   * Android; the watched titles failing (any page of them) fails the whole: the picks would bring back what was seen.
    */
   function lists(done) {
     var out = {watched: {}, progress: [], watchlistMovies: [], watchlistShows: [], recommendedMovies: [], recommendedShows: [], activity: ''};
@@ -245,8 +262,9 @@ var Trakt = (function () {
     }
     // The watchlist, newest first (every page, then the first WATCHLIST_MAX).
     function listed(path, type, into, max, next) {
-      (path.indexOf('/sync/') === 0 ? getAll : get)(path, function (err, a) {
-        a = !err && a ? a.slice() : [];
+      var paged = path.indexOf('/sync/') === 0;
+      (paged ? getAll : get)(path, function (err, a) {
+        a = a instanceof Array && (paged || !err) ? a.slice() : [];   // a watchlist page failing leaves the ones before it
         if (a.length && a[0].listed_at) a.sort(byDate('listed_at'));
         for (var i = 0; i < a.length && into.length < max; i++) {
           var k = key(a[i], type);
