@@ -1262,12 +1262,13 @@ public class SettingsActivity extends Activity {
             new Thread(() -> {
                 JSONObject file = Backup.read(Backup.file(c));
                 handler.post(() -> {
-                    boolean icons = Prefs.statusIcons();
+                    boolean icons = Prefs.statusIcons(), recent = Prefs.shelfRecent();
                     int n = Backup.apply(c, file);
                     if (n >= 0) {
                         HomeData.get(c).settingsChanged();
                         SleepOverlay.update(c);   // the pill's place, glass and language
                         if (Prefs.statusIcons() && !icons) requestBluetooth();
+                        if (recent && !Prefs.shelfRecent()) Recent.clear(c);   // back to "My order": the list goes, as from its row
                         watchPickPending = true;   // Continue Watching may have come on: its permission, as from its row
                         commitWatch();
                         whyRows = null;   // the Quotes widget may have changed, and the language
