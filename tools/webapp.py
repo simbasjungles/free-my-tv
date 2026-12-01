@@ -78,6 +78,8 @@ def read_config(path):
         'clockFormat': values.get('clock_format', '').strip() if values.get('clock_format', '').strip() in ('24', '12') else 'auto',
         # Optional: the person's RPDB key (ratingposterdb.com): the picks' posters with their IMDb, Metacritic and Rotten Tomatoes scores.
         'rpdbKey': values.get('rpdb_key', '').strip(),
+        # Trakt (Home Settings > Trakt): only the Client ID of the person's own API app; no secret (device code with PKCE).
+        'traktClientId': values.get('trakt_client_id', '').strip(),
     }
 
 

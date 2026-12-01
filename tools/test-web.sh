@@ -6,3 +6,4 @@ node tests/WebMazeTest.js
 node tests/WebServicesTest.js
 node tests/WebPrimeTest.js
 node tests/WebTvPlusTest.js
+node tests/WebTraktTest.js
