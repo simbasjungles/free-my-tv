@@ -236,9 +236,15 @@ Developer Mode; Samsung's home screen stays. Two ways:
    *Home button* (`samsung_home_button=true` in their own build, then Home Settings, `Prefs.homeReturns`;
    `TV.canReturnHome`, not Tizen 2) brings Free My TV back when Home is pressed in an app opened from it: no app may
    take Samsung's Home key, so `watchBack` asks the TV's own server (`GET 127.0.0.1:8001/api/v2/applications/<id>`,
-   `visible`) every 0.4 s while that app is in front, and once it isn't (twice in a row), `comeBack` opens Free My TV
-   as an app control. It can't tell Home from anything else that takes the screen (another input, an app opened by
-   voice or from a phone). Tested on a 2023 QN55Q60C (Tizen 9.0). What it needs: `background-support="enable"`
+   `visible`) while that app is in front, and once it isn't (twice in a row), `comeBack` opens Free My TV
+   as an app control. A hidden page's timers fire once a second, so the second reading is asked from the first one's
+   answer (about 30 ms): HBO Max and Disney+ read "not visible" for one second at the Home press, then "visible" again
+   behind Smart Hub (a 2024 QN55S90D, Tizen 9.0, #566). The start of `com.samsung.tv.homeupdateview` in
+   `getAppsContext()` (Smart Hub's view, up for a few seconds at each Home press there; not a documented name) brings
+   it back too, the only sign for apps the server never calls visible (every Developer Mode app on a 2024 QN85CD,
+   #567: the questions stop after 50, that watch goes on). `tests/WebHomeButtonTest.js` runs it on a stand-in TV. It
+   can't tell Home from anything else that takes the screen (another input, an app opened by voice or from a phone).
+   Tested on a 2023 QN55Q60C (Tizen 9.0) and those two. What it needs: `background-support="enable"`
    (without it the page freezes once hidden, and nothing is asked), the manifest's `<tizen:app-control>` with
    `reload="disable"` (without it the page loads again: 2 to 5 s instead of 0.8), and the app's Smart Hub number.
    The two manifest pieces go in only with that setting (`manifest_for` in `tizen/build.py`), never in the release,
