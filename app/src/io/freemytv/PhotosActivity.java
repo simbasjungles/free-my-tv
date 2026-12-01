@@ -224,7 +224,7 @@ public class PhotosActivity extends Activity {
             return null;
         }
 
-        /** `f` scaled to cover w × h (the cell crops it), in RGB_565: a third of the memory, and no alpha to keep. */
+        /** `f` scaled to cover w × h and cut to it, in RGB_565: half the memory, and no alpha to keep. */
         private static Bitmap decodeCover(File f, int w, int h) {
             try {
                 BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -240,10 +240,15 @@ public class PhotosActivity extends Activity {
                 }
                 Bitmap src = BitmapFactory.decodeFile(f.getPath(), o);
                 if (src == null) return null;
-                float s = Math.max((float) w / src.getWidth(), (float) h / src.getHeight());
-                if (s >= 0.95f) return src;
-                Bitmap out = Bitmap.createScaledBitmap(src, Math.max(1, Math.round(src.getWidth() * s)),
-                        Math.max(1, Math.round(src.getHeight() * s)), true);
+                // Only the middle the cell shows: a portrait's or a panorama's whole picture was 2 to 3 times as big,
+                // and on a 4K UI 15 of them didn't fit in the cache, which then evicted what's on screen in a loop.
+                float s = Math.min(1f, Math.max((float) w / src.getWidth(), (float) h / src.getHeight()));
+                if (s >= 0.95f) s = 1f;
+                int cw = Math.min(src.getWidth(), Math.round(w / s)), ch = Math.min(src.getHeight(), Math.round(h / s));
+                if (s == 1f && cw == src.getWidth() && ch == src.getHeight()) return src;
+                Matrix m = new Matrix();
+                m.setScale(s, s);
+                Bitmap out = Bitmap.createBitmap(src, (src.getWidth() - cw) / 2, (src.getHeight() - ch) / 2, cw, ch, m, true);
                 if (out != src) src.recycle();
                 return out;
             } catch (RuntimeException | OutOfMemoryError e) {
