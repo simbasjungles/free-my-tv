@@ -14,7 +14,8 @@ import android.view.KeyEvent;
  * reaches an app's window; only the accessibility service's key filter (RemoteKeyService) sees it.
  * On Vestel TVs and Formovie (Xiaomi) projectors the Netflix button is ours: the system opens Netflix itself (a
  * global key, after the filter). On Vestel, YouTube, Prime Video and Google Play too: TV_INPUT_COMPOSITE_1,
- * TV_INPUT_COMPONENT_1 and _2, which MediaTek's hot-key receiver turns into those apps.
+ * TV_INPUT_COMPONENT_1 and _2, which MediaTek's hot-key receiver turns into those apps, and keeps doing until an
+ * app is picked.
  * On KTC TVs (NextStar) only the Tabii button is ours, a global key too: the TV's hot-key receiver opens Tabii with it.
  * On Sony TVs, the app buttons (and the Google Play button of older remotes) are global keys for Sony's own receiver;
  * the filter sees them first, the same way.

@@ -423,8 +423,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   global key (`dumpsys window policy` lists them) that the key filter sees first, and its YouTube button to
   `KEYCODE_TV_INPUT_COMPOSITE_1` (scan code 484), another global key, for MediaTek's hot-key receiver, which opens
   YouTube on the key's release; its Prime Video and Google Play buttons are `KEYCODE_TV_INPUT_COMPONENT_1` (scan code
-  240) and `_2` (376) for the same receiver, left to it ("Vestel default") until an app is picked. The stock lists
-  needed no Vestel entries.
+  240) and `_2` (376) for the same receiver. That receiver stays on, so all three are left to it ("Vestel default")
+  until an app is picked: one remote was read, and nothing changes on another Vestel-made TV. The stock lists needed
+  no Vestel entries.
   KTC (NextStar; MediaTek, Google TV 14 tested) maps its Tabii button to `KEYCODE_BUTTON_8`, also a global key, which
   KTC's own hot-key receiver would open Tabii with; its Netflix, YouTube and Prime Video buttons stay with the system.
   Sony (BRAVIA VH22, Android TV 12 tested) sends `KEYCODE_BUTTON_9` for its BRAVIA CORE, Disney+, Prime Video,

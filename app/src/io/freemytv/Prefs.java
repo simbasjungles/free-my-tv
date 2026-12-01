@@ -32,7 +32,11 @@ final class Prefs {
     static final String QUICK_PANEL = HomeMode.PKG + "#panel";
     /** The Netflix button on Vestel TVs and Formovie projectors: STEM_1, which the TV hands to its Netflix key receiver (dumpsys window policy). */
     static final int KEY_STEM_NETFLIX = KeyEvent.KEYCODE_STEM_1;
-    /** Vestel's YouTube button: TV_INPUT_COMPOSITE_1, a global key MediaTek's hot-key receiver turns into YouTube. */
+    /**
+     * Vestel's YouTube button: TV_INPUT_COMPOSITE_1, a global key MediaTek's hot-key receiver turns into YouTube. That
+     * receiver stays on in our mode, so the key is left to it until an app is picked: only one remote was read, and on
+     * another Vestel-made TV the same code may be another button.
+     */
     static final int KEY_VESTEL_YOUTUBE = KeyEvent.KEYCODE_TV_INPUT_COMPOSITE_1;
     /** Vestel's Prime Video and Google Play buttons: the same receiver's TV_INPUT_COMPONENT_1 and _2. Left to it by default. */
     static final int KEY_VESTEL_PRIME = KeyEvent.KEYCODE_TV_INPUT_COMPONENT_1, KEY_VESTEL_PLAY = KeyEvent.KEYCODE_TV_INPUT_COMPONENT_2;
@@ -588,7 +592,7 @@ final class Prefs {
         }
         switch (keyCode) {
             case KEY_NETFLIX: case KEY_STEM_NETFLIX: return "com.netflix.ninja";
-            case KEY_YOUTUBE: case KEY_VESTEL_YOUTUBE: return "com.google.android.youtube.tv";
+            case KEY_YOUTUBE: return "com.google.android.youtube.tv";
             case KEY_PRIME: return "com.amazon.amazonvideo.livingroom";
             case KEY_TCL_CHANNEL: return "";
             case KEY_TCL_SETTINGS: return "com.android.tv.settings";   // TV Settings, as from our home screen (#289)
