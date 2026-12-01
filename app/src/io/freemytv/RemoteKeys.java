@@ -38,6 +38,11 @@ final class RemoteKeys {
 
     /** Some TCL remotes (BT_RC833) send TCL's own YouTube key instead of BUTTON_3: the same button. */
     private static final int KEY_YOUTUBE_TCL = 4065;
+    /**
+     * TCL's Android 11 (Smart TV Pro, remote TCL_RC902V) sends its Settings button as TCL's own TCL_SET (Linux key 233)
+     * instead of NOTIFICATION (#552): the same button, the same Remote Buttons row.
+     */
+    static final int KEY_SETTINGS_TCL = 4077;
     /** KeyEvent.KEYCODE_VIDEO_APP_1 to _8 (API 28): numbers here, since minSdk is 26. */
     private static final int KEYCODE_VIDEO_APP_1 = 289, KEYCODE_VIDEO_APP_8 = 296;
 
@@ -141,7 +146,8 @@ final class RemoteKeys {
             }
             return true;   // its key-up too, as for the app keys
         }
-        int keyCode = TCL && e.getKeyCode() == KEY_YOUTUBE_TCL ? Prefs.KEY_YOUTUBE : e.getKeyCode();
+        int keyCode = TCL && e.getKeyCode() == KEY_YOUTUBE_TCL ? Prefs.KEY_YOUTUBE
+                : TCL && e.getKeyCode() == KEY_SETTINGS_TCL ? Prefs.KEY_TCL_SETTINGS : e.getKeyCode();
         if (JVC_SKYWORTH) {
             if (SkyworthRemote.settings(keyCode)) keyCode = Prefs.KEY_JVC_SETTINGS;
             else if (SkyworthRemote.shortcut(keyCode, e.getScanCode())) keyCode = Prefs.KEY_JVC_SHORTCUT;

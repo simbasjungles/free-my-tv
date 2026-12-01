@@ -484,7 +484,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   launcherx's dashboard, off in our mode, so it opens TV Settings by default, and the apps button our All Apps; the
   app buttons keep working through that receiver until an app is picked (*Philips default*).
   TCL's Settings button sends `KEYCODE_NOTIFICATION`, which only Google TV's home app (launcherx, off in our mode)
-  answers with its quick settings panel. It is a *Remote Buttons* row (`Prefs.KEY_TCL_SETTINGS`) whose default is TV
+  answers with its quick settings panel (TCL's Android 11 with the RC902V remote sends TCL's own 4077, `TCL_SET`, Linux
+  key 233: `RemoteKeys.KEY_SETTINGS_TCL`, the same row, #552). It is a *Remote Buttons* row (`Prefs.KEY_TCL_SETTINGS`) whose default is TV
   Settings (`com.android.tv.settings`, as #289 does from the home screen); its choice `Prefs.QUICK_PANEL` makes
   `RemoteKeys` open `QuickPanelActivity`, and *Nothing* leaves the key alone (`HomeView` too, as for Hisense). On TCL's
   Android 11 the key service is off (#325), so there the row works on the home screen only. The panel is our own, over
