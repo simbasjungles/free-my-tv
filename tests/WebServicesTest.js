@@ -21,9 +21,23 @@ var TITLES = {
   4: {title: 'Inside Prime Video', flatrate: [PROVIDERS[4]]}
 };
 
-/** data.js with a TMDB key, a TV in France with `apps`, and TMDB answering from the tables above. */
-function run(apps, stored) {
+/*
+ * The picks turn with the hour (Data.picks starts further into the list each hour), so data.js gets a clock that
+ * stands still: with the real one, the two picks below came in the other order every second hour.
+ */
+var NOON = Date.UTC(2026, 10, 30, 12), HOUR = 3600000;
+
+/** data.js with a TMDB key, a TV in France with `apps`, TMDB answering from the tables above, and the time `at`. */
+function run(apps, stored, at) {
   var requests = [], timers = [];
+  at = at || NOON;
+  function Clock(a, b, c, d, e, f, g) {
+    if (!arguments.length) return new Date(at);
+    return arguments.length === 1 ? new Date(a) : new Date(a, b, c === undefined ? 1 : c, d || 0, e || 0, f || 0, g || 0);
+  }
+  Clock.now = function () { return at; };
+  Clock.UTC = Date.UTC;
+  Clock.parse = Date.parse;
   function XHR() {}
   XHR.prototype.open = function (method, url) { this.url = url; };
   XHR.prototype.setRequestHeader = function () {};
@@ -61,7 +75,8 @@ function run(apps, stored) {
     tr: function (s) { return s; },
     trf: function (s, v) { return s.replace(/\{(\w+)\}/g, function (all, k) { return v[k]; }); },
     plural: function (s) { return s; },
-    XMLHttpRequest: XHR
+    XMLHttpRequest: XHR,
+    Date: Clock
   };
   var code = fs.readFileSync(path.join(__dirname, '..', 'web', 'data.js'), 'utf8');
   vm.runInNewContext(code, sandbox, {filename: 'web/data.js'});
@@ -100,6 +115,8 @@ expect(lg.ids, '8|381|345', 'CANAL+ and its series, not its store, a channel sol
 expect(lg.types, 'flatrate', 'by subscription only');
 expect(lg.picks, 'Only on CANAL+ @canalplus (1h 40m · CANAL+); On Netflix @netflix (1h 40m · Netflix)', 'the picks and their apps');
 expect(lg.Data.appFor('canalplus').id, 'canalplus', 'the app a CANAL+ pick opens');
+expect(run([NETFLIX, YOUTUBE, {id: 'canalplus', title: 'CANAL+'}], null, NOON + HOUR).picks,
+  'On Netflix @netflix (1h 40m · Netflix); Only on CANAL+ @canalplus (1h 40m · CANAL+)', 'the same picks an hour later, the other one first');
 
 // Found by its name too, where the id says nothing (Samsung's ids are random): "myCANAL", "CANAL+", "Canal Plus".
 expect(run([NETFLIX, {id: 'AbCdEf1234.app', title: 'myCANAL'}]).services, 'netflix=Netflix,canalplus=CANAL+', 'myCANAL by name');
