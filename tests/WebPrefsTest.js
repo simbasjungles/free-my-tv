@@ -57,6 +57,11 @@ expect(prefs({clockFormat: '12'}, {clockFormat: '24'}).clockFormat(), '12', 'the
 expect(prefs({clockFormat: 'auto'}, {clockFormat: '24'}).clockFormat(), 'auto', 'Automatic picked on the TV');
 expect(prefs({clockFormat: 'noon'}).clockFormat(), 'auto', 'not a clock');
 
+// Home Settings > Small clock: off until turned on on the TV.
+expect(prefs({}).cornerClock(), false, 'no small clock until picked');
+expect(prefs({cornerClock: true}).cornerClock(), true, 'the small clock turned on');
+expect(prefs({cornerClock: 'on'}).cornerClock(), false, 'not a boolean');
+
 // hide_services is where the Picks from switches start; a switch changed on the TV wins from then on.
 var hide = {hideServices: ['netflix', 'appletv']};
 expect(prefs({}).serviceOff('netflix'), false, 'every service on without hide_services');

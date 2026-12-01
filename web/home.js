@@ -497,11 +497,27 @@
     var defs = [[own ? 'tv' : 'live_tv', own ? boxLabel() : tr('light|Live TV')], ['hdmi', tr('HDMI Inputs')], ['settings', tr('light|Settings')]];
     for (var b = 0; b < 3; b++) {
       var r = el('button', 'round' + (b === 2 ? ' last' : ''), buttons);
-      startAt(r, 1596 + 88 * b);   // the buttons sit at the end edge of the screen: the right, or the left when mirrored
       sym(defs[b][0], r);
       el('div', 'tip', r, defs[b][1]);
       hover(r, Z.TOP, 3 + b);
     }
+    buttonsRoom = -1;
+    placeButtons();
+  }
+
+  var buttonsRoom = -1;
+
+  /**
+   * The buttons sit at the end edge of the screen: the right, or the left when mirrored. Home Settings > Small clock
+   * puts the time there while the picks show (without them the big clock is on screen), and the buttons make room.
+   */
+  function placeButtons() {
+    var clock = $('smallclock'), on = Prefs.cornerClock() && !hasClass(body, 'no-picks');
+    setClass(body, 'small-clock', on);
+    var room = on ? clock.offsetWidth + 16 : 0, list = $('buttons').children;
+    if (room === buttonsRoom) return;
+    buttonsRoom = room;
+    for (var b = 0; b < list.length; b++) startAt(list[b], 1596 + 88 * b - room);
   }
 
   function renderQuotes() {
@@ -523,6 +539,7 @@
     var list = Data.picks(TAB_KIND[st.tab]);
     var holder = $('cards');
     setClass(body, 'no-picks', !list.length);
+    placeButtons();   // the small clock comes and goes with the picks
     setClass(body, 'no-key', !Data.hasKey() && !only);   // as on Android: no title or tabs that could never show anything
     setClass(body, 'shows-only', only);
     if (!Data.hasKey() && st.zone === Z.TOP && st.top < 3) st.top = 3;
@@ -609,6 +626,8 @@
     var d = new Date(), c = $('clock');
     c.firstChild.textContent = formatDate('format|h:mm', d.getTime());
     c.lastChild.textContent = formatDate('format|EEEE, MMMM d', d.getTime());
+    $('smallclock').textContent = c.firstChild.textContent;
+    placeButtons();   // 9:59 to 10:00: the small clock got wider
   }
 
   /** On the minute, so the clock never runs late (the 30-second refresh could, by up to 30 s). */
@@ -905,6 +924,8 @@
           renderClock();
           renderPanels();
         }},
+      {label: tr('Small clock'), toggle: Prefs.cornerClock(),
+        step: function () { Prefs.set('cornerClock', !Prefs.cornerClock()); placeButtons(); }},
       {label: tr('Dim'), value: dimName(),
         step: function (d) { cycle('dim', ['off', 'low', 'medium', 'high', 'auto'], Prefs.dim(), d); applyDim(); }},
       {label: tr('Screensaver'), value: saverMode() === 'clock' ? tr('Clock') : tr('Photos'),
@@ -2009,6 +2030,9 @@
   renderTop();
   applyDim();
   tickClock();
+  // Until Inter is in, the small clock has the fallback font's width: measured again then (and on every minute anyway).
+  window.addEventListener('load', placeButtons);
+  try { document.fonts.ready.then(placeButtons); } catch (e) {}
   loadApps(function () {
     renderAll();
     restInDrawer();
