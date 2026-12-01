@@ -36,6 +36,10 @@ before you do it, and let them do the taps on the TV.
   *Original* can bring it back.
 - Don't change the TV's picture, sound, network or account settings.
 - Keep the way back working: the *Original* mode and the watchdog.
+- Nothing in the manifest that is on by default is `directBootAware` or lists `COMMON_HOME`: before the first unlock
+  Android picks the Home among direct-boot-aware activities (ours would come before its FallbackHome), and CVTE boards
+  start theirs with `COMMON_HOME`, so *Original* mode started on Free My TV (#578). Such a component ships with
+  `android:enabled="false"` and the switch turns it on; `tools/test-manifest.sh` (in `tools/check.sh`) checks it.
 
 ## Installing it for someone
 
