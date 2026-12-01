@@ -923,7 +923,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   set, #355; a 2025 75UA841CPSA) and answers the same API over TLS on 3001 with the TV's own certificate, which the
   service tries after plain 3000 (#529; run against a stand-in only, no one has seen the prompt on such a TV yet).
   Icons listed there are https on that certificate: one that doesn't load falls back to our logo, then the name), and until then from
-  `getAppLoadStatus` over a list of known app ids, which shows the logo bundled in `web/icons/` where there is one, otherwise the name on the brand's color);
+  `getAppLoadStatus` over a list of known app ids, which shows the logo bundled in `web/icons/` where there is one, otherwise the name on the brand's color;
+  one app per id: a site pinned to LG's home screen is a launch point under the browser's id, and the app's own
+  `<id>_default` keeps the place, #534);
   on Samsung, `tizen.application` (`getAppsInfo`, `launch`), the `VIDEOSOURCE` property and
   `tizen.tvwindow.setSource` for the inputs, then Samsung's viewer (`org.tizen.tv-viewer`) to show them. The viewer
   plays whatever it played last, Samsung TV Plus's channels too, so Live TV tunes the antenna first (`tuneAntenna`,

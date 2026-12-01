@@ -300,5 +300,13 @@ expect(prefs({blur: 'high'}).blur(), 1, 'not a number');
 expect([0, 1, 2].map(function (b) { var w = 96 >> b; return w + 'x' + Math.round(w * 9 / 16); }).join(' '),
   '96x54 48x27 24x14', 'the canvas sizes; medium is index.html\'s 48x27');
 
+// The shelf: each saved id once, in order (an LG with a site pinned to its home screen had saved 2065 copies, #534).
+expect(prefs({}).shelf(), null, 'the default shelf until the editor is used');
+expect(prefs({shelf: []}).shelf().join(','), '', 'a shelf emptied on the TV');
+expect(prefs({shelf: ['a', 'b']}).shelf().join(','), 'a,b', 'the saved shelf');
+expect(prefs({shelf: ['b', 'a', 'b', 'b', 'c', 'a']}).shelf().join(','), 'b,a,c', 'repeats come back once, in order');
+expect(prefs({shelf: ['a', 7, null, 'b']}).shelf().join(','), 'a,b', 'only ids');
+expect(prefs({shelf: 'a'}).shelf(), null, 'a shelf that is not a list');
+
 if (failures) process.exit(1);
 console.log('WebPrefsTest: all checks passed.');
