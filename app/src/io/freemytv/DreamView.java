@@ -86,14 +86,13 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     /** The glass clock's digits, rendered once a minute in the background. */
     private static final class Glass {
         final String text;
-        final Bitmap slope, cover, shadow;
+        final Bitmap slope, shadow;
         final int x, y;
         final float inkTop, inkHeight;
 
-        Glass(String text, Bitmap slope, Bitmap cover, Bitmap shadow, int x, int y, float inkTop, float inkHeight) {
+        Glass(String text, Bitmap slope, Bitmap shadow, int x, int y, float inkTop, float inkHeight) {
             this.text = text;
             this.slope = slope;
-            this.cover = cover;
             this.shadow = shadow;
             this.x = x;
             this.y = y;
@@ -642,7 +641,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         glassShader.setFloatUniform("specular", 1);
         glassShader.setFloatUniform("alpha", alpha);
         glassShader.setFloatUniform("edgeSoft", edgeSoft(k));
-        c.drawRect(g.x, g.y, g.x + g.cover.getWidth(), g.y + g.cover.getHeight(), glassPaint);
+        c.drawRect(g.x, g.y, g.x + g.slope.getWidth(), g.y + g.slope.getHeight(), glassPaint);
     }
 
     /** Builds the glass clock's digits in the background (once a minute) and swaps them in when they're ready. */
@@ -676,8 +675,9 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     }
 
     /**
-     * The sharp rendering of the digits, the surface height (the blurred rendering: 0.5 at the edge, 1 in the middle of
-     * the strokes), its slope (for the lens and the highlight) and the shadow.
+     * The surface height (the blurred rendering of the digits: 0.5 at the edge, 1 in the middle of the strokes), its
+     * slope (for the lens and the highlight) and the shadow. The sharp rendering is only what they're made from, so it
+     * isn't kept.
      */
     private static Glass makeGlass(String text, Paint paint, float right, float top, float k) {
         Rect ink = new Rect();
@@ -688,6 +688,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         new Canvas(cover).drawText(text, pad - ink.left, pad - ink.top, paint);
         int[] px = new int[w * h];
         cover.getPixels(px, 0, w, 0, 0, w, h);
+        cover.recycle();
         int[] alpha = new int[px.length];
         for (int i = 0; i < px.length; i++) alpha[i] = (px[i] >>> 24) * 16;
         int[] height = blur(alpha, w, h, heightRadius(k), 3);
@@ -713,7 +714,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
             }
         }
         int x = Math.round(right - ink.width()) - pad, y = Math.round(top) - pad;
-        return new Glass(text, Bitmap.createBitmap(slope, w, h, Bitmap.Config.ARGB_8888), cover,
+        return new Glass(text, Bitmap.createBitmap(slope, w, h, Bitmap.Config.ARGB_8888),
                 Bitmap.createBitmap(shadow, w, h, Bitmap.Config.ARGB_8888), x, y, pad, Math.max(1, ink.height()));
     }
 
