@@ -257,7 +257,9 @@ Developer Mode; Samsung's home screen stays. Two ways:
    it back too, the only sign for apps the server never calls visible (every Developer Mode app on a 2024 QN85CD,
    #567: the questions stop after 50, that watch goes on). `tests/WebHomeButtonTest.js` runs it on a stand-in TV. It
    can't tell Home from anything else that takes the screen (another input, an app opened by voice or from a phone).
-   Tested on a 2023 QN55Q60C (Tizen 9.0) and those two. What it needs: `background-support="enable"`
+   Tested on a 2023 QN55Q60C (Tizen 9.0) and those two. A 2017 UE55MU6449 (Tizen 3.0) answers that GET with 401 from
+   the network, by every id tried (#560; from the TV itself not known yet): a 401 or 403 ends the watch with a console
+   warning (Web Inspector, step 7). What it needs: `background-support="enable"`
    (without it the page freezes once hidden, and nothing is asked), the manifest's `<tizen:app-control>` with
    `reload="disable"` (without it the page loads again: 2 to 5 s instead of 0.8), and the app's Smart Hub number.
    The two manifest pieces go in only with that setting (`manifest_for` in `tizen/build.py`), never in the release,
