@@ -157,6 +157,23 @@ expect(t.back.length, 0, 'an app the server does not know: left alone');
 expect(t.watching(), false, 'and nothing is watched');
 expect(t.asked, 1, 'asked once');
 
+// An app the server never calls visible, in front or not (one installed in Developer Mode on a 2024 QN85CD): the
+// server is left alone after 50 questions, and Smart Hub's view alone brings the home screen back.
+var NUVIO = 'NuvioTV001.NuvioTV';
+t = open({server: function () { return false; }, homeView: function (now) { return now >= 300000 && now < 303000; }}, NUVIO, 290);
+expect(t.back.length, 0, 'never visible, no Home press: the film stays');
+expect(t.asked, 50, 'the server is left alone after 50 questions');
+expect(t.watching(), true, 'Smart Hub is still watched');
+t.run(310000);
+expect(t.back.length, 1, 'never visible: Smart Hub coming up brings the home screen back');
+expect(t.back[0] >= 300000 && t.back[0] <= 301100, true, 'within a second of it (' + t.back[0] + ')');
+expect(t.asked, 50, 'and the server was not asked again');
+t = open({server: function () { return false; }, homeView: function (now) { return now >= 8000 && now < 11000; }}, NUVIO, 30);
+expect(t.back.length, 1, 'never visible, Home pressed in the first seconds: back');
+t = open({server: function () { return false; }, homeView: function () { return null; }}, NUVIO, 120);
+expect(t.back.length, 0, 'never visible and no list of running apps: nothing comes back');
+expect(t.watching(), false, 'and the watch ends');
+
 // The app never took the screen: nothing comes back, and the watch ends by itself.
 t = open({opens: false, server: function () { return false; }}, HBO, 60);
 expect(t.back.length, 0, 'an app that never opened: nothing comes back');
