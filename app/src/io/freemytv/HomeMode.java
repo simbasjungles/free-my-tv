@@ -1680,7 +1680,8 @@ final class HomeMode {
 
     private static void restoreScreensaver(Adb adb, JSONObject s) throws IOException {
         // screensaver=false: the TV kept its own, so only ours (set before that) gives way, not one picked meanwhile.
-        if (!Config.SCREENSAVER && !adb.shell("settings get secure screensaver_components").contains(PKG + "/")) return;
+        // Fire TV: Free My TV mode never sets ours there (nor records Amazon's), so Original only undoes an old version's.
+        if ((!Config.SCREENSAVER || AMAZON) && !adb.shell("settings get secure screensaver_components").contains(PKG + "/")) return;
         String saver = safeComponents(s.optString("originalScreensaver", ""));
         if (saver.isEmpty()) adb.shell("settings delete secure screensaver_components");
         else adb.shell("settings put secure screensaver_components '" + saver + "'");
