@@ -2056,6 +2056,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         drawerInputs = inputs;
         drawerBt = bt;
         drawerHome = home;
+        int was = drawerIndex;
         if (focusKey != null) {   // a group that comes or goes before the focused tile must not move the focus to another one
             for (int i = 0; i < list.size(); i++) if (list.get(i).key.equals(focusKey)) { drawerIndex = i; break; }
         }
@@ -2068,6 +2069,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
             drawerIndex = Math.min(drawerIndex, Math.max(0, list.size() - 1));
             retarget(true);
+        } else if (drawerIndex != was) {
+            retarget(false);   // same size, the focused tile moved (two speakers swapped): the highlight follows what OK acts on
         }
         layoutDrawer();
         if (!same) drawerDirty = true;
