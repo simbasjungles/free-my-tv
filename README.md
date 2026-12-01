@@ -169,7 +169,7 @@ The first values come from `config.properties`, created by the first build (Goog
 | `open_in_nuvio` | The same, in [Nuvio](https://nuvio.tv/) (`com.nuvio.tv`, or `com.nuvio.app` from Google Play). With both apps on the TV and both lines `true`, Nuvio opens. Google TV only | `false` |
 | `language` | `auto` (follows the TV), or a language with a [translation](#translations) (`en`, `pt`, `es`, `de`, `ru`, `fr`, `ja`…) | `auto` |
 | `show_crypto` | Show Binance crypto prices on home and screensaver | `true` |
-| `currency` | Crypto prices in `USD`, `EUR`, `BRL`… | `USD` |
+| `currency` | Crypto prices in `USD`, `EUR`, `BRL`…; on Google TV and Android TV, each coin's row in *Home Settings* can also be *On, in dollars*, to show that coin in dollars while the rest stay in your currency | `USD` |
 | `temperature` | `C`, `F` or `auto` | `auto` |
 | `theme` | `auto` (dark from sunset to sunrise), `light` or `dark` | `auto` |
 | `disable_assistant` | Also turn off Google Assistant | `false` |

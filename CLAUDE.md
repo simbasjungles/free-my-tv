@@ -348,6 +348,11 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   server (with a `plex_url`), your Immich server (with `immich_server` and its key), Trakt (with a `trakt_client_id`,
   once the person signs in on the TV) and GitHub's releases (Updates): new sources (such as Stremio) must not add
   network calls without the owner's OK.
+- Quotes (`HomeData`, Binance): one currency for the card (`Place.currency()`; converted from USDT, or dollars, where
+  Binance lists no pairs in it). On Google TV and Android TV a coin row can be in dollars on its own (#486:
+  `Prefs.coinUnit`, the row's third value in Home Settings, offered only where the card isn't in dollars already): it
+  asks for the coin's USDT pair in the same request, so no new pair or host, and a row whose unit changed shows no
+  number until its new one comes (`checkUnits`).
 - Trakt (`Trakt`, Google TV only) needs the person's own API app: `trakt_client_id` (the Client ID only: device code
   with PKCE, so no secret is built in). Until they sign in on the Picks screen, nothing talks to `api.trakt.tv`. The
   tokens stay in `:home`'s private `trakt` preferences, are never logged and never follow a redirect, and only `:home`
