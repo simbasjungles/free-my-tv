@@ -285,8 +285,6 @@ Then, in the code:
 - Build, install, have them switch on the TV, read `adb logcat -s FreeMyTV`, then have them switch back to
   *Original* once and confirm everything returned.
 
-On a TV whose firmware has `config_dreamsSupported=false` (a CVTE, for one) the screensaver can't start: the row shows Unavailable, and the README's "A TV whose firmware runs no screensavers" section has the manual firmware steps (owner's risk, no script in the repo).
-
 LG and Samsung: the web app above. Other TVs that don't run Google TV or Android TV: the way is a Google TV streamer on
 HDMI (Chromecast with Google TV, Google TV Streamer, onn 4K, NVIDIA Shield). Set Free My TV up on the streamer.
 The onn 4K Streaming Box (Amlogic S905Y4, Google TV 14 tested) ships no promo apps of its own, so `DEBLOAT` has no onn
@@ -399,9 +397,12 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   answers with the chooser, so the switch takes `stockHome` instead (Original's pick: never where launcherx is installed, nor
   while an earlier switch's work is still off, after a reinstall), without timing its Home button. The boot check does
   the same for a TV switched earlier, only for Google's `tvlauncher`, since it runs by itself (#453: `tvrecommendations`
-  started tvlauncher at wakes on a Philips TPM171E). `Capabilities.screensaver` (`stay_on_while_plugged_in`, read once) says whether
+  started tvlauncher at wakes on a Philips TPM171E). `Capabilities.screensaver` (`stay_on_while_plugged_in` and the
+  framework's `config_dreamsSupported`, each read once; `SaverRule` says which) says whether
   Android can start ours at all: that Philips stays awake and runs its own from its system UI, burn-in protection that must
-  not be turned off or raced (#451); the switch's texts leave the screensaver out there, and its rows are Unavailable.
+  not be turned off or raced (#451), and a CVTE HQS32NKHM's firmware has screensavers off for every app (#588: `dumpsys
+  power` says `mDreamsSupportedConfig=false`; a name that doesn't resolve counts as supported). The switch's texts leave
+  the screensaver out there, and its rows are Unavailable, each with its own reason. Free My TV never patches a firmware.
 - Settings rows that need something this TV lacks stay, dimmed as *Unavailable*: `SettingsActivity.need` names what a
   row needs, `Capabilities.missing` says why it's missing (once per screen), and OK on the row shows it in a toast.
 - The remote's app buttons (`RemoteKeys`, `RemoteKeyService`) use each brand's key codes: they run only on TCL,
