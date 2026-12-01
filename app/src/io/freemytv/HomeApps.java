@@ -325,10 +325,12 @@ final class HomeApps {
 
     // MARK: - Top buttons (the round ones at the top right)
 
-    static final String TOP_LIVE = "live", TOP_INPUTS = "inputs", TOP_SETTINGS = "settings", TOP_RECENTS = "recents", TOP_STORE = "store";
+    static final String TOP_LIVE = "live", TOP_INPUTS = "inputs", TOP_SETTINGS = "settings", TOP_RECENTS = "recents", TOP_STORE = "store",
+            TOP_BLUETOOTH = "bluetooth";
     static final List<String> TOP_DEFAULT = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS));
-    /** What can be a top button: the default three, and Recent Apps and App Store for whoever adds them. */
-    static final List<String> TOP_ALL = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS, TOP_RECENTS, TOP_STORE));
+    /** What can be a top button: the default three, and Recent Apps, App Store and Bluetooth for whoever adds them. */
+    static final List<String> TOP_ALL = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS, TOP_RECENTS, TOP_STORE,
+            TOP_BLUETOOTH));
     static final int MAX_TOP = TOP_ALL.size();
 
     /** The keys of the top buttons, in order (Settings > Top Buttons; by default Live TV, HDMI Inputs, Settings). */
@@ -343,7 +345,7 @@ final class HomeApps {
         return keys;
     }
 
-    /** The top buttons, ready to draw. A null context skips the store until the background app load checks it. */
+    /** The top buttons, ready to draw. A null context skips the store and Bluetooth until the background app load checks them. */
     static List<Item> topButtons(Context c) {
         List<Item> items = new ArrayList<>();
         for (String key : topButtonKeys()) {
@@ -351,6 +353,10 @@ final class HomeApps {
             if (TOP_STORE.equals(key)) {
                 item.pkg = c == null ? null : storePackage(c);
                 if (item.pkg == null) continue;   // keep the saved choice, but no dead button on the home screen
+            }
+            if (TOP_BLUETOOTH.equals(key)) {
+                item.intent = c == null ? null : bluetoothScreen(c);
+                if (item.intent == null) continue;   // the same: no button where the TV has no such screen
             }
             items.add(item);
         }
@@ -384,12 +390,34 @@ final class HomeApps {
         return launchIntent(pm, second) != null ? second : null;
     }
 
+    /** The screens that can answer the Bluetooth button, the first one the TV has wins (as the quick panel's tile). */
+    static Intent[] bluetoothScreens() {
+        return new Intent[] {
+            new Intent("com.android.tv.settings.DEVICES").setPackage("com.android.tv.settings"),
+            new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)};
+    }
+
+    /** The TV's own Bluetooth screen, by name, or null: only a system app's, so no other app can answer the button. */
+    static Intent bluetoothScreen(Context c) {
+        PackageManager pm = c.getPackageManager();
+        for (Intent intent : bluetoothScreens()) {
+            for (ResolveInfo r : pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY)) {
+                ActivityInfo a = r.activityInfo;
+                if (a == null || !a.exported) continue;
+                if (a.permission != null && c.checkSelfPermission(a.permission) != PackageManager.PERMISSION_GRANTED) continue;
+                return new Intent(intent).setComponent(new ComponentName(a.packageName, a.name));
+            }
+        }
+        return null;
+    }
+
     private static Item topButton(String key) {
         switch (key) {
             case TOP_LIVE: return action(LIVE_TV, TOP_LIVE, Ui.tr("light|Live TV"), "live_tv");
             case TOP_INPUTS: return action(INPUTS, TOP_INPUTS, Ui.tr("HDMI Inputs"), "hdmi");
             case TOP_RECENTS: return action(RECENTS, TOP_RECENTS, Ui.tr("Recent Apps"), "recents");
             case TOP_STORE: return action(APP, TOP_STORE, Ui.tr("App Store"), "store");
+            case TOP_BLUETOOTH: return action(DEVICE, TOP_BLUETOOTH, Ui.tr("Bluetooth"), "bluetooth");
             default: return action(SETTINGS, TOP_SETTINGS, Ui.tr("light|Settings"), "settings");
         }
     }

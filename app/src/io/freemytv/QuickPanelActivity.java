@@ -89,9 +89,7 @@ public class QuickPanelActivity extends Activity {
                     new Intent("com.android.tv.action.VIEW_SOUND_SETTINGS").setPackage(TV_SETTINGS),
                     new Intent(Settings.ACTION_SOUND_SETTINGS)),
             new Tile(Ui.tr("Network"), "wifi", 0xFF0A84FF, new Intent(Settings.ACTION_WIFI_SETTINGS)),
-            new Tile(Ui.tr("Bluetooth"), "bluetooth", 0xFF3F7CFF,
-                    new Intent("com.android.tv.settings.DEVICES").setPackage(TV_SETTINGS),
-                    new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)),
+            new Tile(Ui.tr("Bluetooth"), "bluetooth", 0xFF3F7CFF, HomeApps.bluetoothScreens()),
             new Tile(Ui.tr("Accessibility"), "accessibility", 0xFF30D158, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
             new Tile(Ui.tr("Settings"), "settings", 0xFF8E8E9A, new Intent(Settings.ACTION_SETTINGS)),
         };

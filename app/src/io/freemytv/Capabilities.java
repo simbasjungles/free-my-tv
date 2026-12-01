@@ -24,7 +24,8 @@ final class Capabilities {
     static final String NEED_ADB = "adb", NEED_REMOTE_BUTTONS = "remote-buttons", NEED_OVERLAY = OVERLAY,
             NEED_LIVE_TV = "live-tv", NEED_LISTENER = LISTENER, NEED_SWITCH = "switch",
             NEED_HOME_ASSISTANT = "home-assistant", NEED_APP_STORE = "app-store", NEED_SCREENSAVER = "screensaver",
-            NEED_INPUTS = "inputs", NEED_HDMI = "hdmi", NEED_LIVE_BUTTON = "live-button", NEED_BLUETOOTH = "bluetooth";
+            NEED_INPUTS = "inputs", NEED_HDMI = "hdmi", NEED_LIVE_BUTTON = "live-button", NEED_BLUETOOTH = "bluetooth",
+            NEED_BLUETOOTH_SCREEN = "bluetooth-screen";
 
     /** null where this TV has what `need` names; else why not, and what would change it, for the person to read. */
     static String missing(Context c, String need) {
@@ -59,6 +60,8 @@ final class Capabilities {
                 return Ui.tr("No inputs");
             case NEED_APP_STORE:
                 return HomeApps.storePackage(c) != null ? null : Ui.tr("This TV has no supported app store to open.");
+            case NEED_BLUETOOTH_SCREEN:
+                return HomeApps.bluetoothScreen(c) != null ? null : Ui.tr("This TV has no Bluetooth settings to open.");
             case NEED_SCREENSAVER:
                 return screensaver(c) ? null : Ui.tr("This TV stays awake, so no screensaver starts.");
             case NEED_SWITCH:   // where the switch must not run; a TV already in Free My TV mode can still go back
