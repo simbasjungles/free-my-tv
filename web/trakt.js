@@ -208,6 +208,12 @@ var Trakt = (function () {
 
   function byDate(field) { return function (x, y) { return x[field] < y[field] ? 1 : x[field] > y[field] ? -1 : 0; }; }
 
+  /** A list's items, [] for an answer that isn't a list: a throw in these callbacks would end the chain, and data.js
+   *  would wait for the picks until the app restarts. */
+  function itemsOf(a) {
+    return a instanceof Array ? a.filter(function (x) { return !!x && typeof x === 'object'; }) : [];
+  }
+
   // MARK: - Lists
 
   /**
@@ -238,7 +244,7 @@ var Trakt = (function () {
     // Movies and episodes stopped partway, newest first; one watched since it was paused is left out.
     function playback(next) {
       get('/sync/playback?limit=20', function (err, a) {
-        a = !err && a ? a.slice().sort(byDate('paused_at')) : [];
+        a = err ? [] : itemsOf(a).sort(byDate('paused_at'));
         for (var i = 0; i < a.length; i++) {
           var movie = a[i].type === 'movie', k = key(a[i], movie ? 'movie' : 'show'), ep = movie ? null : a[i].episode;
           if (!k || has(k) || (at[k] && at[k] >= a[i].paused_at)) continue;
@@ -264,7 +270,7 @@ var Trakt = (function () {
     function listed(path, type, into, max, next) {
       var paged = path.indexOf('/sync/') === 0;
       (paged ? getAll : get)(path, function (err, a) {
-        a = a instanceof Array && (paged || !err) ? a.slice() : [];   // a watchlist page failing leaves the ones before it
+        a = paged || !err ? itemsOf(a) : [];   // a watchlist page failing leaves the ones before it
         if (a.length && a[0].listed_at) a.sort(byDate('listed_at'));
         for (var i = 0; i < a.length && into.length < max; i++) {
           var k = key(a[i], type);

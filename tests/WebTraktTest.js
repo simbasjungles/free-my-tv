@@ -253,6 +253,21 @@ function paged(movies, applied, headers) {
   expect(got, 'failed', 'half a watched list is no list');
 })();
 
+// An answer that isn't a list where one is due (a proxy's page, Trakt's error object) leaves that part out: an
+// exception there would end the chain, and the picks would never be fetched again until a restart.
+(function () {
+  [{}, {error: 'x'}, 'text', [null, {type: 'movie'}]].forEach(function (odd) {
+    var p = page({traktClientId: 'CLIENT'}, {'fmtv.trakt': JSON.stringify(SIGNED_IN)}, function (r) {
+      var t = trakt(r) || '';
+      if (t.indexOf('/sync/playback') === 0 || t.indexOf('/recommendations/') === 0) return {status: 200, json: odd};
+      return paged(3, 250, true)(r);
+    }), got = 'nothing';
+    p.Trakt.lists(function (err, L) { got = err ? 'failed' : Object.keys(L.watched).length + ' watched, ' + L.progress.length + ' in progress'; });
+    p.advance(60000);
+    expect(got, '3 watched, 0 in progress', 'playback and recommendations answered ' + JSON.stringify(odd));
+  });
+})();
+
 // MARK: - The token: one renewal at a time, kept when Trakt doesn't answer
 
 (function () {
