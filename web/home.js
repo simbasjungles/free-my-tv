@@ -392,7 +392,7 @@
     var chosen = Prefs.shelf(), out = [];
     if (chosen) {
       for (var i = 0; i < chosen.length; i++) {
-        for (var j = 0; j < apps.length; j++) if (apps[j].id === chosen[i]) out.push(apps[j]);
+        for (var j = 0; j < apps.length; j++) if (apps[j].id === chosen[i]) { out.push(apps[j]); break; }   // one tile per id
       }
     } else if (WANTED.length) {
       for (var w = 0; w < WANTED.length; w++) {

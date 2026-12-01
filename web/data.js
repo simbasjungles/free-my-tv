@@ -83,7 +83,14 @@ var Prefs = (function () {
     cards: function () { var n = pick('cards', 3); return n < 3 ? 3 : n > 6 ? 6 : n; },
     /** Cartoons and anime out of the picks (Home Settings), or config.properties' hide_animation. */
     hideAnimation: function () { return pick('hideAnimation', CONFIG.hideAnimation === true) === true; },
-    shelf: function () { return pick('shelf', null); },
+    /** The shelf's app ids in order, each once (a shelf saved with repeats, #534, comes back whole), or null. */
+    shelf: function () {
+      var s = pick('shelf', null);
+      if (!(s instanceof Array)) return null;
+      var out = [];
+      for (var i = 0; i < s.length; i++) if (typeof s[i] === 'string' && out.indexOf(s[i]) < 0) out.push(s[i]);
+      return out;
+    },
     /** The shelf_apps of the build that last set the shelf, so a new one wins once over the TV's choice. */
     shelfConfig: function () { return pick('shelfConfig', ''); },
     /** The weather's city, picked on the TV (Home Settings → City), or config.properties' (or the time zone's). */

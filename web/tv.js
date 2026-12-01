@@ -721,12 +721,17 @@ var TV = (function () {
         return;
       }
       function list(res) {
-        var out = [];
+        var out = [], at = {};
         var points = res && res.launchPoints ? res.launchPoints : [];
         for (var i = 0; i < points.length; i++) {
           var p = points[i];
           if (!p.id || p.id === self || HIDDEN.test(p.id)) continue;
-          out.push({id: p.id, title: p.title || p.id, icon: p.largeIcon || p.icon || '', color: p.bgColor || p.iconColor || ''});
+          var app = {id: p.id, title: p.title || p.id, icon: p.largeIcon || p.icon || '', color: p.bgColor || p.iconColor || ''};
+          // A site pinned to LG's home screen is a launch point of the browser, under the browser's id (#534): one app
+          // per id, the app's own launch point (`<id>_default`) in its place, or the shelf fills with copies.
+          var k = '#' + p.id;
+          if (at[k] === undefined) { at[k] = out.length; out.push(app); }
+          else if (p.launchPointId === p.id + '_default') out[at[k]] = app;
         }
         return out;
       }
@@ -739,7 +744,12 @@ var TV = (function () {
         // there the list comes from the computer (webos/apps.py), built into the LG package.
         var built = (window.CONFIG && CONFIG.installedApps) || [];
         if (built.length) {
-          done(built.filter(function (a) { return a.id !== self && !HIDDEN.test(a.id); }));
+          var seen = {};
+          done(built.filter(function (a) {
+            if (a.id === self || HIDDEN.test(a.id) || seen['#' + a.id]) return false;
+            seen['#' + a.id] = true;
+            return true;
+          }));
           return;
         }
         var paired = false, refused = false;
