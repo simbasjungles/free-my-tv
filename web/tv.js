@@ -319,8 +319,9 @@ var TV = (function () {
    * Netflix on 2017 and 2018 Samsungs (Tizen 3 and 4): launch answers success and Netflix stays black, Back and all
    * (MU6100, MU6122, NU7400, #257). Smart Hub's own number for it, through the TV's REST API, opens it normally, as
    * phones do; the TV may ask once whether to allow it, so that call waits for the person. From the app itself that
-   * call can be refused (port 8001's REST API answers 401 on Tizen 3, #560; 1.5 still opened Netflix black on a MU6122),
-   * so the TV's DIAL server on port 8080, which opened Netflix on a 2017 MU6179 (#483), comes next, and launch last.
+   * call may be refused (it worked from a computer; 1.5 still opened Netflix black on a MU6122, and on Tizen 9 a POST
+   * to that server from the app is refused), so the TV's DIAL server on port 8080, which opened Netflix on a 2017
+   * MU6179 from a computer (#483), comes next, and launch last.
    */
   var NETFLIX_HUB = '11101200001';
 
