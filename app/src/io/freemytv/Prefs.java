@@ -256,18 +256,21 @@ final class Prefs {
     private static String offServices() {
         if (offList == null || offListAt != version) {
             String saved = sp().getString("servicesOff", null);
-            if (saved == null) {   // not chosen on the TV yet: what hide_services says
-                StringBuilder first = new StringBuilder();
-                for (String key : Config.HIDE_SERVICES.split(",")) {
-                    key = key.trim().toLowerCase(Locale.ROOT);
-                    if (!key.isEmpty()) first.append(first.length() > 0 ? "," : "").append(key);
-                }
-                saved = first.toString();
-            }
+            if (saved == null) saved = hideServices();   // not chosen on the TV yet
             offList = saved.isEmpty() ? "," : "," + saved + ",";
             offListAt = version;
         }
         return offList;
+    }
+
+    /** What hide_services in config.properties says, written as the saved list is: "a,b". */
+    static String hideServices() {
+        StringBuilder first = new StringBuilder();
+        for (String key : Config.HIDE_SERVICES.split(",")) {
+            key = key.trim().toLowerCase(Locale.ROOT);
+            if (!key.isEmpty()) first.append(first.length() > 0 ? "," : "").append(key);
+        }
+        return first.toString();
     }
 
     /** A service found by its app's name is keyed by its package, and is off until switched on. */

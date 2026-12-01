@@ -29,7 +29,8 @@ import java.util.TreeSet;
  * this one TV (its input ids, the Immich album, hidden Continue Watching titles). BackupRules says what may be in the
  * file and what a good value is: import skips what it doesn't know or doesn't like, so a file from another version, or
  * edited by hand, can't break the home screen. Import makes the TV match the file: a setting the file doesn't name goes
- * back to its default (the ones that aren't choices, such as the keys, stay).
+ * back to its default (the ones that aren't choices, such as the keys, stay). Remote Buttons come only from a TV with
+ * the same remote (BackupRules.sameRemote). A new choice in Prefs goes in BackupRules, or stays out on purpose.
  */
 final class Backup {
     private Backup() {}
@@ -64,6 +65,7 @@ final class Backup {
             if (city instanceof String && lat instanceof String && lon instanceof String) {   // chosen together, or not at all
                 settings.put("city", city).put("latitude", lat).put("longitude", lon);
             }
+            fromBuild(settings);
             JSONObject remote = new JSONObject();
             if (Prefs.hasSavedKeys()) for (int code : Prefs.KEYS) remote.put(String.valueOf(code), Prefs.keyApp(code));
             JSONObject out = new JSONObject().put("freemytv", VERSION).put("settings", settings);
@@ -78,6 +80,27 @@ final class Backup {
         } catch (IOException | JSONException | RuntimeException e) {
             AppLog.w("export settings: " + e);
             return -1;
+        }
+    }
+
+    /**
+     * A build made on a computer takes these from its config.properties until they're changed on the TV, and the
+     * release has none: the file names them too, so the city and the rest come along from one to the other (#375).
+     */
+    private static void fromBuild(JSONObject settings) throws JSONException {
+        if (!settings.has("language") && Arrays.asList(Ui.languages()).contains(Prefs.language())) {
+            settings.put("language", Prefs.language());
+        }
+        if (!settings.has("temperature") && !Prefs.temperature().equals("auto")) settings.put("temperature", Prefs.temperature());
+        if (!settings.has("theme") && !Prefs.theme().equals("auto")) settings.put("theme", Prefs.theme());
+        if (!settings.has("hideAnimation") && Config.HIDE_ANIMATION) settings.put("hideAnimation", true);
+        if (!settings.has("quotes") && !Config.SHOW_CRYPTO) settings.put("quotes", false);
+        String hidden = Prefs.hideServices();
+        if (!settings.has("servicesOff") && !hidden.isEmpty()
+                && BackupRules.ok("servicesOff", hidden, null, 0, 0)) settings.put("servicesOff", hidden);
+        String city = Prefs.city(), lat = Prefs.latitude().trim(), lon = Prefs.longitude().trim();
+        if (!settings.has("city") && !Place.fromZone() && !city.isEmpty() && BackupRules.city(city, lat, lon)) {
+            settings.put("city", city).put("latitude", lat).put("longitude", lon);
         }
     }
 
@@ -107,6 +130,15 @@ final class Backup {
      */
     static int apply(Context c, JSONObject all) {
         if (all == null) return -1;
+        try {
+            return take(c, all);
+        } catch (RuntimeException e) {   // nothing may escape: :home's watchdog would count it as a home screen crash
+            AppLog.w("import settings: " + e);
+            return -1;
+        }
+    }
+
+    private static int take(Context c, JSONObject all) {
         JSONObject settings = all.optJSONObject("settings");
         int changed = 0;
         String languageWas = Prefs.language();
