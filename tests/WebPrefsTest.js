@@ -5,7 +5,7 @@
 'use strict';
 var fs = require('fs'), path = require('path'), vm = require('vm');
 
-function prefs(stored, config) {
+function web(stored, config) {
   var sandbox = {
     window: {CONFIG: config || {}},
     navigator: {language: 'en-US'},
@@ -19,8 +19,10 @@ function prefs(stored, config) {
   };
   var code = fs.readFileSync(path.join(__dirname, '..', 'web', 'data.js'), 'utf8');
   vm.runInNewContext(code, sandbox, {filename: 'web/data.js'});
-  return sandbox.Prefs;
+  return sandbox;
 }
+
+function prefs(stored, config) { return web(stored, config).Prefs; }
 
 var failures = 0;
 function expect(actual, want, label) {
@@ -138,6 +140,36 @@ expect(typed.watchmodeKeyOnTV(), false, 'removed on the TV');
   open(604);
   expect(asked.length === 2 && /&apiKey=new-key$/.test(asked[1]), true, 'another key typed: the lookups start again with it');
 })();
+
+// Home Settings > Posters with ratings: off until picked (RPDB is never asked), or Custom in a build with an rpdb_key.
+expect(prefs({}).rpdbStyle(), 'off', 'posters with ratings off until picked');
+expect(prefs({}, {rpdbKey: 't1-mine-0123456789'}).rpdbStyle(), 'custom', 'rpdb_key from the build');
+expect(prefs({rpdbStyle: 'off'}, {rpdbKey: 't1-mine-0123456789'}).rpdbStyle(), 'off', 'turned off on the TV');
+expect(prefs({rpdbStyle: 'boxes'}).rpdbStyle(), 'boxes', 'a free style');
+expect(prefs({rpdbStyle: 'stripes'}).rpdbStyle(), 'off', 'not a style');
+expect(prefs({rpdbStyle: 4}).rpdbStyle(), 'off', 'a style that is not a string');
+expect(prefs({rpdbKey: ' t1-typed-0123456789 '}, {rpdbKey: 't1-mine-0123456789'}).rpdbKey(), 't1-typed-0123456789', 'the key typed on the TV wins');
+
+var film = {id: 603, kind: 'movie', poster: '/matrix.jpg'}, show = {id: 1399, kind: 'tv', poster: '/got.jpg'};
+var tmdbFilm = 'https://image.tmdb.org/t/p/w342/matrix.jpg', rpdb = 'https://api.ratingposterdb.com/';
+var off = web({}).Data;
+expect(off.poster(film, 'w342'), tmdbFilm, 'off: the poster is from TMDB');
+expect(off.poster({id: 1, kind: 'movie'}, 'w342'), '', 'off: no poster without one');
+expect(off.rated(off.poster(film, 'w342')), false, 'a poster from TMDB is not a rated one');
+var boxes = web({rpdbStyle: 'boxes'}).Data;
+expect(boxes.poster(film, 'w342'), rpdb + 't0-free-rpdb-boxes/tmdb/poster-default/movie-603.jpg?fallback=true', 'a free style: a film by its TMDB id');
+expect(boxes.poster(show, 'w342'), rpdb + 't0-free-rpdb-boxes/tmdb/poster-default/series-1399.jpg?fallback=true', 'a free style: a show by its TMDB id');
+expect(boxes.rated(boxes.poster(film, 'w342')), true, 'a poster from RPDB is a rated one');
+expect(boxes.poster({id: 0, kind: 'movie', poster: '/x.jpg'}, 'w342'), 'https://image.tmdb.org/t/p/w342/x.jpg', 'no TMDB id: the poster from TMDB');
+expect(web({rpdbStyle: 'custom'}).Data.poster(film, 'w342'), tmdbFilm, 'Custom without a key: the poster from TMDB');
+expect(web({rpdbStyle: 'custom', rpdbKey: 't1 mine/0123456789'}).Data.poster(film, 'w342'),
+  rpdb + 't1%20mine%2F0123456789/tmdb/poster-default/movie-603.jpg?fallback=true', 'Custom: the key typed on the TV, escaped');
+// A poster RPDB didn't give (no such title, a refused key, out of reach): TMDB's instead, until the setting changes.
+boxes.posterFailed(boxes.poster(film, 'w342'));
+expect(boxes.poster(film, 'w342'), tmdbFilm, 'a rated poster that failed: the poster from TMDB');
+expect(boxes.rated(boxes.poster(show, 'w342')), true, 'the other posters stay rated');
+boxes.rpdbChanged();
+expect(boxes.rated(boxes.poster(film, 'w342')), true, 'asked again once the setting changes');
 
 if (failures) process.exit(1);
 console.log('WebPrefsTest: all checks passed.');

@@ -345,7 +345,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   with `pm revoke`. Watch Next pictures load from the TV (`content://`, `android.resource://`) and
   from the https addresses the apps themselves left there (Netflix and JioHotstar do, #174), only through `NetPicture`:
   https, no host on the TV or the home network (redirects checked hop by hop), `image/*`, 4 MB, 10 s, and errors that
-  never carry the address. Nothing else may be fetched from an address another app wrote. Besides those, the app talks only to TMDB, Open-Meteo, Binance, Watchmode (with a `watchmode_key`), your Plex
+  never carry the address. Nothing else may be fetched from an address another app wrote. Besides those, the app talks only to TMDB, Open-Meteo, Binance, Watchmode (with a `watchmode_key`), RPDB (LG and Samsung,
+  while Home Settings > Posters with ratings isn't Off: the posters' images, by TMDB id, with RPDB's shared free keys (`RPDB_FREE`) or the person's own; a poster that doesn't load is TMDB's for the next hour, `Data.posterFailed`), your Plex
   server (with a `plex_url`), your Immich server (with `immich_server` and its key), Trakt (with a `trakt_client_id`,
   once the person signs in on the TV), Plex's account and your Plex server (once the person signs in to Plex on the
   TV), TVmaze (LG and Samsung, only with Home Settings' *Picks without a key* on, `Prefs.keylessPicks`, off by default,
