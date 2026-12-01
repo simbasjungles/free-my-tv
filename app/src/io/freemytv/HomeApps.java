@@ -341,13 +341,7 @@ final class HomeApps {
     static List<Item> topButtons(Context c) {
         List<Item> items = new ArrayList<>();
         for (String key : topButtonKeys()) {
-            Item item = topButton(key);
-            Item box = TOP_LIVE.equals(key) && c != null ? liveButtonInput(c) : null;
-            if (box != null) {   // Home Settings > Live TV button: an HDMI input, under its own name
-                item = action(INPUT, TOP_LIVE, box.label, "live_tv");
-                item.inputId = box.inputId;
-                item.number = box.number;
-            }
+            Item item = TOP_LIVE.equals(key) && c != null ? liveButton(c) : topButton(key);
             if (TOP_STORE.equals(key)) {
                 item.pkg = c == null ? null : storePackage(c);
                 if (item.pkg == null) continue;   // keep the saved choice, but no dead button on the home screen
@@ -355,6 +349,16 @@ final class HomeApps {
             items.add(item);
         }
         return items;
+    }
+
+    /** The Live TV button: Live TV, or the HDMI input Home Settings > Live TV button picked, under its own name. */
+    static Item liveButton(Context c) {
+        Item box = liveButtonInput(c);
+        if (box == null) return topButton(TOP_LIVE);
+        Item item = action(INPUT, TOP_LIVE, box.label, "live_tv");
+        item.inputId = box.inputId;
+        item.number = box.number;
+        return item;
     }
 
     /** Home Settings > Live TV button: the input it opens instead of Live TV, while the TV still lists it; else null. */
@@ -776,6 +780,7 @@ final class HomeApps {
         try {
             a.startActivity(intent, options);
             if (it.kind == APP) Recent.note(a, it.pkg);
+            if (it.kind == INPUT) HomeMode.inputOpened(a);   // Amlogic: the Signal Source picker, cec_wake, cec_unmute
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             AppLog.w("couldn't open " + it.label + ": " + e.getMessage());

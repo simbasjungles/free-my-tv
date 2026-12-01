@@ -644,7 +644,7 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
 - *At power-on* (Home Settings, `Prefs.powerOn()`: `tv`, the default, `home` or `live`; #396, #346) acts only after a
   full start, never on a wake from standby. `HomeActivity` keeps the uptime of the first time the home screen came up
   in this start (`HomeMode.noteHomeShown`, the file `home-shown` with `Settings.Global.BOOT_COUNT`). `live`: 10 s later,
-  if no key reached our window and it's still in front, it opens Live TV as the button does. If the screen went off
+  if no key reached our window and it's still in front, it opens what the Live TV button opens (`HomeApps.liveButton`: Live TV, or the HDMI input of *Live TV button*, whose name the row then shows). If the screen went off
   first (a TV that starts in standby after a power cut, as Android's quiescent boot does: a TCL Smart TV Pro
   reports `ro.boot.bootreason` `cold,quiescent`, #489), the 10 s count again
   when it comes on with our home screen in front; a key or Home before that cancels it, and each outcome is in the
@@ -696,6 +696,33 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   TLS-only on 5555, with no pairing screen in its settings: `com.android.tv.settings` (Activity Launcher, from
   F-Droid) has one. After pairing, `adb tcpip 5555` and Wireless debugging off leave classic adb on 5555, until the
   next restart.
+- Wanbo T6 Max projector (Amlogic `tl1`, product `marconi`, Android 9 tested): adbd listens on 3333
+  (`service.adb.tcp.port`, set at every start), so `Adb.port()` reads that property (5555 when it's unset or unreadable,
+  and 5555 is tried when nothing listens on the property's port). Its Live TV (`com.android.tv`, Droidlogic's) opens
+  `com.droidlogic.tv.settings/.TvSourceActivity` over the input at every cold start
+  (`QuickKeyInfo.startDroidlogicTvSource` at the end of `onCreate`; no setting turns it off): for 8 s after we open an
+  input (`HomeMode.inputOpened`, Free My TV mode only, since it's all through ADB), Back goes to that picker when it's
+  in front, and the input keeps playing. Only where that activity resolves: Android 8 to 10, and from 11 only where the
+  package is visible anyway (it isn't named in `<queries>`, but an activity of it matching the LAUNCHER or
+  LEANBACK_LAUNCHER query there would show it; name it when a newer Droidlogic TV has the picker over an input).
+  It has no tuner, so *At power-on* and the Live TV top button count as available when *Live TV button* points at an
+  HDMI input (`Capabilities.NEED_LIVE_BUTTON`).
+  Its input switch only selects the port (`portSelect`), never a device behind it, and a sleeping box isn't in its CEC
+  list, so a box behind a soundbar stayed asleep: `cec_wake` (their own build; `Cec`, tested by `tests/CecTest.java`)
+  writes a raw <Set Stream Path> to `/dev/cec` (`crw-rw-rw-`) through the TV's ADB (`printf '\x0f\x86\x11\x00' >
+  /dev/cec` for 1.1.0.0). At power-on with `cec_wake` that goes out at once (not with the screen off, #489: the box
+  would turn the TV on) and the input opens when the box shows up in `dumpsys hdmi_control` (power_status -1 until
+  the TV's once-a-minute poll, so any status but 1), with a "Turning on <its CEC name>…" screen over the home screen
+  until then (30 s at most; a key stays home). Without `cec_wake` it's the usual 10 s and no such screen.
+  As System Audio comes on at start, its firmware presses Mute on the soundbar (`<User Control Pressed> 0x43`, two or
+  three times, about 7 s apart) while its own volume stays unmuted: with `cec_unmute=true` (never by default: it
+  presses keys on someone's sound system, and unmutes one they muted themselves), `HomeMode.keepAudioSystemUnmuted`
+  runs on every input we open: a fresh `<Give Audio Status>` first (muted already: unmuted at once), then for 60 s
+  each Mute from the TV that leaves the soundbar muted is undone, told apart by time, not by count (the CEC history is
+  a ring and old lines leave it). Unmuting is Volume Up, then Volume Down only if it raised the volume: a Samsung
+  HW-T5 later ignored the Mute toggle and stayed muted. <Standby> from the box (its
+  `hdmi_control_auto_device_off_enabled`) left it in a standby that neither its remote nor CEC ended, until it was
+  unplugged. `screencap` comes out empty; what the HDMI input receives is in `/sys/class/hdmirx/hdmirx0/info`.
 - Xiaomi's Chinese firmware (MIUI TV; Redmi `MiTV-MFTP0`, Android 9 tested) has no passthrough handler either: its own
   `com.xiaomi.mitv.tvplayer/.ExternalSourceActivity` (action `com.xiaomi.mitv.tvplayer.EXTSRC_PLAY`) opens a port from
   an `input` extra (HDMI 1 to 3 are 23 to 25; there is no number for a fourth), so `inputs` keeps HDMI 1 to 3 there.

@@ -2,6 +2,7 @@ package io.freemytv;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.UiModeManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -34,9 +35,9 @@ import java.util.regex.Pattern;
  * Original ⇄ Free My TV. "free": our home screen and screensaver, and the apps in the lists below turned off
  * (pm disable-user: still installed, back with one button). "original": everything as it came from the factory.
  *
- * It all goes through the TV's own ADB (Adb, 127.0.0.1:5555), which you allow once on the TV. The switches run as
- * background jobs (ModeJob) in the main process; the settings screen (the :home process) asks for them and follows the
- * state file. Only the TV itself asks for switches: nothing here listens to the network.
+ * It all goes through the TV's own ADB (Adb, 127.0.0.1:5555 or the port of service.adb.tcp.port), which you allow
+ * once on the TV. The switches run as background jobs (ModeJob) in the main process; the settings screen (the :home
+ * process) asks for them and follows the state file. Only the TV itself asks for switches: nothing here listens to the network.
  */
 final class HomeMode {
     private HomeMode() {}
@@ -432,6 +433,188 @@ final class HomeMode {
     private static String resumedPackage(Adb adb) throws IOException {
         Matcher m = RESUMED.matcher(adb.shell("dumpsys activity activities | grep -m 3 -E 'ResumedActivity|Resumed:'"));
         return m.find() ? m.group(1) : null;
+    }
+
+    // MARK: - Inputs on Amlogic TVs and projectors (a Wanbo T6 Max, Android 9): the Signal Source picker, cec_wake, cec_unmute
+
+    private static final ComponentName DROIDLOGIC_SOURCES =
+            new ComponentName("com.droidlogic.tv.settings", "com.droidlogic.tv.settings.TvSourceActivity");
+
+    /** The newest input opened from here: an older one's threads stop, so no two press Back or the volume for one. */
+    private static volatile int inputOpen;
+
+    /**
+     * An HDMI input was just opened from here (HomeApps.open, on the UI thread: only cheap checks before the threads).
+     * All of it goes through the TV's ADB, so only in Free My TV mode, where the TV has our key: anywhere else the TV
+     * would ask "Allow USB debugging?" over the input. Nothing runs on a TV without Droidlogic's picker in a build
+     * without cec_wake and cec_unmute, as the release is.
+     */
+    static void inputOpened(Context c) {
+        Context app = c.getApplicationContext();
+        // Seen on Android 8 to 10 only. From 11 the package isn't named in the manifest's <queries>, so it resolves only
+        // where one of its activities matches a <queries> intent (LAUNCHER, LEANBACK_LAUNCHER). Name it there once
+        // someone with a newer Droidlogic TV has the picker over an input.
+        boolean picker = app.getPackageManager().resolveActivity(new Intent().setComponent(DROIDLOGIC_SOURCES), 0) != null;
+        String wake = Cec.streamPath(Cec.address(Config.CEC_WAKE));
+        if (!picker && wake == null && !Config.CEC_UNMUTE) return;
+        if (!Capabilities.adb(app)) return;
+        int open = ++inputOpen;
+        if (picker || wake != null) new Thread(() -> closeSourcePicker(app, picker, wake, open), "source-picker").start();
+        if (Config.CEC_UNMUTE) new Thread(() -> keepAudioSystemUnmuted(app, 60_000, open), "audio-unmute").start();
+    }
+
+    /**
+     * Amlogic's Live TV (com.android.tv on a Wanbo T6 Max projector, Android 9) opens its Signal Source picker over
+     * the input at every cold start (QuickKeyInfo.startDroidlogicTvSource at the end of onCreate), so an HDMI input
+     * opened from here, or at power-on, came up behind a menu. Back closes it and leaves the input playing: for 8 s
+     * after we open an input, when that picker comes to the front, it gets one (the Source key pressed in those 8 s
+     * loses its picker once, too).
+     *
+     * cec_wake (config.properties, "1.1.0.0"): a box behind the input that sleeps out of the TV's reach. A box behind a
+     * soundbar isn't in the TV's CEC list while asleep, so the TV only selects the soundbar's port (1.0.0.0) and the
+     * box stays off. Its own <Set Stream Path> wakes it: written raw to Amlogic's /dev/cec (open to the shell) through
+     * the TV's ADB, a moment after the input opens, so it comes after the TV's own routing.
+     */
+    private static void closeSourcePicker(Context app, boolean picker, String wake, int open) {
+        long until = SystemClock.elapsedRealtime() + 8_000;
+        try (Adb adb = Adb.connect(app, 10_000, null)) {
+            if (wake != null) {
+                SystemClock.sleep(1500);
+                adb.shell("[ -w /dev/cec ] && printf '" + wake + "' > /dev/cec");
+                AppLog.w("input: CEC <Set Stream Path> " + Config.CEC_WAKE.trim() + ", to wake the box there");
+            }
+            while (picker && open == inputOpen && SystemClock.elapsedRealtime() < until) {
+                String front = adb.shell("dumpsys activity activities | grep -m 3 -E 'ResumedActivity|Resumed:'");
+                if (front.contains("com.droidlogic.tv.settings/.TvSourceActivity")) {
+                    adb.shell("input keyevent 4");
+                    AppLog.w("input: closed Amlogic's Signal Source picker over it");
+                    return;
+                }
+                SystemClock.sleep(400);
+            }
+        } catch (IOException | RuntimeException e) {
+            AppLog.w("input: source picker: " + e.getMessage());
+        }
+    }
+
+    /** cec_wake's <Set Stream Path> as printf escapes ("\x0f\x86\x11\x00" for 1.1.0.0), or null when unset or invalid. */
+    static String cecWakeFrame() {
+        return Cec.streamPath(Cec.address(Config.CEC_WAKE));
+    }
+
+    /**
+     * cec_unmute (config.properties), on Amlogic (/dev/cec open to the shell): a Wanbo T6 Max projector (Android 9)
+     * turns System Audio on as it starts, reads the soundbar's status (unmuted), then presses Mute on it over CEC
+     * (0x43, a toggle) while its own volume stays unmuted, so the soundbar ended up muted at every start. Runs each
+     * time we open an input: if the soundbar is already muted then (asked afresh with <Give Audio Status>), it's
+     * unmuted at once, whoever muted it; then, for `windowMs`, each Mute from the TV that leaves it muted is undone.
+     * Mutes from other remotes (the box's, the soundbar's) during the window aren't the TV's and are left alone.
+     * Unmuting is Volume Up (and Volume Down if that raised it): a Samsung HW-T5 later ignored the Mute toggle (0x43)
+     * and stayed muted, while Volume Up unmuted it. Never without the setting: it presses keys on someone's sound system.
+     */
+    private static void keepAudioSystemUnmuted(Context app, long windowMs, int open) {
+        long until = SystemClock.elapsedRealtime() + windowMs;
+        String handled = "";   // when the last Mute we undid was pressed ("2026-11-20 02:16:23")
+        boolean first = true;   // the first look: muted already when the input opened
+        boolean said = false;
+        Adb adb = null;
+        // A connection that fails or drops (the input's own ADB work runs at the same moment) is made again: the
+        // TV's Mute comes 10 to 20 s after the input opens, and missing it left the soundbar muted.
+        while (open == inputOpen && SystemClock.elapsedRealtime() < until) {
+            try {
+                if (adb == null) {
+                    adb = Adb.connect(app, 10_000, null);
+                    if (!adb.shell("[ -w /dev/cec ] && echo yes").contains("yes")) {
+                        AppLog.w("input: cec_unmute: this TV's /dev/cec isn't open to ADB's shell");
+                        break;
+                    }
+                }
+                if (first) {   // a fresh status, not the last one the TV happened to ask for
+                    adb.shell("printf '\\x05\\x71' > /dev/cec; sleep 1.5");
+                }
+                String history = adb.shell("dumpsys hdmi_control | grep -E 'Report Audio Status|User Control Pressed'");
+                // By the time of the TV's last Mute, not by counting them: the history is a ring, and the older
+                // lines leave it (the TV presses Mute twice in a start, about 7 s apart; counting missed the second).
+                String lastMute = Cec.lastTvMute(history);
+                int status = Cec.audioStatus(history);
+                boolean news = first || lastMute.compareTo(handled) > 0;
+                if (status >= 0x80 && news) {   // the high bit is mute
+                    unmuteAudioSystem(adb, status & 0x7F);
+                    AppLog.w(first ? "input: the soundbar was muted; unmuted it"
+                            : "input: the TV muted the soundbar over CEC (" + lastMute + "); unmuted it");
+                }
+                if (news) handled = lastMute;
+                first = false;
+            } catch (IOException | RuntimeException e) {
+                if (!said) AppLog.w("input: soundbar mute: " + e.getMessage() + "; trying again");
+                said = true;
+                if (adb != null) adb.close();
+                adb = null;
+            }
+            SystemClock.sleep(1_500);
+        }
+        if (adb != null) adb.close();
+    }
+
+    /** Volume Up unmutes; Volume Down after it only when it raised the volume (at the top it can't), so it stays put. */
+    private static void unmuteAudioSystem(Adb adb, int volume) throws IOException {
+        adb.shell("printf '\\x05\\x44\\x41' > /dev/cec; sleep 0.15; printf '\\x05\\x45' > /dev/cec; sleep 1;"
+                + " printf '\\x05\\x71' > /dev/cec; sleep 1.5");
+        int now = Cec.audioStatus(adb.shell("dumpsys hdmi_control | grep 'Report Audio Status'"));
+        if (now >= 0 && (now & 0x7F) > volume) {
+            adb.shell("printf '\\x05\\x44\\x42' > /dev/cec; sleep 0.15; printf '\\x05\\x45' > /dev/cec");
+        }
+    }
+
+    /** The name the box behind cec_wake gave over CEC the last time it answered ("Xiaomi TV Box"), or null. */
+    static String cecBoxName(Context c) {
+        try (FileInputStream in = new FileInputStream(new File(c.getFilesDir(), "cec-box-name"))) {
+            byte[] data = new byte[128];
+            int n = in.read(data);
+            String name = n > 0 ? new String(data, 0, n, StandardCharsets.UTF_8).trim() : "";
+            return name.isEmpty() ? null : name;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static void saveCecBoxName(Context c, String name) {
+        if (name.isEmpty() || name.length() > 32 || name.equals(cecBoxName(c))) return;
+        try (FileOutputStream out = new FileOutputStream(new File(c.getFilesDir(), "cec-box-name"))) {
+            out.write(name.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+        }
+    }
+
+    /**
+     * At power-on with cec_wake: wakes the box right away (not after the input opens) and waits until it answers on
+     * the CEC bus (the TV lists it, not in standby), so the input opens on its picture instead of on "No signal". The
+     * <Set Stream Path> goes again every 5 s while it doesn't answer. False after `timeoutMs` without an answer, or
+     * as soon as `wanted` says no (a key came, or the screen went off: a woken box would turn the TV on).
+     */
+    static boolean wakeCecBox(Context app, long timeoutMs, java.util.function.BooleanSupplier wanted) {
+        int address = Cec.address(Config.CEC_WAKE);
+        String frame = Cec.streamPath(address);
+        if (frame == null) return false;
+        long until = SystemClock.elapsedRealtime() + timeoutMs, resend = 0;
+        try (Adb adb = Adb.connect(app, 10_000, null)) {
+            while (wanted.getAsBoolean() && SystemClock.elapsedRealtime() < until) {
+                if (SystemClock.elapsedRealtime() >= resend) {
+                    adb.shell("[ -w /dev/cec ] && printf '" + frame + "' > /dev/cec");
+                    resend = SystemClock.elapsedRealtime() + 5_000;
+                }
+                String box = adb.shell("dumpsys hdmi_control | grep -i 'physical_address: " + Cec.hex(address) + "'");
+                if (Cec.awake(box)) {
+                    saveCecBoxName(app, Cec.name(box));
+                    SystemClock.sleep(2_000);   // its HDMI output comes up a moment after it answers
+                    return true;
+                }
+                SystemClock.sleep(1_000);
+            }
+        } catch (IOException | RuntimeException e) {
+            AppLog.w("at power-on: CEC wake: " + e.getMessage());
+        }
+        return false;
     }
 
     /**
