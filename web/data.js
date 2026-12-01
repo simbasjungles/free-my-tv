@@ -63,13 +63,15 @@ var Prefs = (function () {
   try { v = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
   function save() { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} }
   function pick(name, fallback) { return v[name] === undefined ? fallback : v[name]; }
+  function minuteOfDay(m, fallback) { return typeof m === 'number' && m >= 0 && m < 1440 && m % 1 === 0 ? m : fallback; }
   return {
     version: 0,
     language: function () { return pick('language', CONFIG.language || 'auto'); },
     temperature: function () { return pick('temperature', CONFIG.temperature || 'auto'); },
     theme: function () { return pick('theme', CONFIG.theme || 'auto'); },
-    darkFrom: function () { return pick('darkFrom', 1140); },
-    darkUntil: function () { return pick('darkUntil', 390); },
+    /** The Schedule theme's two times, in minutes since midnight (the end may be the earlier one: dark across midnight). */
+    darkFrom: function () { return minuteOfDay(pick('darkFrom', 1140), 1140); },
+    darkUntil: function () { return minuteOfDay(pick('darkUntil', 390), 390); },
     weather: function () { return pick('weather', true); },
     /** OK on the screensaver opens the title it shows, in its app; any other key only closes it (off by default). */
     saverWatch: function () { return pick('saverWatch', false) === true; },

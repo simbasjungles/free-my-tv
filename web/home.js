@@ -967,8 +967,9 @@
     return rows;
   }
 
+  /** "7:00 PM" or "19:00" as the Clock row and the language say (Data.time: also right without Intl, on Tizen 2). */
   function clockText(m) {
-    return new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+    return Data.time(new Date(2000, 0, 1, Math.floor(m / 60), m % 60).getTime());
   }
 
   function cycle(name, values, current, d) {
