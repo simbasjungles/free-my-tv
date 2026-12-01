@@ -2,7 +2,10 @@ package io.freemytv;
 
 import android.app.UiModeManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.SystemClock;
@@ -311,6 +314,23 @@ final class HomeMode {
         // Back to Free My TV before Original's revoke ran: it would stop the app mid-switch, and isn't wanted any more.
         if (FREE.equals(mode)) ModeJob.cancel(c, ModeJob.REVOKE_WATCH);
         return ModeJob.schedule(c, ModeJob.APPLY, mode, 0);
+    }
+
+    /**
+     * Whether the Home button opens a launcher the person installed (not ours, not a system app), as the system answers
+     * this app, without ADB. The boot check leaves Home there ({@link TheirChoice}), so in Free My TV mode OK on Free My
+     * TV in Home Screen runs the switch again, which takes it back. A system app's doesn't count: JmLauncher and a home
+     * screen kept on beside Google TV's setup app answer HOME too, and a switch changes nothing there.
+     */
+    static boolean homeIsTheirs(Context c) {
+        try {
+            ResolveInfo home = c.getPackageManager().resolveActivity(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+            ApplicationInfo app = home == null || home.activityInfo == null ? null : home.activityInfo.applicationInfo;
+            return app != null && !PKG.equals(app.packageName) && (app.flags & ApplicationInfo.FLAG_SYSTEM) == 0;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** Our home screen crashed 3 times in 5 minutes: give the home screen back to the TV's own (asked by :home). */
@@ -1040,14 +1060,26 @@ final class HomeMode {
                         AppLog.w("turned the TV's home screen back on: Google TV's setup app is on");
                     }
                 }
-                if (!reverted && !homeHolder(adb).contains(PKG)) {
+                // A launcher or screensaver the person installed (another app's, not the TV's) was their choice:
+                // leave it. Only the TV's own taking them back (after an update, say) is put right. Never one this
+                // mode turns off (the recorded home screen, where a TV keeps it among the installed apps), nor one
+                // that's off now, which can't open.
+                Set<String> chosen = packages(adb, "-3 -e");
+                chosen.removeAll(wanted);
+                chosen.removeAll(disabled);
+                String holder = homeHolder(adb);
+                String theirHome = reverted ? null : TheirChoice.home(holder, PKG, chosen);
+                if (theirHome != null) AppLog.w("left the home screen to " + theirHome + ": an app the person installed");
+                if (!reverted && theirHome == null && !holder.contains(PKG)) {
                     adb.shell("cmd package set-home-activity " + HOME_ACTIVITY);
                     fixed.add(Ui.tr("the home screen"));
                 }
                 wakeWatch(adb, !reverted);   // again after a restart, which ends it (running already: left alone)
                 // Whole component names: ".ScreensaverAlone" (Android 11 to 12L) contains ".Screensaver" (the others).
                 List<String> savers = Arrays.asList(adb.shell("settings get secure screensaver_components").trim().split(","));
-                if (Config.SCREENSAVER && !reverted && !savers.contains(DREAM)) {
+                String theirSaver = Config.SCREENSAVER && !reverted ? TheirChoice.saver(savers, PKG, chosen) : null;
+                if (theirSaver != null) AppLog.w("left the screensaver to " + theirSaver + ": an app the person installed");
+                if (Config.SCREENSAVER && !reverted && theirSaver == null && !savers.contains(DREAM)) {
                     adb.shell("settings put secure screensaver_components " + DREAM);
                     if (!savers.contains(OTHER_DREAM)) fixed.add(Ui.tr("the screensaver"));   // ours, moved: not the TV
                 } else if (!Config.SCREENSAVER && !reverted && (savers.contains(DREAM) || savers.contains(OTHER_DREAM))) {
