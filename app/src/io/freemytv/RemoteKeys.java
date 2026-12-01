@@ -82,7 +82,9 @@ final class RemoteKeys {
      * Philips' Google TV models (TP Vision; 65OLED910, "Philips Google TV TA5", Android 14, #437), whose remote sends TP
      * Vision's own key codes. org.droidtv.GlobalKey hands the Settings button to Google TV's home app (its dashboard),
      * which Free My TV turns off; Netflix, YouTube and Prime Video keep working through that receiver until an app is
-     * picked. Their older Android TV sets have another remote.
+     * picked. The 32PHG6918 (MStar, Android 14) sends Android's codes for the same buttons: NOTIFICATION, ALL_APPS,
+     * STEM_1, BUTTON_3 and 206, with nothing left to answer the gear (PhilipsRemote.row puts them on the same rows).
+     * Their older Android TV sets have another remote.
      */
     static final boolean PHILIPS_GTV = (is("Philips") || is("TPV") || Build.MODEL.startsWith("Philips"))
             && Build.VERSION.SDK_INT >= 33;
@@ -158,6 +160,7 @@ final class RemoteKeys {
                 || keyCode >= KEYCODE_VIDEO_APP_1 && keyCode <= KEYCODE_VIDEO_APP_8)) {
             keyCode = Prefs.sonyKey(e.getScanCode());
         }
+        if (PHILIPS_GTV) keyCode = PhilipsRemote.row(keyCode);
         boolean ours = false;
         for (int key : Prefs.KEYS) ours |= key == keyCode;
         if (!ours) return false;

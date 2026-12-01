@@ -241,6 +241,7 @@ public class HomeActivity extends Activity {
     /** The key is one of Remote Buttons' rows on this TV. */
     private static boolean remoteButton(int keyCode) {
         if (!RemoteKeys.supported()) return false;
+        if (RemoteKeys.PHILIPS_GTV) keyCode = PhilipsRemote.row(keyCode);   // ALL_APPS is its All Apps row (#437)
         for (int key : Prefs.KEYS) if (key == keyCode) return true;
         return false;
     }

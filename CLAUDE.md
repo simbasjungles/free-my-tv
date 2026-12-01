@@ -590,7 +590,11 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   before reading `adb logcat -s FreeMyTV`.
   Philips' Google TV models (`RemoteKeys.PHILIPS_GTV`: Android 13 and newer, by brand, maker or model name; a 65OLED910,
   `Philips Google TV TA5`, Android 14, gave the codes, #437, and no one has run it yet) send TP Vision's own numbers: 811
-  Settings, 816 apps, `GUIDE`, 475 Netflix, 781 YouTube, 788 Prime Video. `org.droidtv.GlobalKey` hands Settings to
+  Settings, 816 apps, `GUIDE`, 475 Netflix, 781 YouTube, 788 Prime Video. A 32PHG6918 (MStar IR receiver,
+  `Vendor_3697_Product_0001.kl`, Android 14; its owner ran it in a build of their own) sends Android's codes for the
+  same six: `NOTIFICATION`, `ALL_APPS`, `GUIDE`, `STEM_1`, `BUTTON_3` and 206, which `PhilipsRemote.row` puts on the
+  same rows (`tools/test-remote.sh`). Its `user` build shows nothing in `adb logcat` and won't let adb read the key
+  layout; `getevent -l` there gives Linux codes, not Android's. `org.droidtv.GlobalKey` hands Settings to
   launcherx's dashboard, off in our mode, so it opens TV Settings by default, and the apps button our All Apps; the
   app buttons keep working through that receiver until an app is picked (*Philips default*).
   TCL's Settings button sends `KEYCODE_NOTIFICATION`, which only Google TV's home app (launcherx, off in our mode)
@@ -599,7 +603,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `RemoteKeys` open `QuickPanelActivity`, and *Nothing* leaves the key alone (`HomeView` too, as for Hisense). On TCL's
   Android 11 the key service is off (#325), so there the row works on the home screen only. The panel is our own, over
   what's playing (a window on the left, drawn as glass since TVs turn window blur off), whose tiles open the TV's own screens
-  (TCL's Picture and Sound panels through `DISPLAY_SETTINGS` and `VIEW_SOUND_SETTINGS`; TCL Google TV 14 tested).
+  (TCL's Picture and Sound panels through `DISPLAY_SETTINGS` and `VIEW_SOUND_SETTINGS`; TCL Google TV 14 tested). On
+  Philips, Network asks for `com.android.tv.settings`'s `NetworkActivity` by name first: `WIFI_SETTINGS` opened the
+  whole settings on the 32PHG6918.
   TCL's BeyondTV (Android 9, Realtek RTD2851, build `PPR1.180610.011`) sends each remote key through
   `com.tcl.keycustomfunctionservice` (`KeyMultipleService`). This service injects the key again (the log shows
   `deviceId=-1`). The key service is on and runs in `:keys`, but it does not receive these keys. Thus Remote Buttons

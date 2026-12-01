@@ -88,11 +88,21 @@ public class QuickPanelActivity extends Activity {
             new Tile(Ui.tr("Sound"), "speaker", 0xFFFF375F,
                     new Intent("com.android.tv.action.VIEW_SOUND_SETTINGS").setPackage(TV_SETTINGS),
                     new Intent(Settings.ACTION_SOUND_SETTINGS)),
-            new Tile(Ui.tr("Network"), "wifi", 0xFF0A84FF, new Intent(Settings.ACTION_WIFI_SETTINGS)),
+            new Tile(Ui.tr("Network"), "wifi", 0xFF0A84FF, network()),
             new Tile(Ui.tr("Bluetooth"), "bluetooth", 0xFF3F7CFF, HomeApps.bluetoothScreens()),
             new Tile(Ui.tr("Accessibility"), "accessibility", 0xFF30D158, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
             new Tile(Ui.tr("Settings"), "settings", 0xFF8E8E9A, new Intent(Settings.ACTION_SETTINGS)),
         };
+    }
+
+    /**
+     * Philips' WIFI_SETTINGS opens the whole settings (a 32PHG6918, Google TV 14, #437): there Android's own network
+     * page is asked for by name first.
+     */
+    private static Intent[] network() {
+        Intent wifi = new Intent(Settings.ACTION_WIFI_SETTINGS);
+        if (!RemoteKeys.PHILIPS_GTV) return new Intent[] {wifi};
+        return new Intent[] {new Intent().setClassName(TV_SETTINGS, TV_SETTINGS + ".connectivity.NetworkActivity"), wifi};
     }
 
     /** The Settings button again (RemoteKeys starts this activity a second time): closes the panel. */
