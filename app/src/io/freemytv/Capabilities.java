@@ -30,13 +30,13 @@ final class Capabilities {
     static String missing(Context c, String need) {
         switch (need) {
             case NEED_ADB:
-                return adb(c) ? null : Ui.tr("Needs Free My TV mode: turn it on in Home Screen.");
+                return adb(c) ? null : needsAdb();
             case NEED_REMOTE_BUTTONS:
                 return remoteButtons() ? null : Ui.tr("This TV's remote has no app buttons that Free My TV knows.");
             case NEED_OVERLAY:
                 return overlay(c) ? null : Ui.tr("This TV doesn't let apps show over other apps: the time left shows on the home screen.");
             case NEED_LISTENER:
-                return !adb(c) ? Ui.tr("Needs Free My TV mode: turn it on in Home Screen.")
+                return !adb(c) ? needsAdb()
                         : refused(c, LISTENER) ? Ui.tr("This TV doesn't let apps see what's playing.") : null;
             case NEED_HOME_ASSISTANT:
                 return !HomeAssistant.hasEntities()
@@ -61,11 +61,13 @@ final class Capabilities {
     }
 
     private static long stateStamp = Long.MIN_VALUE;
-    private static boolean adbNow;
+    private static boolean adbNow, adbNever;
 
     /**
-     * Keys and settings through the TV's own ADB: the switch has it allowed, so in Free My TV mode. Read again only when
-     * the state file changes, as the settings ask on every frame.
+     * Keys and settings through the TV's own ADB: the switch has it allowed, so in Free My TV mode. Not on a Fire TV
+     * whose ADB never answered the app (most don't: the connection from the TV itself opens and stays silent): there the
+     * switch is the accessibility service alone. Read again only when the state file changes, as the settings ask on
+     * every frame.
      */
     static synchronized boolean adb(Context c) {
         File f = new File(c.getFilesDir(), "home-state.json");
@@ -73,9 +75,15 @@ final class Capabilities {
         if (stamp != stateStamp) {
             stateStamp = stamp;
             org.json.JSONObject s = HomeMode.state(c);
-            adbNow = HomeMode.FREE.equals(s.optString("mode")) && !s.optBoolean("homeReverted");
+            adbNever = HomeMode.AMAZON && !s.optBoolean("adbAuthorized");
+            adbNow = HomeMode.FREE.equals(s.optString("mode")) && !s.optBoolean("homeReverted") && !adbNever;
         }
         return adbNow;
+    }
+
+    /** Why an option that goes through the TV's ADB is unavailable (after {@link #adb} said so). */
+    private static String needsAdb() {
+        return adbNever ? Ui.tr("Not available on Fire TV.") : Ui.tr("Needs Free My TV mode: turn it on in Home Screen.");
     }
 
     /** The remote's app buttons, on the brands whose key codes RemoteKeys knows. */

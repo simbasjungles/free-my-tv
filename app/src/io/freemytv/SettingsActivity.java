@@ -50,6 +50,12 @@ import java.util.Set;
  * (HomeMode) and this screen only asks for it and follows the state file.
  */
 public class SettingsActivity extends Activity {
+    /**
+     * Opens these settings on Fire TV: the app's icon and Launcher Manager start the home screen there, so only this
+     * extra (the gear on the home screen) keeps the settings themselves open.
+     */
+    static final String EXTRA_SETTINGS = "io.freemytv.SETTINGS";
+
     private SettingsView view;
     private DreamView preview;   // "Screensaver": the screensaver right here, without changing the system setting
 
@@ -66,14 +72,13 @@ public class SettingsActivity extends Activity {
     }
 
     /**
-     * Fire TV: Amazon keeps the Home button, so the app's icon opens the home screen (FireHomeActivity) directly;
-     * the gear on the home screen opens these settings (no launcher category).
+     * Fire TV: Amazon keeps the Home button, so the app's icon and Launcher Manager open the home screen
+     * (FireHomeActivity) directly. Launcher Manager may start this activity by name, without a launcher category, so
+     * every launch goes to the home screen unless it comes from our gear (EXTRA_SETTINGS) or asks for the preview.
      */
     private boolean openFireHome(Intent intent) {
-        if (!HomeMode.AMAZON || intent == null || !(intent.hasCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
-                || intent.hasCategory(Intent.CATEGORY_LAUNCHER)) || intent.getBooleanExtra("screensaver", false)) {
-            return false;
-        }
+        if (!HomeMode.AMAZON || intent == null) return false;
+        if (intent.getBooleanExtra("screensaver", false) || intent.getBooleanExtra(EXTRA_SETTINGS, false)) return false;
         startActivity(new Intent(this, FireHomeActivity.class));
         finish();
         return true;
@@ -211,6 +216,8 @@ public class SettingsActivity extends Activity {
         private boolean running, okDown, backDown, wasBusy, framePending;
         private String pollStamp = "";
         private StaticLayout errorLayout;   // the last error, wrapped (rebuilt only when it changes)
+        private StaticLayout fireLayout;    // Fire TV: where to turn the service on (rebuilt with the size or language)
+        private String fireShown;
         private Toast whyToast;   // why the focused option is unavailable
         private String[] whyRows;  // each row's reason, worked out once per screen (null: again on the next frame)
         private int whyScreen = -1, whyScroll = -1;
@@ -228,6 +235,7 @@ public class SettingsActivity extends Activity {
         private long requestedAt;   // the switch asked for: its stamp, to tell whether its job ever started
         private boolean stalled;    // it didn't: a TV maker's background blocker (stalledText says what to do)
         private boolean homeTaken;  // Free My TV mode, but Home opens a launcher they installed (read when Home Screen opens)
+        private boolean fireService;   // Fire TV: RemoteKeyService is on, so Home brings Free My TV back
         private final boolean phone;   // installed on a phone: the settings say where it goes (HomeMode.phone)
         private int w, h;
         private float k = 1;
@@ -241,6 +249,7 @@ public class SettingsActivity extends Activity {
                 if (!running) return;
                 clampHomeScroll();
                 state = HomeMode.state(getContext());
+                fireService = HomeMode.fireServiceOn(getContext());
                 sleepLeft = SleepTimer.minutesLeft(getContext());
                 hasKey = Recs.hasKey(getContext());
                 recs = Recs.status(getContext());
@@ -283,7 +292,7 @@ public class SettingsActivity extends Activity {
                         + ":" + hasKey + ":" + pendingAt + ":" + stalled + ":" + busy() + ":" + updatesValue()
                         + ":" + (Trakt.available() ? traktValue() : "") + ":" + (Plex.available() ? watchValue(Plex.PKG) : "")
                         + ":" + System.currentTimeMillis() / 60_000
-                        + ":" + (screen == HOME_SETTINGS ? Photos.files(getContext()).size() : 0) + ":" + BurnIn.step();
+                        + ":" + (screen == HOME_SETTINGS ? Photos.files(getContext()).size() : 0) + ":" + BurnIn.step() + ":" + fireService;
                 if (!stamp.equals(pollStamp)) invalidate();
                 pollStamp = stamp;
                 handler.postDelayed(this, busy() || updating() ? 500 : 2000);
@@ -297,6 +306,7 @@ public class SettingsActivity extends Activity {
             Shaders.settings(scene.palette);
             scene.setMotion(0.5f, 0.2f);
             phone = HomeMode.phone(a);
+            fireService = HomeMode.fireServiceOn(a);
             scene.applyPalette();
             setFocusable(true);
             setContentDescription("Free My TV");
@@ -345,7 +355,7 @@ public class SettingsActivity extends Activity {
                     return row - 1 < names.length ? names[row - 1] : "";
                 }
                 case HOME_CHOICE: {
-                    String name = row == 0 ? "Free My TV, " + (Capabilities.screensaver(getContext())
+                    String name = row == 0 ? "Free My TV, " + (Capabilities.screensaver(getContext()) && !HomeMode.AMAZON
                             ? Ui.tr("no ads, with the new screensaver") : Ui.tr("no ads"))
                             : "Original, " + Ui.tr("the TV's factory home screen");
                     boolean inUse = row == 0 ? freeActive() && !homeTaken : !freeActive();
@@ -767,7 +777,8 @@ public class SettingsActivity extends Activity {
         private void drawChoice(Canvas c) {
             Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
             c.drawText(Ui.tr("Home Screen"), LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
-            String free = Capabilities.screensaver(getContext()) ? Ui.tr("No ads, with the new screensaver") : Ui.tr("No ads");
+            // Fire TV keeps Amazon's screensaver, and its switch measures nothing.
+            String free = Capabilities.screensaver(getContext()) && !HomeMode.AMAZON ? Ui.tr("No ads, with the new screensaver") : Ui.tr("No ads");
             String[][] options = {{"Free My TV", free},
                     {Ui.tr("Original"), Ui.tr("The TV's factory home screen")}};
             int current = !freeActive() ? 1 : homeTaken ? -1 : 0;   // neither: Home opens a launcher they installed
@@ -784,9 +795,24 @@ public class SettingsActivity extends Activity {
                     Symbols.draw(getContext(), c, "check", rowRect.right - 30 * k - cw / 2, rowRect.centerY(), 26 * k, blend(0xFFFFFFFF, INK, f));
                 }
             }
-            Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
-            c.drawText(Ui.tr("Switching takes a few seconds; the screen blinks while it measures."), LIST_X * k + 30 * k,
-                    (LIST_TOP + 20 + 2 * (CHOICE_H + ROW_GAP) + 40) * k, hint);
+            float hy = (LIST_TOP + 20 + 2 * (CHOICE_H + ROW_GAP) + 40) * k;
+            if (!HomeMode.AMAZON) {
+                Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
+                c.drawText(Ui.tr("Switching takes a few seconds; the screen blinks while it measures."), LIST_X * k + 30 * k, hy, hint);
+            } else if (freeActive() && !fireService) {
+                // Fire TV: Free My TV mode is only complete with the accessibility service, turned on by hand where the
+                // switch has no ADB. Said here, where the choice is made, not only in the notice after the switch.
+                String text = Ui.tr("Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back.");
+                int width = Math.round((LIST_R - LIST_X - 60) * k);
+                if (fireLayout == null || !text.equals(fireShown) || fireLayout.getWidth() != width) {
+                    fireShown = text;
+                    fireLayout = StaticLayout.Builder.obtain(text, 0, text.length(), new TextPaint(warn), width).build();
+                }
+                c.save();
+                c.translate(LIST_X * k + 30 * k, hy - fireLayout.getLineBaseline(0));
+                fireLayout.draw(c);
+                c.restore();
+            }
         }
 
         private static int blend(int a, int b, float f) {

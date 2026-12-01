@@ -1,5 +1,6 @@
 package io.freemytv;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.UiModeManager;
 import android.content.Context;
 import android.content.Intent;
@@ -9,6 +10,7 @@ import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.SystemClock;
+import android.view.accessibility.AccessibilityManager;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -50,8 +52,9 @@ final class HomeMode {
     static final String FREE = "free", ORIGINAL = "original";
 
     /**
-     * Fire TV (Fire OS): Amazon's launcher keeps the Home button (`priority=950` on `CATEGORY_HOME`), so the switch
-     * refuses Free My TV mode while Original and the watchdog still run.
+     * Fire TV (Fire OS): Amazon's launcher keeps the Home button (`priority=950` on `CATEGORY_HOME`), so the switch has
+     * nothing to change there. Free My TV mode is the accessibility service (RemoteKeyService) bringing our home
+     * screen back over Amazon's launcher on every Home press; Original leaves Amazon's launcher alone.
      */
     static final boolean AMAZON = "Amazon".equalsIgnoreCase(Build.MANUFACTURER) || "Amazon".equalsIgnoreCase(Build.BRAND);
 
@@ -90,6 +93,25 @@ final class HomeMode {
     /** What the settings and the refused switch say on a phone. */
     static String phoneText() {
         return Ui.tr("Free My TV is a TV app: install this APK on your Android TV or Google TV (freemytv.io), not on a phone.");
+    }
+
+    /** Fire TV: whether our home screen answers the Home button (RemoteKeyService). */
+    static boolean fireHome(Context c) {
+        if (!AMAZON) return false;
+        JSONObject s = state(c);
+        return FREE.equals(s.optString("mode")) && !s.optBoolean("homeReverted");
+    }
+
+    /** Fire TV: whether RemoteKeyService is enabled in the TV's accessibility settings. */
+    static boolean fireServiceOn(Context c) {
+        if (!AMAZON) return false;
+        AccessibilityManager am = c.getSystemService(AccessibilityManager.class);
+        if (am == null) return false;
+        for (AccessibilityServiceInfo info : am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+            String id = info.getId();
+            if (id != null && id.startsWith(PKG + "/")) return true;
+        }
+        return false;
     }
 
     /** Classic Android TV's home screen; its recommendations service crashes on the screensaver while it's off (#11). */
@@ -499,7 +521,7 @@ final class HomeMode {
                 : "settings put secure enabled_accessibility_services '" + String.join(":", list) + "'");
         if (on) adb.shell("settings put secure accessibility_enabled 1");
         else if (list.isEmpty() && state(c).optBoolean("accessibilityWasOff")) adb.shell("settings put secure accessibility_enabled 0");
-        AppLog.w("remote buttons service " + (on ? "on" : "off"));
+        AppLog.w("accessibility service " + (on ? "on" : "off"));
     }
 
     private static final String NOW_PLAYING = PKG + "/" + PKG + ".NowPlaying";
@@ -560,7 +582,31 @@ final class HomeMode {
     private static void applyFree(Context c) {
         JSONObject s = state(c);
         if (AMAZON) {
-            done(c, Ui.tr("On Fire TV the Home button belongs to Amazon's home screen. Free My TV stays an app here: open it from your apps."));
+            busy(c, Ui.tr("Turning Free My TV on…"));
+            s = state(c);
+            try {
+                s.put("mode", FREE).put("since", System.currentTimeMillis()).put("homeReverted", false).put("error", "");
+            } catch (JSONException ignored) {}
+            save(c, s);
+            Watchdog.clear(c);
+            boolean service = fireServiceOn(c);
+            // The switch can turn the service on through the TV's own ADB, as it does for the remote buttons. Only where
+            // ADB answered before (on most Fire TVs it never answers the app): otherwise the settings say where to do it.
+            if (!service && s.optBoolean("adbAuthorized")) {
+                try (Adb adb = connect(c, s)) {
+                    remoteService(c, adb, true);
+                    for (int i = 0; i < 10 && !service; i++) {   // the system takes a moment to bind it
+                        SystemClock.sleep(200);
+                        service = fireServiceOn(c);
+                    }
+                } catch (IOException e) {
+                    AppLog.w("Fire TV accessibility service: " + e.getMessage());
+                }
+            }
+            done(c, null);
+            notice(c, service
+                    ? Ui.tr("Free My TV is on: the Home button brings it back.")
+                    : Ui.tr("Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back."));
             return;
         }
         if (BRICKS) {
@@ -719,6 +765,22 @@ final class HomeMode {
 
     private static void applyOriginal(Context c) {
         JSONObject s = state(c);
+        if (AMAZON) {
+            busy(c, Ui.tr("Turning Free My TV off…"));
+            s = state(c);
+            try {
+                s.put("mode", ORIGINAL).put("since", System.currentTimeMillis()).put("homeReverted", false).put("error", "");
+            } catch (JSONException ignored) {}
+            save(c, s);
+            // The Home button is back with that alone. Where the TV's ADB never answered the app (most Fire TVs),
+            // nothing else was ever changed. Where it did, the usual way below takes back what went through it: the
+            // service, Home Settings' permissions, and what a version before 1.2 turned off on a Fire TV.
+            if (!s.optBoolean("adbAuthorized")) {
+                done(c, null);
+                notice(c, Ui.tr("Original mode: the Home button opens Amazon's home screen again."));
+                return;
+            }
+        }
         try (Adb adb = connect(c, s)) {
             busy(c, Ui.tr("Turning the apps back on…"));
             String home = originalHome(s);
@@ -867,6 +929,22 @@ final class HomeMode {
     static void revertHomeNow(Context app) {
         synchronized (RUN) {
             JSONObject s = state(app);
+            if (AMAZON) {   // the Home button is the service's there: it follows the state, and needs no ADB
+                if (!FREE.equals(s.optString("mode")) || s.optBoolean("homeReverted")) return;
+                try {
+                    s.put("homeReverted", true);
+                } catch (JSONException ignored) {}
+                save(app, s);
+                notice(app, Ui.tr("Free My TV's home screen crashed 3 times in a row; the Home button goes back to Amazon's home screen."));
+                SleepTimer.stop(app);
+                if (!s.optBoolean("adbAuthorized")) return;   // no ADB there: nothing else was ever allowed
+                try (Adb adb = Adb.connect(app, 10_000, null)) {
+                    nowPlaying(app, adb, false);   // as on every TV: the revert takes the listener back
+                } catch (IOException e) {
+                    AppLog.w("now playing: " + e.getMessage());
+                }
+                return;
+            }
             try (Adb adb = Adb.connect(app, 10_000, null)) {
                 boolean ours = homeHolder(adb).contains(PKG);
                 if (!ours && (!FREE.equals(s.optString("mode")) || s.optBoolean("homeReverted"))) return;
@@ -1475,6 +1553,35 @@ final class HomeMode {
     }
 
     // MARK: - State (a file shared by the two processes; atomic writes)
+
+    private static final String HOME_HOLD = "home-hold";
+    private static final long HOLD_MAX = 30_000;
+
+    /**
+     * Fire TV: leave Amazon's launcher alone for a moment, so the settings it opens are not covered by our home screen.
+     * TV Settings is part of the launcher (SettingsActivity starts its home with navigate_node=l_settings), so it
+     * reports the same window as Home and would otherwise be taken over at once.
+     */
+    static void holdHome(Context c, long ms) {
+        if (!AMAZON) return;
+        try (FileOutputStream out = new FileOutputStream(new File(c.getFilesDir(), HOME_HOLD))) {
+            out.write(Long.toString(System.currentTimeMillis() + ms).getBytes(StandardCharsets.US_ASCII));
+        } catch (IOException e) {
+            AppLog.w("home hold: " + e.getMessage());
+        }
+    }
+
+    static boolean homeHeld(Context c) {
+        try (FileInputStream in = new FileInputStream(new File(c.getFilesDir(), HOME_HOLD))) {
+            byte[] data = new byte[32];
+            int n = in.read(data);
+            if (n <= 0) return false;
+            long left = Long.parseLong(new String(data, 0, n, StandardCharsets.US_ASCII).trim()) - System.currentTimeMillis();
+            return left > 0 && left <= HOLD_MAX;   // a clock set back since must not hold Home for good
+        } catch (IOException | NumberFormatException e) {
+            return false;
+        }
+    }
 
     static JSONObject state(Context c) {
         synchronized (FILE_LOCK) {
