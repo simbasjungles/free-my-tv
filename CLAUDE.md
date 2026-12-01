@@ -899,9 +899,13 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   Hub's home screen, with no error to catch. Tried from the page, all the same: `launch`, `launchAppControl` with the
   default and the `eden_resume` operations (with and without a `PAYLOAD`), `launch` after `hide()`, and DIAL on port
   8001 (`/ws/apps/iPlayer`, refused); the REST API answers 404 for it, by Tizen id and by Smart Hub number. Smart Hub
-  itself and `0 was_execute` over SDB open it. Samsung documents no other call a page can make. Untried: DIAL on port
-  8080 under the app's registered name (`app_runtitle` in `0 vd_applist`: `uk.co.bbc.iPlayer`), and a service inside
-  the package talking to the TV's own SDB port, as TizenBrew's does: a new piece of the app, so the owner's call.
+  itself and `0 was_execute` over SDB open it. Samsung documents no other call a page can make. On the QE50LS03F, DIAL
+  on port 8080 under the app's registered name (`app_runtitle` in `0 vd_applist`: `uk.co.bbc.iPlayer`) opens it
+  from a computer (`POST`, 201; without a body it wants `Content-Length: 0`, else 411), but answers 401 to the page
+  (origin `file://`, on 127.0.0.1 and on the TV's own address, GET and POST alike); the remote control WebSocket
+  (`ws://127.0.0.1:8001/api/v2/channels/samsung.remote.control`, `ed.apps.launch` with the Smart Hub number) gives
+  `ms.channel.timeOut` with no Allow prompt. Untried: a service inside the package talking to the TV's own SDB port,
+  as TizenBrew's does: a new piece of the app, so the owner's call.
   `web/tv.js` is the TV's side: on LG, Luna (`listLaunchPoints`, `launch`, the inputs; where webOS 6 and newer deny `listLaunchPoints`
   to Developer Mode apps, the list comes from the TV's remote control API on `ws://127.0.0.1:3000` once the TV has
   allowed it (it asks once; a "no" isn't asked again; firmware that gives the page its own origin,
