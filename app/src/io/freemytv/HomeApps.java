@@ -27,6 +27,8 @@ import android.media.tv.TvInputInfo;
 import android.media.tv.TvInputManager;
 import android.os.Build;
 import android.provider.Settings;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.View;
 
@@ -176,6 +178,10 @@ final class HomeApps {
             "com.amazon.venezia"));                 // Amazon Appstore
 
     private static final Map<String, Bitmap> TILES = new HashMap<>();   // key → ready card
+    private static final Map<String, Bitmap> INPUT_TILES = new HashMap<>();   // input key → its card on the shelf
+    private static final Map<String, String> INPUT_DRAWN = new HashMap<>();   // input key → the icon and name on that card
+    /** The TV's inputs as the shelf last read them (each one's key, icon and name); null while the saved shelf names none. */
+    private static volatile String shelfInputs;
     private static final Map<String, Bitmap> LOGOS = new HashMap<>();   // key → colored logo with no background
 
     /**
@@ -185,11 +191,29 @@ final class HomeApps {
     static List<Item> shelf(Context c, boolean extract) {
         List<Item> items = new ArrayList<>();
         PackageManager pm = c.getPackageManager();
-        int max = maxShelf(c);
-        for (String pkg : shelfPackages(c)) {
-            if (items.size() >= max) break;
+        List<String> keys = shelfPackages(c);
+        Map<String, Intent> launches = new HashMap<>();
+        for (String pkg : keys) {
             Intent launch = launchIntent(pm, pkg);
-            if (launch == null) continue;
+            if (launch != null) launches.put(pkg, launch);
+        }
+        // A key without a launch intent may be an input picked in Settings > Shelf (see ShelfKeys): the TV's inputs
+        // are read only then, never for a shelf of apps.
+        boolean wanted = false;
+        for (String key : keys) wanted |= !launches.containsKey(key) && ShelfKeys.mayBeInput(key);
+        List<Item> listed = wanted ? allInputs(c) : new ArrayList<>();
+        shelfInputs = wanted ? inputsRead(listed) : null;
+        Map<String, Item> inputs = new HashMap<>();
+        for (Item it : listed) inputs.put(it.key, it);
+        for (String pkg : ShelfKeys.resolve(keys, launches.keySet(), inputs.keySet(), maxShelf(c))) {
+            Item input = inputs.get(pkg);
+            if (input != null) {
+                // The input as the drawer has it: its icon in white and its name, on a dark card.
+                input.setTile(inputTile(c, input));
+                items.add(input);
+                continue;
+            }
+            Intent launch = launches.get(pkg);
             ResolveInfo ri = pm.resolveActivity(launch, 0);
             String[] d = known(pkg);
             Item it = new Item();
@@ -211,7 +235,30 @@ final class HomeApps {
             }
             items.add(it);
         }
+        // The card of an input that left the shelf isn't kept (every MB counts on a 1 GB TV).
+        Set<String> cards = new HashSet<>();
+        for (Item it : items) if (it.kind != APP) cards.add(it.key);
+        synchronized (HomeApps.class) {
+            INPUT_TILES.keySet().retainAll(cards);
+            INPUT_DRAWN.keySet().retainAll(cards);
+        }
         return Prefs.shelfRecent() ? Recent.order(c, items) : items;
+    }
+
+    /**
+     * Off the UI thread: the shelf holds an input (Settings > Shelf) and the TV's inputs aren't as it last read them, so
+     * it's read again. A console that was turned on gives its port a name and an icon, usually while another app or
+     * that very input was in front, when the home screen wasn't listening.
+     */
+    static boolean shelfInputsChanged(Context c) {
+        String read = shelfInputs;
+        return read != null && !read.equals(inputsRead(allInputs(c)));
+    }
+
+    private static String inputsRead(List<Item> inputs) {
+        StringBuilder sb = new StringBuilder();
+        for (Item it : inputs) sb.append(it.key).append('\n').append(it.symbol).append('\n').append(it.label).append('\n');
+        return sb.toString();
     }
 
     private static String[] known(String pkg) {
@@ -256,6 +303,8 @@ final class HomeApps {
         }
         Collections.sort(more, (a, b) -> a[1].toLowerCase(Locale.ROOT).compareTo(b[1].toLowerCase(Locale.ROOT)));
         out.addAll(more);
+        // Inputs (an HDMI port, Live TV) last: rows like any app's, off until picked in Settings > Shelf.
+        for (Item it : allInputs(c)) if (seen.add(it.key)) out.add(new String[] {it.key, it.label});
         return out;
     }
 
@@ -466,6 +515,13 @@ final class HomeApps {
     static List<String[]> inputCandidates(Context c) {
         List<String[]> out = new ArrayList<>();
         for (Item it : allInputs(c)) out.add(new String[] {it.key, it.label});
+        return out;
+    }
+
+    /** The keys of every input the TV lists, shown or not: an input picked on the shelf keeps its place by key. */
+    static Set<String> inputKeys(Context c) {
+        Set<String> out = new HashSet<>();
+        for (Item it : allInputs(c)) out.add(it.key);
         return out;
     }
 
@@ -1316,6 +1372,32 @@ final class HomeApps {
         Symbols.draw(c, new Canvas(b), symbol, TILE_W / 2f, TILE_H / 2f, TILE_H * 0.36f, 0xF2FFFFFF);
         b.setHasMipMap(true);
         TILES.put(key, b);
+        return b;
+    }
+
+    /**
+     * An input on the shelf: its icon in white with its name under it, on a dark card. The shelf writes no names, and
+     * two ports' plugs would look the same. Made again when the icon or the name changes (a console that was turned
+     * on gives the port its name), one card per input.
+     */
+    private static synchronized Bitmap inputTile(Context c, Item it) {
+        String label = it.label == null ? "" : it.label, drawn = it.symbol + "\n" + label;
+        Bitmap cached = INPUT_TILES.get(it.key);
+        if (cached != null && drawn.equals(INPUT_DRAWN.get(it.key))) return cached;
+        Bitmap b = darkTile(TILE_W, TILE_H);
+        Canvas canvas = new Canvas(b);
+        float size = TILE_H * 0.3f;
+        Symbols.warm(c, it.symbol, size);
+        Symbols.draw(c, canvas, it.symbol, TILE_W / 2f, TILE_H * 0.37f, size, 0xF2FFFFFF);
+        TextPaint name = new TextPaint(Ui.text(Ui.medium, 40, 0xF2FFFFFF));
+        name.setTextAlign(Paint.Align.CENTER);
+        // A long name (an input renamed in the TV's settings) shrinks a little before it gets cut, as in the drawer.
+        float room = TILE_W - 48, wide = name.measureText(label);
+        if (wide > room) name.setTextSize(Math.max(30, 40 * room / wide));
+        canvas.drawText(TextUtils.ellipsize(label, name, room, TextUtils.TruncateAt.END).toString(), TILE_W / 2f, TILE_H * 0.8f, name);
+        b.setHasMipMap(true);
+        INPUT_TILES.put(it.key, b);
+        INPUT_DRAWN.put(it.key, drawn);
         return b;
     }
 
