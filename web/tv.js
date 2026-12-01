@@ -365,15 +365,38 @@ var TV = (function () {
   }
 
   /**
-   * A pick opened on its title (Watchmode's web address of it). Only Prime Video takes one on Samsung: Smart Hub's own
-   * shortcuts open its titles with the eden_resume operation and {"values": "<GTI>"} under PAYLOAD (#483; Tizen 3 and
-   * 9). Disney+, Netflix and HBO Max take the request and open at home whatever the address, the id or the operation
-   * (tried on Tizen 9, the app running or not), so the rest are opened plainly, and not looked up.
+   * A pick opened on its title (Watchmode's web address of it): what each service's app takes for it on this TV, ''
+   * when the address has none (the app then opens plainly).
+   * Samsung: only Prime Video takes one. Smart Hub's own shortcuts open its titles with the eden_resume operation and
+   * {"values": "<GTI>"} under PAYLOAD (#483; Tizen 3 and 9). Disney+, Netflix and HBO Max take the request and open at
+   * home whatever the address, the id or the operation (tried on Tizen 9, the app running or not), so the rest are
+   * opened plainly, and not looked up.
+   * LG: Prime Video and Apple TV take one as the launch's contentTarget (a 2021 NANO80 on webOS 6, #585). Prime Video
+   * wants the bare GTI (the whole address opens it at home); Apple TV its tv.apple.com address, a show's as
+   * /<country>/show/<id>: Watchmode gives a series as one episode's address, with the show in showId. Disney+ opens at
+   * home there too.
    */
-  var TITLE_LINKS = {prime: function (link) { var m = /gti=(amzn1\.dv\.gti\.[0-9a-f-]+)/.exec(link); return m ? m[1] : ''; }};
+  function gti(link) { var m = /gti=(amzn1\.dv\.gti\.[0-9a-f-]+)/.exec(link); return m ? m[1] : ''; }
+
+  function appleTitle(link) {
+    var m = /^(https:\/\/tv\.apple\.com\/[a-z]{2}\/)(movie|show|episode)\/([^?#]+)(\?[^#]*)?/.exec(link);
+    if (!m) return '';
+    var show = /[?&]showId=(umc\.cmc\.[0-9a-z]+)(&|$)/.exec(m[4] || '');
+    if (show) return m[1] + 'show/' + show[1];
+    var id = /(^|\/)(umc\.cmc\.[0-9a-z]+)$/.exec(m[3]);
+    if (!id || m[2] === 'episode') return '';   // an episode with no show named: the app opens plainly
+    return m[1] + (m[2] === 'show' ? 'show/' + id[2] : 'movie/' + m[3]);
+  }
+
+  var TITLE_LINKS = samsung ? {prime: gti} : webos ? {prime: gti, appletv: appleTitle} : {};
+
+  /** What the service's app is sent for this address, or ''. */
+  function titleTarget(service, link) {
+    return TITLE_LINKS.hasOwnProperty(service) ? TITLE_LINKS[service](String(link || '')) : '';
+  }
 
   function samsungDeepLink(id, service, link, done) {
-    var value = TITLE_LINKS[service] ? TITLE_LINKS[service](link) : '';
+    var value = titleTarget(service, link);
     if (!value) { samsungLaunch(id, done); return; }
     try {
       var control = new window.tizen.ApplicationControl('http://samsung.com/appcontrol/operation/eden_resume', null, null, null,
@@ -807,7 +830,7 @@ var TV = (function () {
     canOpenSettings: !tizen2 && !tizen34,
 
     /** Whether a pick of this service ("prime") can open on its title here: Watchmode is asked only then. */
-    takesTitle: function (service) { return samsung && !!TITLE_LINKS[service]; },
+    takesTitle: function (service) { return TITLE_LINKS.hasOwnProperty(service); },
 
     /** Samsung: Home pressed in an app opened from here can bring Free My TV back (Home Settings > Home button). */
     canReturnHome: canReturn,
@@ -894,6 +917,11 @@ var TV = (function () {
       if (!webos) {
         if (done) setTimeout(function () { done(true); }, 0);
         return;
+      }
+      // A pick's title (home.js sends Watchmode's address and the service): only what that app takes goes along.
+      if (params && params.link !== undefined) {
+        var target = titleTarget(params.service, params.link);
+        params = target ? {contentTarget: target} : null;
       }
       luna('luna://com.webos.applicationManager/launch', params ? {id: id, params: params} : {id: id}, function (res) {
         if (done) done(!!res);

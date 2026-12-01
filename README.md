@@ -161,7 +161,7 @@ The first values come from `config.properties`, created by the first build (Goog
 |---|---|---|
 | `tmdb_key` | Your free TMDB key, for the picks | empty |
 | `tmdb_region` | Your country (two letters): which titles are on which app | `US` |
-| `watchmode_key` | Optional, free [Watchmode](https://api.watchmode.com/) key: a pick opens the title's page in its app. On Google TV and Android TV you can also send it from your phone, and on Samsung type it in *Home Settings* → *Watchmode key*. On Samsung, Prime Video only; not on LG | empty |
+| `watchmode_key` | Optional, free [Watchmode](https://api.watchmode.com/) key: a pick opens the title's page in its app. On Google TV and Android TV you can also send it from your phone, and on LG and Samsung type it in *Home Settings* → *Watchmode key*. On Samsung, Prime Video only; on LG, Prime Video and Apple TV | empty |
 | `rpdb_key` | Optional: a key of your own [RPDB](https://ratingposterdb.com/) plan. On LG and Samsung, *Home Settings* → *Posters with ratings* puts the picks' IMDb, Metacritic and Rotten Tomatoes scores in a strip along their posters' bottom: *Off* (the default), one of RPDB's four free styles (no key needed) or *Custom*, whose key is typed on the TV below it; this one is *Custom*'s until one is typed. A poster RPDB doesn't have stays TMDB's | empty |
 | `plex_url` and `plex_token` | Optional, your Plex server's `plex.direct` address and token: its newest titles join the picks and open on their page. Google TV only | empty |
 | `trakt_client_id` | Optional: the Client ID of your own free [Trakt](https://trakt.tv/oauth/applications) API app. Home Settings > Picks then gets a Trakt row to sign in with a code, and the picks start with what you're in the middle of, bring in your watchlist and leave out what you've watched. On LG and Samsung the row is in Home Settings (*Trakt*; tried on one 2023 Tizen 9 Samsung so far, no LG yet) | empty |
@@ -212,7 +212,9 @@ No key, and no wish to make an account? On LG and Samsung, *Home Settings* → *
 
 With a free [Watchmode](https://api.watchmode.com/) key (*Home Settings* → *Watchmode key* on Google TV and Android TV: a QR code for your phone, or typed, as for the TMDB key; or `watchmode_key=` in `config.properties`, and the TV's wins), a pick opens its own page in the streaming app instead of the app's home. The free plan (2,500 credits a month) is enough: each title costs two requests the first time and is remembered after that. It works where the app takes the title's web address (tested: Prime Video, JioHotstar, Netflix and Disney+); where it doesn't, the pick just opens the app, as without a key.
 
-On Samsung, a Watchmode key (*Home Settings* → *Watchmode key*, typed with the remote, or `watchmode_key=` in `config.properties`; the TV's wins) opens Prime Video's picks on their title (tested on a 2023 Tizen 9 TV). Disney+, Netflix and HBO Max open at home there whatever they're sent, so they aren't looked up, and a title is looked up only when you open it: nothing is spent on picks you don't watch. On LG, a pick still opens its app.
+On Samsung, a Watchmode key (*Home Settings* → *Watchmode key*, typed with the remote, or `watchmode_key=` in `config.properties`; the TV's wins) opens Prime Video's picks on their title (tested on a 2023 Tizen 9 TV). Disney+, Netflix and HBO Max open at home there whatever they're sent, so they aren't looked up, and a title is looked up only when you open it: nothing is spent on picks you don't watch.
+
+On LG, the same key opens Prime Video's and Apple TV's picks on their title (reported on a 2021 webOS 6 TV; a series opens on the show's page). Disney+ opens at home there too, and the other apps open as before.
 
 ### Home Assistant buttons (optional)
 
