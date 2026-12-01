@@ -65,9 +65,9 @@ public class HomeActivity extends Activity {
     /**
      * liveWaits: At power-on "Live TV" is still to come in this start. liveDark: the screen went off while it waited (a
      * TV that starts in standby after a power cut, as Android's quiescent boot does, #489): the 10 s start again when
-     * the screen comes on with the home screen in front.
+     * the screen comes on with the home screen in front. Volatile: cec_wake's thread reads them.
      */
-    private boolean resumed, liveWaits, liveDark;
+    private volatile boolean resumed, liveWaits, liveDark;
 
     /** Live TV, unless a key came first or something else is in front by then. */
     private final Runnable powerOnLive = () -> {
@@ -89,30 +89,43 @@ public class HomeActivity extends Activity {
     };
 
     /**
-     * At power-on "Live TV": a "Turning on…" screen over the home screen until the input opens, so the home screen
-     * doesn't come up and then vanish. With cec_wake, the box behind the input is woken at once and the input opens
-     * when it answers (up to 30 s); without it, after 3 s. A key before that stays on the home screen.
+     * At power-on "Live TV": 10 s after the home screen comes up, unless a key comes first. With cec_wake (their own
+     * build), the box behind the input is woken at once instead, a "Turning on…" screen stays over the home screen
+     * so it doesn't come up and then vanish, and the input opens when the box answers (30 s at most). Not while the
+     * screen is off (a start in standby, #489): the box would turn the TV on; it's woken when the screen comes on.
      */
     private void startPowerOnLive() {
-        showSplash();
         if (HomeMode.cecWakeFrame() == null) {
-            AppLog.w("at power-on: Live TV in 3 s, unless a key comes first");
-            home.postDelayed(powerOnLive, 3_000);
+            AppLog.w("at power-on: Live TV in 10 s, unless a key comes first");
+            home.postDelayed(powerOnLive, 10_000);
             return;
         }
+        PowerManager power = getSystemService(PowerManager.class);
+        if (power != null && !power.isInteractive()) {
+            liveDark = true;
+            AppLog.w("at power-on: the screen is off, waking the box when it comes on");
+            return;
+        }
+        showSplash();
         AppLog.w("at power-on: waking the box at " + Config.CEC_WAKE.trim() + ", then Live TV, unless a key comes first");
         android.content.Context app = getApplicationContext();
+        int run = ++wakeRun;
         new Thread(() -> {
-            boolean up = HomeMode.wakeCecBox(app, 30_000);
+            boolean up = HomeMode.wakeCecBox(app, 30_000, () -> liveWaits && !liveDark && run == wakeRun);
+            if (!liveWaits || liveDark || run != wakeRun) return;   // a key (said there), or the screen went off
             AppLog.w(up ? "at power-on: the box answered on CEC" : "at power-on: the box didn't answer in 30 s, Live TV anyway");
             HomeView h = home;
             if (h != null) h.post(powerOnLive);
         }, "power-on-wake").start();
     }
 
+    /** The newest of cec_wake's threads: an older one (the screen went off and came back) stops. */
+    private volatile int wakeRun;
+
     private android.view.View splash;
 
     private void showSplash() {
+        if (splash != null) return;
         HomeApps.Item target = HomeApps.liveButton(this);
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -162,7 +175,7 @@ public class HomeActivity extends Activity {
         if (liveDark && home != null) {   // the screen came on with the home screen in front
             liveDark = false;
             home.removeCallbacks(powerOnLive);
-            home.postDelayed(powerOnLive, 10_000);
+            startPowerOnLive();
         }
         Updates.tellOnce(this);   // an update the week's check got ready: said once
     }

@@ -712,10 +712,7 @@ final class HomeApps {
         try {
             a.startActivity(intent, options);
             if (it.kind == APP) Recent.note(a, it.pkg);
-            if (it.kind == INPUT) {
-                HomeMode.closeSourcePicker(a);
-                HomeMode.keepAudioSystemUnmuted(a, 60_000);   // Amlogic with a soundbar: the TV may mute it (no-op elsewhere)
-            }
+            if (it.kind == INPUT) HomeMode.inputOpened(a);   // Amlogic: the Signal Source picker, cec_wake, cec_unmute
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             AppLog.w("couldn't open " + it.label + ": " + e.getMessage());
