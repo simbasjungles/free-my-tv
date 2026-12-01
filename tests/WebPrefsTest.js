@@ -37,6 +37,9 @@ expect(prefs({boxInput: 'hdmi0'}).boxInput(), 'live', 'no port 0');
 expect(prefs({boxInput: 'hdmi5'}).boxInput(), 'live', 'no port 5');
 expect(prefs({boxInput: 'apple'}).boxInput(), 'live', 'not an input');
 expect(prefs({boxInput: 2}).boxInput(), 'live', 'not a string');
+expect(prefs({boxInput: 'tvplus'}).boxInput(), 'tvplus', 'Samsung TV Plus (home.js offers it only where the TV has it)');
+expect(prefs({boxInput: 'TVPlus'}).boxInput(), 'tvplus', 'case does not matter there either');
+expect(prefs({boxInput: 'tvplus2'}).boxInput(), 'live', 'nothing after it');
 
 expect(prefs({}).liveInput(), true, 'Live TV in the inputs until hidden');
 expect(prefs({liveInput: false}).liveInput(), false, 'Live TV hidden');

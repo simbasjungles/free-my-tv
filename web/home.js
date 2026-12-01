@@ -493,7 +493,7 @@
     }
     var buttons = $('buttons');
     buttons.innerHTML = '';
-    var own = Prefs.boxInput() !== 'live';
+    var own = boxKey() !== 'live';
     var defs = [[own ? 'tv' : 'live_tv', own ? boxLabel() : tr('light|Live TV')], ['hdmi', tr('HDMI Inputs')], ['settings', tr('light|Settings')]];
     for (var b = 0; b < 3; b++) {
       var r = el('button', 'round' + (b === 2 ? ' last' : ''), buttons);
@@ -952,7 +952,7 @@
       step: function (d) {
         var boxes = ['live', 'hdmi1', 'hdmi2', 'hdmi3', 'hdmi4'];
         if (TV.tvPlus()) boxes.push('tvplus');
-        cycle('boxInput', boxes, Prefs.boxInput(), d);
+        cycle('boxInput', boxes, boxKey(), d);
         renderTop();
       }});
     rows.push({label: tr('Inputs'), value: '›', inputs: true, step: function (d) { if (d >= 0) openInputsEdit(); }});
@@ -1544,10 +1544,18 @@
     return 0;
   }
 
-  /** The input the first top button opens, picked in Home Settings > Live TV button: Live TV or an HDMI port. */
+  /** The Live TV button's choice as this TV can open it: Samsung TV Plus kept from a TV that had it counts as Live TV
+   *  here (the tip, the icon and the row's next step agree), and comes back with the app. */
+  function boxKey() {
+    var k = Prefs.boxInput();
+    return k === 'tvplus' && !TV.tvPlus() ? 'live' : k;
+  }
+
+  /** The input the first top button opens, picked in Home Settings > Live TV button: Live TV, an HDMI port or, on
+   *  Samsung, Samsung TV Plus (an app, not a source: nothing is tuned for it). */
   function boxTV() {
-    var want = Prefs.boxInput();
-    if (want === 'tvplus' && TV.tvPlus()) return {id: TV.tvPlus(), key: 'tvplus', label: 'Samsung TV Plus'};
+    var want = boxKey();
+    if (want === 'tvplus') return {id: TV.tvPlus(), key: 'tvplus', label: 'Samsung TV Plus'};
     for (var i = 0; i < inputs.length; i++) if (inputs[i].key === want) return inputs[i];
     return liveTV();
   }
