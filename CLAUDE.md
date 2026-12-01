@@ -702,6 +702,10 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   height for old WebKit); some names are empty or long (`SAMSUNG_TITLES`); and Tizen 3 answers no "settings" app
   control, and `org.tizen.menu` froze 2017 and 2018 TVs (Tizen 3 and 4, #257), so TV Settings only shows from
   Tizen 5 (`TV.canOpenSettings`).
+  `kids_picks` (their own build only, never in Home Settings; LG and Samsung only, and `build.sh` says the Google TV
+  app isn't filtered): the picks keep what TMDB rates L or 10 for Brazil, without horror, thriller or crime. It fails
+  closed: `now()` in data.js shows only titles whose check passed (`ratings`, kept 30 days), so a title with no
+  Brazilian rating, a failed check, an older list or a new source of picks stays out (`tests/WebKidsTest.js`).
   `web/home.js` follows `HomeView`'s layout and behavior, so a design change on
   Android belongs there too. Text: the same catalogues as Android, packed into `i18n.js` by `tools/webapp.py` (only
   the keys `web/` uses): `tr('Live TV')`, `trf('{n} min ago', {n: 12})`, `plural('plural|…', n)` and
