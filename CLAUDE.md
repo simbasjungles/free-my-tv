@@ -338,8 +338,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   saving it. Never log it. Nothing may escape KeyPage's threads: `:home`'s watchdog counts it as a home screen crash.
   The Watchmode key has the same screen and page (`Prefs.watchmodeKey`, read through `Recs.watchmodeKey()`, checked with
   `/status/`), on Google TV and Android TV; on Samsung it's typed, as the TMDB key there (below).
-  On LG and Samsung it's typed in Home Settings (no QR: a web app can't serve a page): `Prefs.tmdbKey()` (localStorage)
-  wins over `CONFIG.tmdbKey`, and `Data.keyChanged()` fetches the picks again.
+  On LG and Samsung the TMDB key is typed in Home Settings (no QR: a web app can't serve a page): `Prefs.tmdbKey()`
+  (localStorage) wins over `CONFIG.tmdbKey`, and `Data.keyChanged()` fetches the picks again.
 - Continue Watching gets `READ_TV_LISTINGS` with `pm grant` through the TV's own ADB only when picked in Home Settings;
   *Original* revokes it with `pm revoke`. Watch Next pictures load from the TV (`content://`, `android.resource://`) and
   from the https addresses the apps themselves left there (Netflix and JioHotstar do, #174), only through `NetPicture`:

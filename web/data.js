@@ -569,8 +569,10 @@ var Data = (function () {
     return '';
   }
 
-  /** Asks TMDB whether a key works before it's saved: done(error), with error.rejected when TMDB said no. */
-  /** A Watchmode key typed on the TV, checked with Watchmode's /status/ (as on Android) before it's kept. */
+  /**
+   * A Watchmode key typed on the TV, checked with Watchmode's /status/ (as on Android) before it's kept: done(error),
+   * with error.rejected when Watchmode said no. The key is in the address, so the error never carries it.
+   */
   function checkWatchmodeKey(key, done) {
     get(WATCHMODE + '/status/?apiKey=' + encodeURIComponent(key), {}, function (err) {
       if (err && /rejected/.test(err.message)) err.rejected = true;   // get() calls any 401 "rejected the key"
@@ -578,6 +580,7 @@ var Data = (function () {
     });
   }
 
+  /** Asks TMDB whether a key works before it's saved: done(error), with error.rejected when TMDB said no. */
   function checkKey(key, done) {
     tmdb('/configuration', function (err) {
       if (err && /rejected/.test(err.message)) err.rejected = true;
