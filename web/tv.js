@@ -82,12 +82,13 @@ var TV = (function () {
   // from the TV's remote control API on 127.0.0.1:3000 (the one LG's phone app uses), which takes file:// pages.
   // The TV asks once to allow it; the key it gives back is kept. Newer firmware gives the page its own origin
   // (file://<app id>-webos), which the API refuses with 1008 "invalid origin": there our JS service (webos/service)
-  // makes the call.
+  // makes the call. So it does where port 3000 resets plain connections (the socket fails before it opens, #355):
+  // the API is on 3001 over TLS there, with the TV's own certificate, which a page can't accept and the service can.
   var SSAP_KEY = 'fmtv.ssapKey', SSAP_REFUSED = 'fmtv.ssapRefused';
 
   /** One call to the remote control API; done(result) with null on failure. */
   function ssap(uri, done) {
-    var ws = null, finished = false, key = null;
+    var ws = null, finished = false, key = null, opened = false, moved = false;
     var timer = setTimeout(function () { finish(null); }, 90000);   // time to answer the TV's prompt
     function finish(result) {
       if (finished) return;
@@ -99,6 +100,7 @@ var TV = (function () {
     try { key = localStorage.getItem(SSAP_KEY); } catch (e) {}
     try { ws = new WebSocket('ws://127.0.0.1:3000'); } catch (e) { finish(null); return; }
     ws.onopen = function () {
+      opened = true;
       var payload = {forcePairing: false, pairingType: 'PROMPT',
         manifest: {manifestVersion: 1, appVersion: '1.0', permissions: ['READ_INSTALLED_APPS']}};
       if (key) payload['client-key'] = key;
@@ -118,11 +120,13 @@ var TV = (function () {
         finish(m.type !== 'error' && m.payload && m.payload.returnValue !== false ? m.payload : null);
       }
     };
-    ws.onerror = function () { finish(null); };
+    ws.onerror = function () { if (opened) finish(null); else viaService(); };
     ws.onclose = function (event) {
-      if (event.code === 1008 && !finished) viaService(); else finish(null);
+      if (event.code === 1008 || !opened) viaService(); else finish(null);
     };
     function viaService() {
+      if (finished || moved) return;
+      moved = true;
       clearTimeout(timer);
       timer = setTimeout(function () { finish(null); }, 100000);   // the service waits 90 s for the prompt
       luna('luna://' + self + '.service/ssap', {uri: uri, clientKey: key}, function (res) {
