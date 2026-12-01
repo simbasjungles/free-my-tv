@@ -68,6 +68,27 @@ final class HomeMode {
      */
     static final boolean BRICKS = "R3_GTV".equals(Build.DEVICE) || huawei();
 
+    /**
+     * CVTE firmware that starts its Home, at boot and from the Home button, as MAIN + HOME + COMMON_HOME and says so in
+     * this property (an HQ Screen HQS32NKHM, Hi3751V352E, Android 14; CleanYourTV's notes show it on Sankey, Vision and
+     * X-Vision sets too). With the stock launcher off no Home answers that intent before the first unlock, and the TV
+     * stops at its logo with ADB closed (#574). There the switch refuses unless a direct-boot-aware Home of ours
+     * answers it (BootHome.ready), which no build has yet (#578), and the boot check takes a TV already in Free My TV
+     * mode back to Original.
+     */
+    static final String BOOT_HOME_FLAG = "ro.CVT_EN_COMMON_HOME_INTENT";
+
+    /** The query that shows whether the boot intent reaches this app's home screen (BootHome.ready reads it). */
+    static final String BOOT_HOME_QUERY = "cmd package query-activities -a android.intent.action.MAIN"
+            + " -c android.intent.category.HOME -c android.intent.category.COMMON_HOME";
+
+    /** Asked through the TV's ADB, whose shell reads every property: without its own home screen this TV wouldn't start. */
+    private static boolean bootStalls(Adb adb) throws IOException {
+        String flag = adb.shell("getprop " + BOOT_HOME_FLAG);
+        if (!BootHome.flagged(flag)) return false;   // every other TV: one short answer, nothing else asked
+        return BootHome.stalls(flag, adb.shell(BOOT_HOME_QUERY), PKG + ".HomeActivity");
+    }
+
     /** Huawei's TVs and boxes, and anything on HarmonyOS (Huawei's BuildEx says so). */
     private static boolean huawei() {
         if ("HUAWEI".equalsIgnoreCase(Build.MANUFACTURER) || "HUAWEI".equalsIgnoreCase(Build.BRAND)) return true;
@@ -205,6 +226,9 @@ final class HomeMode {
         "com.mediatek.android.tv.globalkeyoverlay", "com.cltv.fast", "com.mediatek.wwtv.mediaplayer",
         "com.mediatek.androidbox", "com.expressluck.facmenu", "com.express.at.factory.factorymanager",
         "com.at.factory.androidtvaidlservice", "com.cvte.tv.at", "com.cvte.tv.fac.aging", "com.express.fac.test",
+        // CVTE's own firmware (HQ Screen, Hi3751V352E; CleanYourTV's Vision list): TV API and sources, channel keys and
+        // TV settings, the input picker, TV service (its factory menu, com.cvte.fac.menu, is FACTORY's)
+        "com.cvte.tv.api.impl", "com.cvte.tv.setting", "com.cvte.tv.globalui", "com.cvte.tvservice",
         // Philco (Homwee/Changhong, MediaTek): picture tests, overlays, updates, factory menu (pairing is above)
         "com.mediatek.tv.factorykey", "com.mediatek.testpq", "com.mediatek.overlay.tvcenter",
         "com.mediatek.overlay.tvsettings", "com.homwee.overlay.tvservice", "com.homwee.synckey", "com.homwee.upgrade",
@@ -801,6 +825,12 @@ final class HomeMode {
             return;
         }
         try (Adb adb = connect(c, s)) {
+            // CVTE's boot (#574): asked first, before anything is saved or turned off. The same words as BRICKS.
+            if (bootStalls(adb)) {
+                AppLog.w("the switch refused: this TV starts its Home with " + BOOT_HOME_FLAG + ", which only its own launcher answers");
+                done(c, bricksText());
+                return;
+            }
             // The TV's own home screen and screensaver, recorded once (before ours replace them) so "original" restores
             // exactly what was there, on any brand.
             String home = originalHome(s);
@@ -1205,7 +1235,14 @@ final class HomeMode {
                 return;
             }
             List<String> fixed = new ArrayList<>();
+            boolean stalls = false;
+            verify:
             try (Adb adb = Adb.connect(app, 10_000, null)) {
+                // CVTE's boot (#574): asked before anything is completed, so the TV's home screen never goes off again there.
+                if (bootStalls(adb)) {
+                    stalls = true;
+                    break verify;   // Original opens its own connection: this one closes first
+                }
                 try {   // as the widget says: a TV update can take it back, and a take-back can have failed
                     nowPlaying(app, adb, !s.optBoolean("homeReverted") && nowPlayingOn());
                 } catch (IOException e) {
@@ -1353,6 +1390,12 @@ final class HomeMode {
                 save(app, latest);
             } catch (Exception e) {
                 notice(app, Ui.trf("Couldn't check Free My TV: {error}", "error", e.getMessage()));
+                return;
+            }
+            if (stalls) {   // as where BRICKS says so, above
+                AppLog.w("Free My TV mode where the TV's start needs its own home screen: back to Original");
+                applyOriginal(app);
+                notice(app, bricksText());
                 return;
             }
             if (!fixed.isEmpty()) {
