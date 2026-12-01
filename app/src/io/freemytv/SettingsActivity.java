@@ -1191,7 +1191,8 @@ public class SettingsActivity extends Activity {
                     String key = shelfRows.get(pickScroll + i)[0];
                     if (editingInputs || !editingTop || shelfOrder.contains(key)) return null;
                     return HomeApps.TOP_LIVE.equals(key) ? Capabilities.NEED_LIVE_TV
-                            : HomeApps.TOP_STORE.equals(key) ? Capabilities.NEED_APP_STORE : null;
+                            : HomeApps.TOP_STORE.equals(key) ? Capabilities.NEED_APP_STORE
+                            : HomeApps.TOP_BLUETOOTH.equals(key) ? Capabilities.NEED_BLUETOOTH_SCREEN : null;
                 }
                 default:
                     return null;
