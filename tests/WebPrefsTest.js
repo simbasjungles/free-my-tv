@@ -256,5 +256,38 @@ expect(haltedBr.Data.currency, 'USD', 'halted market moves Data.currency to USD'
 expect(haltedBr.Data.dollarRow(), false, 'halted BRL market drops Dollar row');
 expect(haltedBr.Data.activeCoins().join(','), '0,1,2', 'halted BRL market omits Dollar card');
 
+// Theme > Schedule: dark from "Dark from" up to (not at) "Dark until", in minutes of the day, also across midnight.
+expect(prefs({}).darkFrom(), 1140, 'dark from 19:00 until picked');
+expect(prefs({}).darkUntil(), 390, 'dark until 6:30 until picked');
+expect(prefs({darkFrom: 0, darkUntil: 1410}).darkFrom(), 0, 'midnight is a time');
+expect(prefs({darkFrom: 0, darkUntil: 1410}).darkUntil(), 1410, 'the last half hour');
+expect(prefs({darkFrom: '1200'}).darkFrom(), 1140, 'not a number');
+expect(prefs({darkUntil: 1440}).darkUntil(), 390, 'past the day');
+expect(prefs({darkFrom: -30}).darkFrom(), 1140, 'before the day');
+function nightAt(stored, hour, minute, config) {
+  return web(stored, config).Data.isNight(new Date(2026, 5, 15, hour, minute).getTime());
+}
+var across = {theme: 'schedule', darkFrom: 1320, darkUntil: 420};   // 22:00 to 7:00
+expect(nightAt(across, 21, 59), false, 'schedule: a minute before it starts');
+expect(nightAt(across, 22, 0), true, 'schedule: dark from its first minute');
+expect(nightAt(across, 0, 0), true, 'schedule: dark across midnight');
+expect(nightAt(across, 6, 59), true, 'schedule: its last minute');
+expect(nightAt(across, 7, 0), false, 'schedule: light again at the end');
+expect(nightAt(across, 13, 0), false, 'schedule: light by day');
+var sameDay = {theme: 'schedule', darkFrom: 780, darkUntil: 1020};   // 13:00 to 17:00
+expect(nightAt(sameDay, 12, 59), false, 'schedule in one day: before');
+expect(nightAt(sameDay, 13, 0), true, 'schedule in one day: from');
+expect(nightAt(sameDay, 16, 59), true, 'schedule in one day: until');
+expect(nightAt(sameDay, 17, 0), false, 'schedule in one day: after');
+expect(nightAt(sameDay, 23, 0), false, 'schedule in one day: not at night');
+expect(nightAt({theme: 'schedule', darkFrom: 600, darkUntil: 600}, 10, 0), false, 'the same time twice: never dark');
+expect(nightAt({theme: 'schedule'}, 20, 0), true, 'schedule: 19:00 to 6:30 until the times are picked');
+expect(nightAt({theme: 'schedule'}, 12, 0), false, 'schedule: light at noon until the times are picked');
+expect(nightAt({}, 12, 0, {theme: 'schedule'}), false, 'theme=schedule from the build');
+expect(nightAt({}, 23, 0, {theme: 'schedule'}), true, 'theme=schedule from the build, at night');
+expect(nightAt({theme: 'dark', darkFrom: 780, darkUntil: 1020}, 12, 0), true, 'Dark ignores the times');
+expect(nightAt({theme: 'light', darkFrom: 780, darkUntil: 1020}, 14, 0), false, 'Light ignores the times');
+expect(nightAt({theme: 'auto', darkFrom: 780, darkUntil: 1020}, 14, 0), false, 'Automatic ignores the times (6:00 and 18:00 without a forecast)');
+
 if (failures) process.exit(1);
 console.log('WebPrefsTest: all checks passed.');
