@@ -383,6 +383,12 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   at `Photos.MAX` the oldest of Immich's make room (`-immich.jpg` names), a new source's photos replace the previous
   one's as they arrive, and `tools/photos.py`'s are never touched. Redirects are never followed (`x-api-key` would go
   along to another host).
+  On LG and Samsung (`Immich` in `web/data.js`, #584) the address and the key are typed in Home Settings > My Photos
+  (`Prefs.immichServer`/`immichKey`, localStorage) and nothing is asked of any server before that. Only the ids are
+  kept; the screensaver loads one preview at a time as a blob and lets it go. Plain http follows `lan_server`'s rule
+  (`Immich.address`). A page can't refuse redirects, so the keyless ping at setup and every answer's `responseURL` are
+  checked instead; it relies on a packaged app's page reading other origins without CORS (Immich sends no CORS
+  headers). Tried in a browser against a stand-in server, on no TV yet.
 - Plain HTTP only to the user's own network: `build.sh` reads every server setting with `lan_server <key>` (now
   `immich_server`), which refuses an `http://` address that isn't private (10/8, 172.16/12, 192.168/16, `.local`,
   `.lan`, `.home.arpa`, a one-word name) and lists its host in the generated `network_security_config.xml`, the one
