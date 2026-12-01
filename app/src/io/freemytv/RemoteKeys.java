@@ -168,8 +168,11 @@ final class RemoteKeys {
             lastKey = keyCode;
             lastDown = e.getEventTime();
             if (burst) return true;
-            if (pkg.equals(Prefs.SLEEP_TIMER)) {   // #401: each press steps the sleep timer (5, 10 … 90, then off)
-                SleepTimer.step(c, 1);
+            if (pkg.equals(Prefs.SLEEP_TIMER)) {
+                // #401: each press is the timer's next time (SleepSteps), then off. Only told to :home (SleepKey):
+                // this may be the key process, which must not read or write the settings, nor do the timer's work.
+                AppLog.w("remote key " + e.getKeyCode() + " -> sleep timer");
+                c.sendBroadcast(new Intent(c, SleepKey.class).addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
                 return true;
             }
             // Our own package means the home screen in use (Xiaomi's Mi button): ours, or the TV's own after the

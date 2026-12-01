@@ -1418,7 +1418,7 @@ public class SettingsActivity extends Activity {
                 appPkgs.add(Prefs.ALL_APPS);
                 appLabels.add(Ui.tr("All Apps"));
             }
-            // The sleep timer is not a brand button: any mappable key can step it (5, 10 … 90 minutes, then off).
+            // Not a brand's button: any of them can step the sleep timer (SleepSteps: 5 to 90 minutes, then off).
             appPkgs.add(Prefs.SLEEP_TIMER);
             appLabels.add(Ui.tr("Sleep Timer"));
             for (String[] f : found) {
