@@ -98,6 +98,7 @@
  "For You": "Pre vás",
  "Forecast": "Predpoveď",
  "Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again.": "Free My TV mení domovskú obrazovku pomocou ladenia samotného televízora. Zapnite Ladenie USB v ponuke Pre vývojárov, potom sa vráťte a vyberte znova.",
+ "Free My TV checks the home screen and brings back the original through the TV's own debugging. Turn on USB debugging in Developer options.": "Free My TV kontroluje domovskú obrazovku a vracia pôvodnú cez ladenie samotného televízora. Zapnite ladenie cez USB v Možnostiach pre vývojárov.",
  "Free My TV is a TV app: install this APK on your Android TV or Google TV (freemytv.io), not on a phone.": "Free My TV je aplikácia pre televízory: nainštalujte tento APK do Android TV alebo Google TV (freemytv.io), nie do telefónu.",
  "Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back.": "Free My TV je zapnuté. Zapnite Free My TV v Nastavenia > Prístupnosť, aby ho tlačidlo Domov vrátilo.",
  "Free My TV is on: new home screen and screensaver, {n} apps turned off.": "Free My TV je zapnuté: nová plocha a šetrič, vypnuté aplikácie: {n}.",

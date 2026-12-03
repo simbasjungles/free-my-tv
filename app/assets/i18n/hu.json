@@ -98,6 +98,7 @@
  "For You": "Neked",
  "Forecast": "Előrejelzés",
  "Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again.": "A Free My TV a televízió saját hibakeresésén keresztül cseréli a kezdőképernyőt. Kapcsold be az USB-hibakeresést a Fejlesztői beállításokban, majd gyere vissza, és válassz újra.",
+ "Free My TV checks the home screen and brings back the original through the TV's own debugging. Turn on USB debugging in Developer options.": "A Free My TV a tévé saját hibakeresésén keresztül ellenőrzi a kezdőképernyőt és állítja vissza az eredetit. Kapcsold be az USB-hibakeresést a Fejlesztői beállításokban.",
  "Free My TV is a TV app: install this APK on your Android TV or Google TV (freemytv.io), not on a phone.": "A Free My TV televíziós alkalmazás: ezt az APK-t Android TV-re vagy Google TV-re telepítsd (freemytv.io), ne telefonra.",
  "Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back.": "A Free My TV be van kapcsolva. Kapcsold be a Free My TV-t a Beállítások > Kisegítő lehetőségek menüben, hogy a Kezdőlap gomb visszahozza.",
  "Free My TV is on: new home screen and screensaver, {n} apps turned off.": "A Free My TV be van kapcsolva: új kezdőképernyő és képernyőkímélő, {n} alkalmazás kikapcsolva.",
