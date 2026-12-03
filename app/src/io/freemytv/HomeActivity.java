@@ -8,6 +8,7 @@ import android.content.IntentFilter;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -42,19 +43,21 @@ public class HomeActivity extends Activity {
             setContentView(t);
             return;
         }
+        // At power-on an HDMI input opens before the home is built: the player takes the screen at once.
+        boolean firstStart = HomeMode.noteHomeShown(this) && SystemClock.elapsedRealtime() < 240_000;
+        if (firstStart && Prefs.powerOnInput() != null) {
+            startLaunch = true;
+            openPowerOnInput();
+        }
         Ui.init(this);
         home = new HomeView(this);
         setContentView(home);
         getWindow().setBackgroundDrawable(null);
         if (getIntent().getBooleanExtra(EXTRA_ALL_APPS, false)) home.showAllApps();
-        // At power-on "Live TV" (#346) or an HDMI input: the first time the home screen comes up after a full start,
-        // in Free My TV mode.
-        boolean firstStart = HomeMode.noteHomeShown(this) && SystemClock.elapsedRealtime() < 240_000;
+        // At power-on "Live TV" (#346): the first time the home screen comes up after a full start, in Free My TV mode.
         if (firstStart && "live".equals(Prefs.powerOn())) {
             org.json.JSONObject s = HomeMode.state(this);
             if (HomeMode.FREE.equals(s.optString("mode")) && !s.optBoolean("homeReverted")) home.postDelayed(powerOnLive, 10_000);
-        } else if (firstStart && Prefs.powerOnInput() != null) {
-            home.postDelayed(powerOnInput, 10_000);
         }
         if (Prefs.powerOnInput() != null) {
             // Waking from standby (or from the screen's timeout): the display comes back on, and the input follows.
@@ -71,12 +74,17 @@ public class HomeActivity extends Activity {
     }
 
     private boolean resumed, keyPressed;
-    private boolean screenOff, wakePending, screenRegistered;
+    private boolean screenOff, wakePending, screenRegistered, startLaunch;
+    private boolean screenEvents;   // the display's broadcasts do arrive here: trust them, not the pause fallback
     private long wokeAt;   // when the display came back on (elapsedRealtime)
+    private long ignoreKeysUntil;   // the key that woke the TV isn't a "cancel" (uptimeMillis)
+    /** A wake opens the input a moment after the display is back; a start opens it as the home comes up. */
+    private static final long WAKE_DELAY_MS = 300;
 
     /** The display went off (standby) and came back: an HDMI input at power-on opens, as after a full start. */
     private final BroadcastReceiver screenCallback = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent intent) {
+            screenEvents = true;   // this TV tells us: the pause fallback below would only add false wakes
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                 screenOff = true;
                 if (home != null) home.removeCallbacks(powerOnInput);
@@ -93,21 +101,30 @@ public class HomeActivity extends Activity {
         if (home == null || Prefs.powerOnInput() == null) return;
         home.removeCallbacks(powerOnInput);
         keyPressed = false;
-        home.postDelayed(powerOnInput, 5_000);
+        // The key that woke the TV (OK, a direction) isn't a request for the home screen.
+        ignoreKeysUntil = SystemClock.uptimeMillis() + 700;
+        home.postDelayed(powerOnInput, WAKE_DELAY_MS);
     }
 
-    /** The chosen HDMI input, unless a key came first or the home screen isn't the one in front. */
-    private final Runnable powerOnInput = () -> {
+    /** The chosen HDMI input, unless a key came first or we're behind another app. */
+    private final Runnable powerOnInput = this::openPowerOnInput;
+
+    private void openPowerOnInput() {
         String id = Prefs.powerOnInput();
-        if (id == null || !resumed || keyPressed || home == null || !home.hasWindowFocus()) return;
-        for (HomeApps.Item it : HomeApps.hdmiInputs(this)) {
+        if (id == null || keyPressed) return;
+        boolean fromStart = startLaunch;
+        startLaunch = false;
+        if (!fromStart && (!resumed || home == null)) return;   // a start may launch before the home is built
+        String number = Prefs.powerOnInputNumber();
+        AppLog.w("at power-on: " + (number.isEmpty() ? id : "HDMI " + number));
+        if (HomeApps.openInput(this, id, number)) return;
+        for (HomeApps.Item it : HomeApps.hdmiInputs(this)) {   // Fire TV, Xiaomi: the list knows the port
             if (id.equals(it.inputId)) {
-                AppLog.w("at power-on: " + it.label);
                 HomeApps.open(this, it, null);
                 return;
             }
         }
-    };
+    }
 
     /** Live TV, unless a key came first or something else is in front by then. */
     private final Runnable powerOnLive = () -> {
@@ -131,6 +148,10 @@ public class HomeActivity extends Activity {
         }
         if (home != null) home.resume();
         Updates.tellOnce(this);   // an update the week's check got ready: said once
+        if (!screenEvents && screenOff) {   // the display came back while we weren't paused by another app
+            screenOff = false;
+            wakePowerOnInput();
+        }
         if (wakePending) {   // the screen came on before we were in front
             boolean fresh = SystemClock.elapsedRealtime() - wokeAt < 3_000;
             wakePending = false;
@@ -143,6 +164,13 @@ public class HomeActivity extends Activity {
         if (home != null) {
             home.removeCallbacks(powerOnInput);   // not from behind another app
             home.pause();
+        }
+        startLaunch = false;
+        // The display going off takes us here first on some TVs, and ACTION_SCREEN_OFF may not come at all: only then
+        // is the power state a sign of standby (leaving for another app can find it off for a moment).
+        if (!screenEvents) {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) screenOff = true;
         }
         super.onPause();
     }
@@ -188,7 +216,7 @@ public class HomeActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        keyPressed = true;
+        if (SystemClock.uptimeMillis() >= ignoreKeysUntil) keyPressed = true;
         if (RemoteKeys.onKey(this, event)) return true;
         if (home != null && home.onKey(event)) return true;
         return super.dispatchKeyEvent(event);

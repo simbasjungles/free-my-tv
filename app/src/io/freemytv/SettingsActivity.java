@@ -1135,7 +1135,7 @@ public class SettingsActivity extends Activity {
             if (v.equals("home")) return Ui.tr("power|Home screen");
             if (v.equals("live")) return Ui.tr("Live TV");
             if (v.startsWith("input:")) {
-                String id = v.substring(6);
+                String id = Prefs.powerOnInput();
                 for (HomeApps.Item it : HomeApps.hdmiInputs(getContext())) if (id.equals(it.inputId)) return it.label;
                 return Ui.tr("TV's choice");   // the port is gone (a new TV, or renamed away)
             }
@@ -1143,18 +1143,23 @@ public class SettingsActivity extends Activity {
         }
 
         /**
-         * OK on "At power-on": the TV's start, the home screen, live TV (where the TV has it), or one of the HDMI
-         * inputs (with or without a device on it).
+         * "At power-on"'s choices: the TV's start, the home screen, live TV (where the TV has it), and every HDMI
+         * input (with or without a device on it).
          */
-        private void openPowerOn() {
+        private List<String[]> powerOnChoices() {
             List<String[]> list = new ArrayList<>();
             list.add(new String[] {"tv", Ui.tr("TV's choice")});
             list.add(new String[] {"home", Ui.tr("power|Home screen")});
             if (HomeApps.liveTv(getContext()) != null) list.add(new String[] {"live", Ui.tr("Live TV")});
             for (HomeApps.Item it : HomeApps.hdmiInputs(getContext())) {
-                list.add(new String[] {"input:" + it.inputId, it.label});
+                list.add(new String[] {"input:" + it.inputId + "|" + it.number, it.label});
             }
-            openChoices(PICK_POWER_ON, list, Prefs.powerOn());
+            return list;
+        }
+
+        /** OK on "At power-on": the list of choices; ← → step through the same ones. */
+        private void openPowerOn() {
+            openChoices(PICK_POWER_ON, powerOnChoices(), Prefs.powerOn());
         }
 
         /** "auto", then English and every language with a catalogue. */
@@ -1505,7 +1510,13 @@ public class SettingsActivity extends Activity {
                     Prefs.setRecents(RECENTS[(at + dir + RECENTS.length) % RECENTS.length]);
                     break;
                 }
-                case POWER_ON_ROW: return;   // a list of its own (OK): the TV's start, ours, live TV or an HDMI input
+                case POWER_ON_ROW: {   // ← → step through the same choices OK lists
+                    List<String[]> list = powerOnChoices();
+                    int at = 0;
+                    for (int i = 0; i < list.size(); i++) if (list.get(i)[0].equals(Prefs.powerOn())) at = i;
+                    Prefs.setPowerOn(list.get((at + dir + list.size()) % list.size())[0]);
+                    return;
+                }
                 case ANDROID_APPS_ROW: Prefs.setAndroidApps(!Prefs.androidApps()); break;
                 case STATUS_ICONS_ROW: {
                     boolean on = !Prefs.statusIcons();
@@ -2369,7 +2380,7 @@ public class SettingsActivity extends Activity {
                     : Ui.tr("OK removes them; the arrows turn them on or off."))
                     : screen == POWER && powerRow() != P_SHOW && unavailable(focus) == null ? Ui.tr("OK opens the list. ← → change the value.")
                     : screen == HOME_SETTINGS && from + focus == POWER_ON_ROW && unavailable(focus) == null
-                    ? Ui.tr("Only after a full start, not from standby.")
+                    ? Ui.tr("OK opens the list. ← → change the value.")
                     : screen == HOME_SETTINGS && (from + focus == keyRow() || from + focus == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
                     : screen == HOME_SETTINGS && from + focus == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))

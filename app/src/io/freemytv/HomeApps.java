@@ -631,6 +631,21 @@ final class HomeApps {
         return open(a, it, ActivityOptions.makeScaleUpAnimation(from, x, y, Math.max(w, 1), Math.max(h, 1)).toBundle());
     }
 
+    /**
+     * Opens an HDMI input from what the setting keeps (its id, and the port's number where the TV gave one), without
+     * asking TvInputManager: it takes seconds to answer while the TV is still starting, and the standard passthrough
+     * request needs nothing else. Returns false where only the list knows the way (Fire TV, Xiaomi).
+     */
+    static boolean openInput(Context c, String id, String number) {
+        if (HomeMode.AMAZON || xiaomiInputs(c)) return false;
+        Item it = new Item();
+        it.kind = INPUT;
+        it.inputId = id;
+        it.number = number.isEmpty() ? "1" : number;
+        it.label = "HDMI " + it.number;
+        return open(c, it, null);
+    }
+
     /** Opens the item; `options` for the transition, or null (the screensaver has no card to grow out of). */
     static boolean open(Context a, Item it, android.os.Bundle options) {
         // plain: tried when `intent` finds nothing (the app's own home, when it won't take the title's address)

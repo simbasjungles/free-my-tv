@@ -507,11 +507,15 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   It unbinds itself as soon as it connects (the permission is all it's for), and the home screen and the screensaver
   watch the sessions only while they show. The line is cut to fit when the title changes, never while drawing; the
   home screen's bars bounce again only for a new title (`Watch.title`), and TalkBack announces it then.
-- *At power-on* (Home Settings, `Prefs.powerOn()`: `tv`, the default, `home`, `live`, or `input:<TvInputInfo id>`;
-  #396, #346) acts only after a full start, never on a wake from standby — except an HDMI input, which also opens
-  when the display comes back on (5 s, cancelled by a key; `HomeActivity.screenCallback`). `HomeActivity` keeps the
-  uptime of the first time the home screen came up in this start (`HomeMode.noteHomeShown`, the file `home-shown` with
-  `Settings.Global.BOOT_COUNT`). `live`: 10 s later,
+- *At power-on* (Home Settings, `Prefs.powerOn()`: `tv`, the default, `home`, `live`, or
+  `input:<TvInputInfo id>|<port number>`; #396, #346) acts only after a full start, never on a wake from standby —
+  except an HDMI input, which also opens when the display comes back on: at a start it opens in `onCreate` before the
+  home is even built (the player takes the screen at once; the intent is made without asking TvInputManager, which
+  takes seconds during a boot), and 0.3 s after a wake (the key that woke the TV isn't a cancel; another key is). The
+  wake is seen on `ACTION_SCREEN_ON` (`screenCallback`) and, where that broadcast doesn't come (the flag
+  `screenEvents`), by `onPause` finding the display off and `onResume` finding it on again. `HomeActivity`
+  keeps the uptime of the first time the home screen came up in this start (`HomeMode.noteHomeShown`, the file
+  `home-shown` with `Settings.Global.BOOT_COUNT`). `live`: 10 s later,
   if no key reached our window and it's still in front, it opens Live TV as the button does. `home`: a `POWER_ON` job
   10 s after boot, for up to a minute, sends the HOME intent through the TV's ADB when an app of `LIVE_TV_APPS` is in
   front and `dumpsys power`'s last user activity (`mLastUserActivityTime`; `lastUserActivityTime` per display group on

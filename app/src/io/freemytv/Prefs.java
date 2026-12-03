@@ -344,7 +344,16 @@ final class Prefs {
     /** The HDMI input to open at power-on (its TvInputInfo id), or null. */
     static String powerOnInput() {
         String v = powerOn();
-        return v.startsWith("input:") ? v.substring(6) : null;
+        if (!v.startsWith("input:")) return null;
+        int bar = v.indexOf('|', 6);
+        return bar < 0 ? v.substring(6) : v.substring(6, bar);
+    }
+
+    /** The port's number as the TV named it ("1" for HDMI 1), for the players that take a number; "" when unknown. */
+    static String powerOnInputNumber() {
+        String v = powerOn();
+        int bar = v.indexOf('|', 6);
+        return v.startsWith("input:") && bar > 0 ? v.substring(bar + 1) : "";
     }
 
     static void setPowerOn(String v) { put("powerOn", v); }
