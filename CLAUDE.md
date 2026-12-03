@@ -572,9 +572,15 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   that turns up later joins at the end, and one that's gone keeps its place. The quick panel follows it, and with no
   input at all the row is Unavailable. *Home Settings* → *Live TV button* (`Prefs.liveButton`, #422, #503) is separate:
   what the first top button opens, Live TV or an HDMI input, even one hidden from the drawer.
-- *At power-on* (Home Settings, `Prefs.powerOn()`: `tv`, the default, `home` or `live`; #396, #346) acts only after a
-  full start, never on a wake from standby. `HomeActivity` keeps the uptime of the first time the home screen came up
-  in this start (`HomeMode.noteHomeShown`, the file `home-shown` with `Settings.Global.BOOT_COUNT`). `live`: 10 s later,
+- *At power-on* (Home Settings, `Prefs.powerOn()`: `tv`, the default, `home`, `live`, or
+  `input:<TvInputInfo id>|<port number>`; #396, #346) acts only after a full start, never on a wake from standby —
+  except an HDMI input, which also opens when the display comes back on: at a start it opens in `onCreate` before the
+  home is even built (the player takes the screen at once; the intent is made without asking TvInputManager, which
+  takes seconds during a boot), and 0.3 s after a wake (the key that woke the TV isn't a cancel; another key is). The
+  wake is seen on `ACTION_SCREEN_ON` (`screenCallback`) and, where that broadcast doesn't come (the flag
+  `screenEvents`), by `onPause` finding the display off and `onResume` finding it on again. `HomeActivity`
+  keeps the uptime of the first time the home screen came up in this start (`HomeMode.noteHomeShown`, the file
+  `home-shown` with `Settings.Global.BOOT_COUNT`). `live`: 10 s later,
   if no key reached our window and it's still in front, it opens Live TV as the button does. If the screen went off
   first (a TV that starts in standby after a power cut, as Android's quiescent boot does: a TCL Smart TV Pro
   reports `ro.boot.bootreason` `cold,quiescent`, #489), the 10 s count again

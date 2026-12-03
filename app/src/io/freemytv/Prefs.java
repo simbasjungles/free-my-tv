@@ -344,14 +344,28 @@ final class Prefs {
     static void setRecents(String v) { put("recents", v); }
 
     /**
-     * After the TV starts from off, never from standby (Home Settings > At power-on, #396 and #346): "tv" (the TV's
-     * choice), "home" (ours, where a TV app takes the screen at boot) or "live" (Live TV, where the TV starts on ours).
+     * What the TV does when it starts (Home Settings > At power-on, #396 and #346): "tv" (the TV's choice), "home"
+     * (ours, where a TV app takes the screen at boot), "live" (Live TV, where the TV starts on ours) or "input:<id>"
+     * (one of its HDMI inputs, opened after a full start and when it wakes from standby).
      */
-    static final String[] POWER_ON = {"tv", "home", "live"};
-
     static String powerOn() {
         String v = sp().getString("powerOn", "tv");
-        return v.equals("home") || v.equals("live") ? v : "tv";
+        return v.equals("home") || v.equals("live") || v.startsWith("input:") ? v : "tv";
+    }
+
+    /** The HDMI input to open at power-on (its TvInputInfo id), or null. */
+    static String powerOnInput() {
+        String v = powerOn();
+        if (!v.startsWith("input:")) return null;
+        int bar = v.indexOf('|', 6);
+        return bar < 0 ? v.substring(6) : v.substring(6, bar);
+    }
+
+    /** The port's number as the TV named it ("1" for HDMI 1), for the players that take a number; "" when unknown. */
+    static String powerOnInputNumber() {
+        String v = powerOn();
+        int bar = v.indexOf('|', 6);
+        return v.startsWith("input:") && bar > 0 ? v.substring(bar + 1) : "";
     }
 
     static void setPowerOn(String v) { put("powerOn", v); }

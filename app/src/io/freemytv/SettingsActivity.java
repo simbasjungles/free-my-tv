@@ -179,7 +179,7 @@ public class SettingsActivity extends Activity {
         private int pickFor, pickCurrent, pickScroll;   // pickFor: the remote button (index + 1)
         private float touchX, touchY;
         private static final int PICK_CITY = 0, PICK_LANGUAGE = -1, PICK_SLEEP = -2, PICK_PLACE = -3, PICK_PHOTOS = -4,
-                PICK_ALBUM = -5;
+                PICK_ALBUM = -5, PICK_POWER_ON = -6;
         /**
          * The pickers from PICK_SLEEP down (Sleep Timer's, then My Photos' with Immich): their choices as {value, name},
          * and the value now.
@@ -935,7 +935,9 @@ public class SettingsActivity extends Activity {
                     } else {
                         if (backDown && !e.isCanceled()) {
                             if (screen == HOME_SETTINGS) commitWatch();
-                            if (screen == PICKER && pickFor == PICK_ALBUM) {
+                            if (screen == PICKER && pickFor == PICK_POWER_ON) {
+                                showSettingsRow(POWER_ON_ROW);
+                            } else if (screen == PICKER && pickFor == PICK_ALBUM) {
                                 openPhotoSources();
                             } else if (screen == PICKER && pickFor == PICK_PHOTOS) {
                                 showSettingsRow(PHOTOS_ROW);
@@ -1124,8 +1126,7 @@ public class SettingsActivity extends Activity {
             v[WATCH_ROW] = watchCount();
             String rec = Prefs.recents();
             v[RECENTS_ROW] = rec.equals("home") ? Ui.tr("recents|Drawer and Home twice") : rec.equals("drawer") ? Ui.tr("recents|In the drawer") : Ui.tr("Off");
-            String power = Prefs.powerOn();
-            v[POWER_ON_ROW] = power.equals("home") ? Ui.tr("power|Home screen") : power.equals("live") ? Ui.tr("Live TV") : Ui.tr("TV's choice");
+            v[POWER_ON_ROW] = powerOnValue();
             v[LIVE_BUTTON_ROW] = liveButtonValue();
             v[ANDROID_APPS_ROW] = onOff(Prefs.androidApps());
             v[STATUS_ICONS_ROW] = onOff(Prefs.statusIcons());
@@ -1141,6 +1142,50 @@ public class SettingsActivity extends Activity {
             v[v.length - 2] = keyValue(Recs.watchmodeKey());
             v[v.length - 1] = updatesValue();
             return v;
+        }
+
+        /** "At power-on"'s value: the choice's name; an HDMI input by the label the TV gives it. */
+        private String powerOnValue() {
+            String v = Prefs.powerOn();
+            if (v.equals("home")) return Ui.tr("power|Home screen");
+            if (v.equals("live")) return Ui.tr("Live TV");
+            if (v.startsWith("input:")) {
+                String id = Prefs.powerOnInput();
+                for (HomeApps.Item it : HomeApps.hdmiInputs(getContext())) if (id.equals(it.inputId)) return it.label;
+                return Ui.tr("TV's choice");   // the port is gone (a new TV, or renamed away)
+            }
+            return Ui.tr("TV's choice");
+        }
+
+        /**
+         * "At power-on"'s choices: the TV's start, the home screen, live TV (where the TV has it), and every HDMI
+         * input (with or without a device on it).
+         */
+        private List<String[]> powerOnChoices() {
+            List<String[]> list = new ArrayList<>();
+            list.add(new String[] {"tv", Ui.tr("TV's choice")});
+            list.add(new String[] {"home", Ui.tr("power|Home screen")});
+            if (HomeApps.liveTv(getContext()) != null) list.add(new String[] {"live", Ui.tr("Live TV")});
+            for (HomeApps.Item it : HomeApps.hdmiInputs(getContext())) {
+                list.add(new String[] {"input:" + it.inputId + "|" + it.number, it.label});
+            }
+            return list;
+        }
+
+        /** The exact choice for an older input setting that kept the id but not yet the port number. */
+        private String powerOnChoice(List<String[]> list) {
+            String now = Prefs.powerOn();
+            String id = Prefs.powerOnInput();
+            if (id == null || now.indexOf('|', 6) >= 0) return now;
+            String prefix = "input:" + id + "|";
+            for (String[] choice : list) if (choice[0].startsWith(prefix)) return choice[0];
+            return now;
+        }
+
+        /** OK on "At power-on": the list of choices; ← → step through the same ones. */
+        private void openPowerOn() {
+            List<String[]> list = powerOnChoices();
+            openChoices(PICK_POWER_ON, list, powerOnChoice(list));
         }
 
         /**
@@ -1180,7 +1225,6 @@ public class SettingsActivity extends Activity {
                 case HOME_SETTINGS:
                     return pickScroll + i == PLAYING_ROW ? Capabilities.NEED_LISTENER
                             : pickScroll + i == HOME_ROW ? Capabilities.NEED_HOME_ASSISTANT
-                            : pickScroll + i == POWER_ON_ROW ? Capabilities.NEED_LIVE_TV
                             : pickScroll + i == LIVE_BUTTON_ROW ? Capabilities.NEED_HDMI
                             : pickScroll + i == SAVER_ROW ? Capabilities.NEED_SCREENSAVER : null;
                 case POWER: {
@@ -1301,10 +1345,15 @@ public class SettingsActivity extends Activity {
             openPicker(which);
         }
 
-        /** OK in a Sleep Timer picker: applied, and back to its row. */
+        /** OK in a picker: applied, and back to its row. */
         private void pickPower() {
             Context c = getContext();
             String[] choice = choices.get(pickScroll + focus);
+            if (pickFor == PICK_POWER_ON) {
+                Prefs.setPowerOn(choice[0]);   // read at the next start, or when the TV wakes (HomeActivity)
+                showSettingsRow(POWER_ON_ROW);
+                return;
+            }
             int row = pickFor == PICK_SLEEP ? P_SLEEP : P_WHERE;
             if (pickFor == PICK_SLEEP) {
                 SleepTimer.set(c, Integer.parseInt(choice[0]));
@@ -1507,9 +1556,12 @@ public class SettingsActivity extends Activity {
                     Prefs.setRecents(RECENTS[(at + dir + RECENTS.length) % RECENTS.length]);
                     break;
                 }
-                case POWER_ON_ROW: {   // read at the next full start (HomeMode.bootCheck, HomeActivity)
-                    int at = java.util.Arrays.asList(Prefs.POWER_ON).indexOf(Prefs.powerOn());
-                    Prefs.setPowerOn(Prefs.POWER_ON[(at + dir + Prefs.POWER_ON.length) % Prefs.POWER_ON.length]);
+                case POWER_ON_ROW: {   // ← → step through the same choices OK lists
+                    List<String[]> list = powerOnChoices();
+                    String now = powerOnChoice(list);
+                    int at = 0;
+                    for (int i = 0; i < list.size(); i++) if (list.get(i)[0].equals(now)) at = i;
+                    Prefs.setPowerOn(list.get((at + dir + list.size()) % list.size())[0]);
                     return;
                 }
                 case LIVE_BUTTON_ROW: {   // Live TV, then every HDMI input the TV lists (the drawer's, dimmed ones too)
@@ -2344,6 +2396,7 @@ public class SettingsActivity extends Activity {
             Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
             String title = pickFor == PICK_CITY ? Ui.tr("City")
                     : pickFor == PICK_LANGUAGE ? Ui.tr("Language")
+                    : pickFor == PICK_POWER_ON ? Ui.tr("At power-on")
                     : pickFor == PICK_SLEEP ? Ui.tr("Sleep Timer") : pickFor == PICK_PLACE ? Ui.tr("Position")
                     : pickFor == PICK_PHOTOS ? Ui.tr("My Photos") : pickFor == PICK_ALBUM ? Ui.tr("Immich albums")
                     : keyLabels()[pickFor - 1];
@@ -2454,7 +2507,7 @@ public class SettingsActivity extends Activity {
                     : Ui.tr("OK removes them; the arrows turn them on or off."))
                     : screen == POWER && powerRow() != P_SHOW && unavailable(focus) == null ? Ui.tr("OK opens the list. ← → change the value.")
                     : screen == HOME_SETTINGS && from + focus == POWER_ON_ROW && unavailable(focus) == null
-                    ? Ui.tr("Only after a full start, not from standby.")
+                    ? Ui.tr("OK opens the list. ← → change the value.")
                     : screen == HOME_SETTINGS && (from + focus == keyRow() || from + focus == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
                     : screen == HOME_SETTINGS && from + focus == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
@@ -2546,6 +2599,8 @@ public class SettingsActivity extends Activity {
                 invalidate();
                 spoken.focusMoved();
                 return;
+            } else if (screen == HOME_SETTINGS && pickScroll + focus == POWER_ON_ROW) {
+                openPowerOn();
             } else if (screen == HOME_SETTINGS && pickScroll + focus == PICKS_ROW) {
                 countServicesOff();
                 screen = PICKS;
