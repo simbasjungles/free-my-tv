@@ -98,6 +98,7 @@
  "For You": "لك",
  "Forecast": "التوقعات",
  "Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again.": "يغيّر Free My TV الشاشة الرئيسية عبر تصحيح الأخطاء في التلفزيون نفسه. فعّل تصحيح أخطاء USB في خيارات المطوّرين، ثم ارجع واختر مرة أخرى.",
+ "Free My TV checks the home screen and brings back the original through the TV's own debugging. Turn on USB debugging in Developer options.": "يتحقق Free My TV من الشاشة الرئيسية ويعيد الأصلية عبر تصحيح الأخطاء في التلفزيون نفسه. فعّل تصحيح أخطاء USB في خيارات المطوّر.",
  "Free My TV is a TV app: install this APK on your Android TV or Google TV (freemytv.io), not on a phone.": "Free My TV تطبيق للتلفزيون: ثبّت ملف APK هذا على Android TV أو Google TV (freemytv.io)، لا على الهاتف.",
  "Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back.": "Free My TV يعمل. شغّل Free My TV في الإعدادات > إمكانية الوصول، ليعيده زر الرئيسية.",
  "Free My TV is on: new home screen and screensaver, {n} apps turned off.": "Free My TV يعمل: شاشة رئيسية وشاشة توقف جديدتان، وتم إيقاف {n} من التطبيقات.",

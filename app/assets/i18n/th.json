@@ -98,6 +98,7 @@
  "For You": "สำหรับคุณ",
  "Forecast": "พยากรณ์",
  "Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again.": "Free My TV เปลี่ยนหน้าจอหลักผ่านการแก้ไขข้อบกพร่องของทีวีเอง เปิด \"การแก้ไขข้อบกพร่อง USB\" ในตัวเลือกสำหรับนักพัฒนาซอฟต์แวร์ แล้วกลับมาเลือกอีกครั้ง",
+ "Free My TV checks the home screen and brings back the original through the TV's own debugging. Turn on USB debugging in Developer options.": "Free My TV ตรวจสอบหน้าจอหลักและนำหน้าจอเดิมกลับมาผ่านการแก้ไขข้อบกพร่องของทีวีเอง เปิดการแก้ไขข้อบกพร่อง USB ในตัวเลือกสำหรับนักพัฒนาซอฟต์แวร์",
  "Free My TV is a TV app: install this APK on your Android TV or Google TV (freemytv.io), not on a phone.": "Free My TV เป็นแอปสำหรับทีวี: ติดตั้ง APK นี้บน Android TV หรือ Google TV ของคุณ (freemytv.io) ไม่ใช่บนโทรศัพท์",
  "Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back.": "Free My TV เปิดอยู่ เปิด Free My TV ในการตั้งค่า > การช่วยเหลือพิเศษ เพื่อให้ปุ่มหน้าหลักพากลับมา",
  "Free My TV is on: new home screen and screensaver, {n} apps turned off.": "Free My TV เปิดอยู่: หน้าหลักและสกรีนเซฟเวอร์ใหม่ ปิดแอปไปแล้ว {n} รายการ",

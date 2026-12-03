@@ -98,6 +98,7 @@
  "For You": "おすすめ",
  "Forecast": "予報",
  "Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again.": "Free My TV はテレビ自身のデバッグ機能を使ってホーム画面を切り替えます。開発者向けオプションで USB デバッグをオンにしてから、戻ってもう一度選んでください。",
+ "Free My TV checks the home screen and brings back the original through the TV's own debugging. Turn on USB debugging in Developer options.": "Free My TV はテレビ自身のデバッグを通じてホーム画面を確認し、元の画面に戻します。開発者向けオプションで USB デバッグをオンにしてください。",
  "Free My TV is a TV app: install this APK on your Android TV or Google TV (freemytv.io), not on a phone.": "Free My TV はテレビ用アプリです。この APK はスマートフォンではなく、Android TV または Google TV にインストールしてください（freemytv.io）。",
  "Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back.": "Free My TVはオンです。設定 > ユーザー補助でFree My TVをオンにすると、ホームボタンで戻れます。",
  "Free My TV is on: new home screen and screensaver, {n} apps turned off.": "Free My TVがオン：新しいホーム画面とスクリーンセーバー、{n}個のアプリをオフにしました。",

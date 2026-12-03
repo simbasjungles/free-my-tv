@@ -98,6 +98,7 @@
  "For You": "Dành cho bạn",
  "Forecast": "Dự báo",
  "Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again.": "Free My TV thay đổi màn hình chính qua tính năng gỡ lỗi của chính TV. Hãy bật Gỡ lỗi USB trong Tùy chọn cho nhà phát triển, rồi quay lại và chọn lại.",
+ "Free My TV checks the home screen and brings back the original through the TV's own debugging. Turn on USB debugging in Developer options.": "Free My TV kiểm tra màn hình chính và khôi phục màn hình gốc qua tính năng gỡ lỗi của chính TV. Hãy bật gỡ lỗi USB trong Tùy chọn cho nhà phát triển.",
  "Free My TV is a TV app: install this APK on your Android TV or Google TV (freemytv.io), not on a phone.": "Free My TV là ứng dụng cho TV: hãy cài APK này trên Android TV hoặc Google TV của bạn (freemytv.io), không phải trên điện thoại.",
  "Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back.": "Free My TV đang bật. Bật Free My TV trong Cài đặt > Hỗ trợ tiếp cận để nút Home đưa nó trở lại.",
  "Free My TV is on: new home screen and screensaver, {n} apps turned off.": "Free My TV đã bật: màn hình chính và trình bảo vệ màn hình mới, đã tắt {n} ứng dụng.",

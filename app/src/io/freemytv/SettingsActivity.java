@@ -255,6 +255,7 @@ public class SettingsActivity extends Activity {
                 if (!running) return;
                 clampHomeScroll();
                 state = HomeMode.state(getContext());
+                checkDebugging();
                 fireService = HomeMode.fireServiceOn(getContext());
                 sleepLeft = SleepTimer.minutesLeft(getContext());
                 hasKey = Recs.hasKey(getContext());
@@ -2808,6 +2809,26 @@ public class SettingsActivity extends Activity {
             }, "AdbPort").start();
         }
 
+        private boolean debuggingAsked; // once per Settings screen: Cancel isn't asked again until it opens anew
+
+        /**
+         * In Free My TV mode with debugging off and port 5555 closed, the boot check, an update's check, *Original*
+         * and the watchdog can't reach the TV's ADB: offered here too, not only when a mode is chosen (a Yandex TV
+         * updated with it off got only "Couldn't check Free My TV").
+         */
+        private void checkDebugging() {
+            Context c = getContext();
+            if (debuggingAsked || HomeMode.AMAZON || HomeMode.phone(c) || busy() || debuggingOn(c)) return;
+            if (!HomeMode.FREE.equals(state.optString("mode"))) return;
+            debuggingAsked = true;
+            new Thread(() -> {
+                boolean open = Adb.listening();
+                post(() -> {
+                    if (!open && isAttachedToWindow() && running) askDebugging(Ui.tr("Free My TV checks the home screen and brings back the original through the TV's own debugging. Turn on USB debugging in Developer options."));
+                });
+            }, "AdbPort").start();
+        }
+
         private void startSwitch(String mode) {
             requestedAt = HomeMode.request(getContext(), mode);
             pendingAt = SystemClock.uptimeMillis();
@@ -2821,9 +2842,13 @@ public class SettingsActivity extends Activity {
 
         /** Debugging is off: offers the TV's Developer options, where it is turned on. */
         private void askDebugging() {
+            askDebugging(Ui.tr("Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again."));
+        }
+
+        private void askDebugging(String message) {
             new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle(Ui.tr("USB debugging is off"))
-                    .setMessage(Ui.tr("Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again."))
+                    .setMessage(message)
                     .setPositiveButton(Ui.tr("Developer options"), (d, which) -> openDeveloperOptions())
                     .setNegativeButton(Ui.tr("Cancel"), null)
                     .show();
