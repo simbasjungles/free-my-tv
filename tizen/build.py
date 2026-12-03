@@ -65,7 +65,8 @@ def sign(profile):
 # because every TV that installs the package reads this, the feature on or off: with background-support the page keeps
 # running behind every app (Samsung's FAQ says to leave it on "disable"), and Tizen's own reference says a package
 # with required_version under 2.4 (ours is 2.3, for 2015 TVs) and a reload attribute fails to install. A 2023 TV on
-# Tizen 9 took it as it is here; no older one has tried.
+# Tizen 9, a 2020 one on Tizen 5.5 (#593) and a 2018 one on Tizen 4 as a first install (#527) took it as it is here;
+# no older one has updated to it.
 HOME_BUTTON = '''    <tizen:app-control>
         <tizen:src name="index.html" reload="disable"/>
         <tizen:operation name="http://tizen.org/appcontrol/operation/default"/>

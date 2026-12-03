@@ -198,6 +198,26 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   color: rgba(255, 255, 255, 0.92);
 }
 .night .round.focus { background: #FFF; color: #1D1D1F; }
+
+/* Home Settings > Small clock: the time at the end of the buttons' row, centred on them, while the picks show. */
+#smallclock {
+  position: absolute;
+  right: 80px;
+  top: 85px;
+  height: 36px;
+  font-size: 29px;
+  font-weight: 500;
+  line-height: 36px;
+  white-space: nowrap;
+  color: rgba(29, 29, 31, 0.85);
+  -webkit-font-feature-settings: 'tnum';
+  font-feature-settings: 'tnum';
+  -webkit-transition: color 2s;
+  transition: color 2s;
+  display: none;
+}
+.small-clock #smallclock { display: block; }
+.night #smallclock { color: rgba(245, 245, 247, 0.8); }
 .night .round.focus .tip { color: #F5F5F7; }
 
 /* MARK: - Picks: the card with focus is wide, the others narrow (posters); it grows 5%, rises and its edge lights up. */
@@ -317,6 +337,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #clock .date { display: block; font-size: 40px; font-weight: 500; letter-spacing: 0; margin-top: 18px; color: #6E6E73; }
 .no-picks #clock { display: block; }
 .no-key #title, .no-key #tabs { visibility: hidden; }
+/* TVmaze's picks (no TMDB key) are shows only: "Shows" alone, as the list's name. */
+.shows-only .tab:nth-child(1), .shows-only .tab:nth-child(2) { display: none; }
 .night #clock { color: #F5F5F7; }
 .night #clock .date { color: rgba(245, 245, 247, 0.62); }
 
@@ -678,6 +700,7 @@ body.rtl { font-family: 'Inter', 'Noto Sans Arabic', 'SamsungOne', 'Segoe UI', T
 .rtl .round.last .tip { left: -10px; right: auto; margin-left: 0; text-align: left; }
 .rtl .card .name, .rtl .card .meta { left: auto; right: 0; }
 .rtl #clock { left: auto; right: 76px; }
+.rtl #smallclock { right: auto; left: 80px; }
 
 .rtl .panel .head { left: auto; right: 34px; }
 .rtl .panel .side { right: auto; left: 34px; }

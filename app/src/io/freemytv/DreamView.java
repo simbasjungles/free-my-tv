@@ -44,6 +44,9 @@ import java.util.concurrent.Executors;
  */
 final class DreamView extends View implements Choreographer.FrameCallback, HomeData.Listener, Recs.Listener {
     private static final long SHOW_MS = 30_000, FADE_MS = 3_000, FIRST_MS = 1_600;
+    /** How long each photo shows: yours as My Photos says (Photos.slideSeconds), the picks' SHOW_MS. */
+    private long showMs = SHOW_MS;
+    private final java.util.Random random = new java.util.Random();
     private static final float ZOOM = 0.1f;
     /** Photos 10% larger than the screen (the zoom goes up to 1.1 without upscaling). */
     private static final int PW = 2112, PH = 1188;
@@ -86,14 +89,13 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     /** The glass clock's digits, rendered once a minute in the background. */
     private static final class Glass {
         final String text;
-        final Bitmap slope, cover, shadow;
+        final Bitmap slope, shadow;
         final int x, y;
         final float inkTop, inkHeight;
 
-        Glass(String text, Bitmap slope, Bitmap cover, Bitmap shadow, int x, int y, float inkTop, float inkHeight) {
+        Glass(String text, Bitmap slope, Bitmap shadow, int x, int y, float inkTop, float inkHeight) {
             this.text = text;
             this.slope = slope;
-            this.cover = cover;
             this.shadow = shadow;
             this.x = x;
             this.y = y;
@@ -186,6 +188,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         lastFrame = 0;
         failed.clear();
         fallback = photos().isEmpty();
+        showMs = Photos.picks(getContext()).isEmpty() ? SHOW_MS : Photos.slideSeconds(getContext()) * 1000L;
         data.addListener(this);
         recs.addListener(this);
         data.refreshIfStale();
@@ -284,7 +287,8 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
 
     /** Your photos when they are on, otherwise the picks'. */
     private List<Recs.Pick> photos() {
-        return Photos.on(getContext()) ? Photos.picks(getContext()) : recs.showcase();
+        List<Recs.Pick> mine = Photos.picks(getContext());   // empty when off, or when My Photos leaves them all out
+        return mine.isEmpty() ? recs.showcase() : mine;
     }
 
     /** Loads the next photo in the background (one at a time); once ready, it comes in at the right moment. */
@@ -301,6 +305,10 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
                     break;
                 }
             }
+        }
+        // Shuffled (My Photos): from anywhere but the one showing, so the same photo never comes twice in a row.
+        if (list.size() > 2 && list.get(0).photo != null && Photos.shuffled(getContext())) {
+            start = (start + random.nextInt(list.size() - 1)) % list.size();
         }
         Recs.Pick pick = null;
         for (int i = 0; i < list.size() && pick == null; i++) {
@@ -381,7 +389,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
             prepareNext();
             return;
         }
-        if (incoming == null && prepared != null && up >= current.startedAt + SHOW_MS) {
+        if (incoming == null && prepared != null && up >= current.startedAt + showMs) {
             incoming = prepared;
             prepared = null;
             incoming.startedAt = up;
@@ -417,7 +425,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
      * portraits and panoramas stay still, whole.
      */
     private void place(Slide s, long up, float[] out) {
-        float u = Ui.clamp((up - s.startedAt) / (float) (SHOW_MS + FADE_MS));
+        float u = Ui.clamp((up - s.startedAt) / (float) (showMs + FADE_MS));
         float f = s.whole ? 0 : s.zoomIn ? u : 1 - u;
         float z = 1 + ZOOM * f;
         float rx = w * (z - 1) / 2, ry = h * (z - 1) / 2;
@@ -641,7 +649,8 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         glassShader.setFloatUniform("refraction", 14 * k);
         glassShader.setFloatUniform("specular", 1);
         glassShader.setFloatUniform("alpha", alpha);
-        c.drawRect(g.x, g.y, g.x + g.cover.getWidth(), g.y + g.cover.getHeight(), glassPaint);
+        glassShader.setFloatUniform("edgeSoft", edgeSoft(k));
+        c.drawRect(g.x, g.y, g.x + g.slope.getWidth(), g.y + g.slope.getHeight(), glassPaint);
     }
 
     /** Builds the glass clock's digits in the background (once a minute) and swaps them in when they're ready. */
@@ -662,7 +671,6 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
                 if (gen != generation || !text.equals(glassFor)) return;
                 glass = g;
                 glassShader.setInputShader("slope", nearest(g.slope));
-                glassShader.setInputShader("cover", nearest(g.cover));
                 chromeDirty = true;
                 invalidate();
             });
@@ -676,8 +684,9 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     }
 
     /**
-     * The sharp rendering of the digits, the surface height (the blurred rendering: 0.5 at the edge, 1 in the middle of
-     * the strokes), its slope (for the lens and the highlight) and the shadow.
+     * The surface height (the blurred rendering of the digits: 0.5 at the edge, 1 in the middle of the strokes), its
+     * slope (for the lens and the highlight) and the shadow. The sharp rendering is only what they're made from, so it
+     * isn't kept.
      */
     private static Glass makeGlass(String text, Paint paint, float right, float top, float k) {
         Rect ink = new Rect();
@@ -688,9 +697,10 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         new Canvas(cover).drawText(text, pad - ink.left, pad - ink.top, paint);
         int[] px = new int[w * h];
         cover.getPixels(px, 0, w, 0, 0, w, h);
+        cover.recycle();
         int[] alpha = new int[px.length];
         for (int i = 0; i < px.length; i++) alpha[i] = (px[i] >>> 24) * 16;
-        int[] height = blur(alpha, w, h, Math.max(2, Math.round(6 * k)), 3);
+        int[] height = blur(alpha, w, h, heightRadius(k), 3);
         int[] soft = blur(alpha, w, h, Math.max(3, Math.round(12 * k)), 3);
         float max = 1;
         for (int y = 1; y < h - 1; y++) {
@@ -713,8 +723,23 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
             }
         }
         int x = Math.round(right - ink.width()) - pad, y = Math.round(top) - pad;
-        return new Glass(text, Bitmap.createBitmap(slope, w, h, Bitmap.Config.ARGB_8888), cover,
+        return new Glass(text, Bitmap.createBitmap(slope, w, h, Bitmap.Config.ARGB_8888),
                 Bitmap.createBitmap(shadow, w, h, Bitmap.Config.ARGB_8888), x, y, pad, Math.max(1, ink.height()));
+    }
+
+    /** The radius of the blur that makes the glass's surface (three passes, see makeGlass). */
+    private static int heightRadius(float k) {
+        return Math.max(2, Math.round(6 * k));
+    }
+
+    /**
+     * How far around the 0.5 level the glass's outline fades, in height units: about 1.5 px. Three box passes of
+     * radius r are close to a Gaussian with variance r(r + 1), whose edge rises 1 / (sigma * sqrt(2 pi)) per px.
+     */
+    private static float edgeSoft(float k) {
+        int r = heightRadius(k);
+        double sigma = Math.sqrt(r * (r + 1.0));
+        return (float) (0.75 / (sigma * Math.sqrt(2 * Math.PI)));
     }
 
     /** Box blur (passes of radius r in both directions); anything outside the image counts as empty. */

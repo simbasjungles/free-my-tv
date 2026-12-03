@@ -16,10 +16,17 @@ case "$what" in
 esac
 
 if [ "$what" = all ] || [ "$what" = android ]; then
+  bash tools/test-manifest.sh
   ./build.sh
   bash tools/test-remote.sh
   bash tools/test-order.sh
+  bash tools/test-shelf.sh
   bash tools/test-net.sh
+  bash tools/test-choice.sh
+  bash tools/test-cec.sh
+  bash tools/test-backup.sh
+  bash tools/test-boot-home.sh
+  bash tools/test-cvte.sh
 fi
 
 if [ "$what" = all ] || [ "$what" = web ]; then

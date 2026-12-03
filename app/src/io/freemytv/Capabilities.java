@@ -24,19 +24,25 @@ final class Capabilities {
     static final String NEED_ADB = "adb", NEED_REMOTE_BUTTONS = "remote-buttons", NEED_OVERLAY = OVERLAY,
             NEED_LIVE_TV = "live-tv", NEED_LISTENER = LISTENER, NEED_SWITCH = "switch",
             NEED_HOME_ASSISTANT = "home-assistant", NEED_APP_STORE = "app-store", NEED_SCREENSAVER = "screensaver",
-            NEED_INPUTS = "inputs", NEED_HDMI = "hdmi";
+            NEED_INPUTS = "inputs", NEED_HDMI = "hdmi", NEED_LIVE_BUTTON = "live-button", NEED_BLUETOOTH = "bluetooth",
+            NEED_BLUETOOTH_SCREEN = "bluetooth-screen";
 
     /** null where this TV has what `need` names; else why not, and what would change it, for the person to read. */
     static String missing(Context c, String need) {
         switch (need) {
             case NEED_ADB:
-                return adb(c) ? null : Ui.tr("Needs Free My TV mode: turn it on in Home Screen.");
+                return adb(c) ? null : needsAdb();
+            case NEED_BLUETOOTH:   // Home Settings > Bluetooth audio: a Bluetooth chip, Android 14, and the TV's own ADB to connect through
+                return !c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH)
+                        ? Ui.tr("This TV has no Bluetooth.")
+                        : android.os.Build.VERSION.SDK_INT < BluetoothAudio.MIN_SDK ? Ui.tr("Needs Android 14 or newer.")
+                        : missing(c, NEED_ADB);
             case NEED_REMOTE_BUTTONS:
                 return remoteButtons() ? null : Ui.tr("This TV's remote has no app buttons that Free My TV knows.");
             case NEED_OVERLAY:
                 return overlay(c) ? null : Ui.tr("This TV doesn't let apps show over other apps: the time left shows on the home screen.");
             case NEED_LISTENER:
-                return !adb(c) ? Ui.tr("Needs Free My TV mode: turn it on in Home Screen.")
+                return !adb(c) ? needsAdb()
                         : refused(c, LISTENER) ? Ui.tr("This TV doesn't let apps see what's playing.") : null;
             case NEED_HOME_ASSISTANT:
                 return !HomeAssistant.hasEntities()
@@ -44,6 +50,9 @@ final class Capabilities {
                         : !HomeAssistant.hasToken(c) ? Ui.tr("Send Home Assistant's token from a computer (see the README).") : null;
             case NEED_LIVE_TV:
                 return HomeApps.liveTv(c) != null ? null : Ui.tr("This TV has no live TV (antenna or cable) to open.");
+            case NEED_LIVE_BUTTON:   // the Live TV top button and At power-on's "Live TV": Live TV, or the button's HDMI input
+                return HomeApps.liveTv(c) != null || HomeApps.liveButtonInput(c) != null ? null
+                        : Ui.tr("This TV has no live TV (antenna or cable) to open.");
             case NEED_INPUTS:   // a streaming stick or box: no Live TV and no HDMI port, so Settings > Inputs has no rows
                 return HomeApps.allInputs(c).isEmpty() ? Ui.tr("No inputs") : null;
             case NEED_HDMI:   // Home Settings > Live TV button: a port for the button to open instead of Live TV
@@ -51,6 +60,8 @@ final class Capabilities {
                 return Ui.tr("No inputs");
             case NEED_APP_STORE:
                 return HomeApps.storePackage(c) != null ? null : Ui.tr("This TV has no supported app store to open.");
+            case NEED_BLUETOOTH_SCREEN:
+                return HomeApps.bluetoothScreen(c) != null ? null : Ui.tr("This TV has no Bluetooth settings to open.");
             case NEED_SCREENSAVER:
                 return screensaver(c) ? null : Ui.tr("This TV stays awake, so no screensaver starts.");
             case NEED_SWITCH:   // where the switch must not run; a TV already in Free My TV mode can still go back
@@ -61,11 +72,13 @@ final class Capabilities {
     }
 
     private static long stateStamp = Long.MIN_VALUE;
-    private static boolean adbNow;
+    private static boolean adbNow, adbNever;
 
     /**
-     * Keys and settings through the TV's own ADB: the switch has it allowed, so in Free My TV mode. Read again only when
-     * the state file changes, as the settings ask on every frame.
+     * Keys and settings through the TV's own ADB: the switch has it allowed, so in Free My TV mode. Not on a Fire TV
+     * whose ADB never answered the app (most don't: the connection from the TV itself opens and stays silent): there the
+     * switch is the accessibility service alone. Read again only when the state file changes, as the settings ask on
+     * every frame.
      */
     static synchronized boolean adb(Context c) {
         File f = new File(c.getFilesDir(), "home-state.json");
@@ -73,9 +86,15 @@ final class Capabilities {
         if (stamp != stateStamp) {
             stateStamp = stamp;
             org.json.JSONObject s = HomeMode.state(c);
-            adbNow = HomeMode.FREE.equals(s.optString("mode")) && !s.optBoolean("homeReverted");
+            adbNever = HomeMode.AMAZON && !s.optBoolean("adbAuthorized");
+            adbNow = HomeMode.FREE.equals(s.optString("mode")) && !s.optBoolean("homeReverted") && !adbNever;
         }
         return adbNow;
+    }
+
+    /** Why an option that goes through the TV's ADB is unavailable (after {@link #adb} said so). */
+    private static String needsAdb() {
+        return adbNever ? Ui.tr("Not available on Fire TV.") : Ui.tr("Needs Free My TV mode: turn it on in Home Screen.");
     }
 
     /** The remote's app buttons, on the brands whose key codes RemoteKeys knows. */

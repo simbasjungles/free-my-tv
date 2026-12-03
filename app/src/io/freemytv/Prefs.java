@@ -5,6 +5,10 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.view.KeyEvent;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -32,6 +36,14 @@ final class Prefs {
     static final String QUICK_PANEL = HomeMode.PKG + "#panel";
     /** The Netflix button on Vestel TVs and Formovie projectors: STEM_1, which the TV hands to its Netflix key receiver (dumpsys window policy). */
     static final int KEY_STEM_NETFLIX = KeyEvent.KEYCODE_STEM_1;
+    /**
+     * Vestel's YouTube button: TV_INPUT_COMPOSITE_1, a global key MediaTek's hot-key receiver turns into YouTube. That
+     * receiver stays on in our mode, so the key is left to it until an app is picked: only one remote was read, and on
+     * another Vestel-made TV the same code may be another button.
+     */
+    static final int KEY_VESTEL_YOUTUBE = KeyEvent.KEYCODE_TV_INPUT_COMPOSITE_1;
+    /** Vestel's Prime Video and Google Play buttons: the same receiver's TV_INPUT_COMPONENT_1 and _2. Left to it by default. */
+    static final int KEY_VESTEL_PRIME = KeyEvent.KEYCODE_TV_INPUT_COMPONENT_1, KEY_VESTEL_PLAY = KeyEvent.KEYCODE_TV_INPUT_COMPONENT_2;
     /** KTC's (NextStar) Tabii button: BUTTON_8, which the TV hands to its hot-key receiver (its log: "keycode = 195"). */
     static final int KEY_KTC_TABII = KeyEvent.KEYCODE_BUTTON_8;
     /** Xiaomi's Mi button: BUTTON_4, which the TV hands to its GlobalKeyReceiver for PatchWall (its log: "keyCode = 191"). */
@@ -83,10 +95,12 @@ final class Prefs {
             KEY_HISENSE_APPS = 284, KEY_HISENSE_SETTINGS = KeyEvent.KEYCODE_NOTIFICATION, KEY_HISENSE_PROFILE = 288;
     /**
      * Philips' Google TV remote (RemoteKeys.PHILIPS_GTV), read on a 65OLED910 (#437): TP Vision's own numbers, as the
-     * TV reports them (GLOBAL_FUNCTION 811, LOCAL_OTT1 816, NETFLIX 475, YOUTUBE 781, AMAZON_PRIME_VIDEO 788).
+     * TV reports them (GLOBAL_FUNCTION 811, LOCAL_OTT1 816, NETFLIX 475, YOUTUBE 781, AMAZON_PRIME_VIDEO 788). The
+     * 32PHG6918's remote sends other codes for the same buttons: PhilipsRemote.row turns them into these.
      */
-    static final int KEY_PHILIPS_SETTINGS = 811, KEY_PHILIPS_APPS = 816, KEY_PHILIPS_GUIDE = KeyEvent.KEYCODE_GUIDE,
-            KEY_PHILIPS_NETFLIX = 475, KEY_PHILIPS_YOUTUBE = 781, KEY_PHILIPS_PRIME = 788;
+    static final int KEY_PHILIPS_SETTINGS = PhilipsRemote.SETTINGS, KEY_PHILIPS_APPS = PhilipsRemote.APPS,
+            KEY_PHILIPS_GUIDE = PhilipsRemote.GUIDE, KEY_PHILIPS_NETFLIX = PhilipsRemote.NETFLIX,
+            KEY_PHILIPS_YOUTUBE = PhilipsRemote.YOUTUBE, KEY_PHILIPS_PRIME = PhilipsRemote.PRIME;
     /** Google TV Streamer's Vendor_18d1_Product_9451.kl; MACRO_1 (313) was added in API 34. */
     static final int KEY_GOOGLE_YOUTUBE = KeyEvent.KEYCODE_BUTTON_3, KEY_GOOGLE_NETFLIX = KeyEvent.KEYCODE_BUTTON_4,
             KEY_GOOGLE_CUSTOM = 313;
@@ -109,6 +123,8 @@ final class Prefs {
     static final int KEY_JVC_SHORTCUT = 200_383, KEY_JVC_SETTINGS = KeyEvent.KEYCODE_NOTIFICATION;
     static final String TV_SHORTCUTS = HomeMode.PKG + "#tvshortcuts";
     static final String QUICK_SETTINGS = HomeMode.PKG + "#quicksettings";
+    /** A button's value that steps the sleep timer through SleepSteps' times (5 to 90 minutes, then off; #401). */
+    static final String SLEEP_TIMER = HomeMode.PKG + "#sleep";
     static final int[] KEYS = RemoteKeys.CHROMECAST_SABRINA ? new int[] {SabrinaRemote.KEY_YOUTUBE}
             : RemoteKeys.GOOGLE_STREAMER
             ? new int[] {KEY_GOOGLE_YOUTUBE, KEY_GOOGLE_NETFLIX, KEY_GOOGLE_CUSTOM}
@@ -122,6 +138,7 @@ final class Prefs {
             : RemoteKeys.SONY
             ? new int[] {KEY_SONY_CORE, KEY_SONY_NETFLIX, KEY_SONY_DISNEY, KEY_SONY_PRIME, KEY_SONY_YOUTUBE, KEY_SONY_CRUNCHYROLL,
                     KEY_SONY_PLAY, KEY_SONY_LIV, KEY_SONY_SETTINGS}
+            : RemoteKeys.VESTEL ? new int[] {KEY_STEM_NETFLIX, KEY_VESTEL_YOUTUBE, KEY_VESTEL_PRIME, KEY_VESTEL_PLAY}
             : RemoteKeys.STEM_NETFLIX ? new int[] {KEY_STEM_NETFLIX}
             : RemoteKeys.KTC ? new int[] {KEY_KTC_TABII}
             : RemoteKeys.XIAOMI_PATCHWALL_ONLY ? new int[] {KEY_XIAOMI_PATCHWALL}
@@ -162,6 +179,21 @@ final class Prefs {
 
     private static SharedPreferences sp() {
         return app.getSharedPreferences("settings", Context.MODE_PRIVATE);
+    }
+
+    /** For Backup, which exports and imports the person's choices: it writes only what it has checked. */
+    static SharedPreferences store() {
+        return sp();
+    }
+
+    /** Backup wrote settings behind the setters' backs: the screens read them again. */
+    static void changed() {
+        version++;
+    }
+
+    /** Whether Remote Buttons has ever been saved (else every key does its default). */
+    static boolean hasSavedKeys() {
+        return keysFile().exists();
     }
 
     /**
@@ -241,18 +273,21 @@ final class Prefs {
     private static String offServices() {
         if (offList == null || offListAt != version) {
             String saved = sp().getString("servicesOff", null);
-            if (saved == null) {   // not chosen on the TV yet: what hide_services says
-                StringBuilder first = new StringBuilder();
-                for (String key : Config.HIDE_SERVICES.split(",")) {
-                    key = key.trim().toLowerCase(Locale.ROOT);
-                    if (!key.isEmpty()) first.append(first.length() > 0 ? "," : "").append(key);
-                }
-                saved = first.toString();
-            }
+            if (saved == null) saved = hideServices();   // not chosen on the TV yet
             offList = saved.isEmpty() ? "," : "," + saved + ",";
             offListAt = version;
         }
         return offList;
+    }
+
+    /** What hide_services in config.properties says, written as the saved list is: "a,b". */
+    static String hideServices() {
+        StringBuilder first = new StringBuilder();
+        for (String key : Config.HIDE_SERVICES.split(",")) {
+            key = key.trim().toLowerCase(Locale.ROOT);
+            if (!key.isEmpty()) first.append(first.length() > 0 ? "," : "").append(key);
+        }
+        return first.toString();
     }
 
     /** A service found by its app's name is keyed by its package, and is off until switched on. */
@@ -282,17 +317,42 @@ final class Prefs {
         put("servicesOff", list.length() > 1 ? list.substring(1, list.length() - 1) : "");
     }
 
-    /** "auto" (dark from sunset to sunrise), "light" or "dark". */
+    /** "auto" (dark from sunset to sunrise), "light", "dark" or "schedule" (dark between two times of day). */
     static String theme() {
         String v = sp().getString("theme", Config.THEME.trim());
-        return v.equals("light") || v.equals("dark") ? v : "auto";
+        return v.equals("light") || v.equals("dark") || v.equals("schedule") ? v : "auto";
     }
+
+    /** The schedule's start and end, in minutes since midnight (the end may be earlier: dark across midnight). */
+    static int darkFrom() { return sp().getInt("darkFrom", 19 * 60); }
+
+    static int darkUntil() { return sp().getInt("darkUntil", 6 * 60 + 30); }
+
+    static void setDarkFrom(int m) { put("darkFrom", m); }
+
+    static void setDarkUntil(int m) { put("darkUntil", m); }
 
     static void setTheme(String v) { put("theme", v); }
 
     /** Wi-Fi/Ethernet, Bluetooth and USB icons at the top-left of the home screen. */
     static boolean statusIcons() { return sp().getBoolean("statusicons", false); }
     static void setStatusIcons(boolean on) { put("statusicons", on); }
+    /** A small clock at the top right, for when the picks or Continue Watching are at the top. */
+    static boolean cornerClock() { return sp().getBoolean("cornerclock", false); }
+    static void setCornerClock(boolean on) { put("cornerclock", on); }
+
+    /** Burn-in protection (BurnIn): the home screen and the settings step a few pixels every 90 s. Off until turned on. */
+    static boolean burnIn() { return sp().getBoolean("burnin", false); }
+    static void setBurnIn(boolean on) { put("burnin", on); }
+
+    /** The drawer's Bluetooth audio group: paired speakers and headphones, connected or not (off by default). */
+    static boolean bluetoothAudio() { return sp().getBoolean("bluetoothaudio", false); }
+    static void setBluetoothAudio(boolean on) { put("bluetoothaudio", on); }
+
+    /** Background blur: 0 low, 1 medium (how it always was), 2 high. */
+    static int blur() { return Math.max(0, Math.min(2, sp().getInt("blur", 1))); }
+
+    static void setBlur(int v) { put("blur", v); }
 
     // MARK: - City
 
@@ -402,6 +462,11 @@ final class Prefs {
     static boolean coin(int i) { return sp().getBoolean("coin" + i, true); }
     static void setCoin(int i, boolean on) { put("coin" + i, on); }
 
+    /** A coin row's own unit: "USD" shows it in dollars (Binance's USDT) while the other rows keep the TV's
+     *  currency (#486). Empty is the default: the TV's currency, as it was before this setting existed. */
+    static String coinUnit(int i) { return sp().getString("coinunit" + i, ""); }
+    static void setCoinUnit(int i, String unit) { put("coinunit" + i, unit); }
+
     /**
      * Also list the TV's own system apps (Settings, Files, the manufacturer's apps) in All Apps and the shelf editor.
      * Off keeps the list as it always was: the apps people installed, plus the system ones a TV needs there.
@@ -450,6 +515,39 @@ final class Prefs {
     /** The shelf puts the app last opened from Free My TV first (Recent) instead of keeping the order set in Settings > Shelf. */
     static boolean shelfRecent() { return sp().getBoolean("shelfRecent", false); }
     static void setShelfRecent(boolean on) { put("shelfRecent", on); }
+
+    /** *Folders in All Apps* (Home Settings, off by default): there, holding OK opens a menu instead of going straight to the shelf. */
+    static boolean appFolders() { return sp().getBoolean("appFolders", false); }
+    static void setAppFolders(boolean on) { put("appFolders", on); }
+
+    /** All Apps' folders, in the order they were made (JSON: [{"name": …, "apps": [package…]}]); none until one is made. */
+    static List<Folders.Folder> folders() {
+        List<Folders.Folder> out = new ArrayList<>();
+        try {
+            JSONArray all = new JSONArray(sp().getString("folders", "[]"));
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject o = all.getJSONObject(i);
+                Folders.Folder f = new Folders.Folder(o.getString("name"));
+                JSONArray apps = o.getJSONArray("apps");
+                for (int j = 0; j < apps.length(); j++) f.pkgs.add(apps.getString(j));
+                if (!f.pkgs.isEmpty() && Folders.find(out, f.name) == null) out.add(f);
+            }
+        } catch (JSONException e) {
+            out.clear();   // unreadable: no folders (the apps are all still in All Apps)
+        }
+        return out;
+    }
+
+    /** Quietly: the home screen reads them again itself, and a new `version` would make it start over when it comes back. */
+    static void setFolders(List<Folders.Folder> folders) {
+        JSONArray all = new JSONArray();
+        try {
+            for (Folders.Folder f : folders) all.put(new JSONObject().put("name", f.name).put("apps", new JSONArray(f.pkgs)));
+        } catch (JSONException e) {
+            return;
+        }
+        sp().edit().putString("folders", all.toString()).apply();
+    }
 
     // MARK: - Sleep timer
 
@@ -686,5 +784,19 @@ final class Prefs {
         StringBuilder sb = new StringBuilder();
         for (int key : KEYS) sb.append(key).append('=').append(key == keyCode ? pkg : keyApp(key)).append('\n');
         if (writeKeys(sb.toString())) version++;
+    }
+
+    /** Every button at once, in KEYS' order (Backup): one write. Whether it was saved. */
+    static boolean setKeyApps(String[] apps) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < KEYS.length; i++) sb.append(KEYS[i]).append('=').append(apps[i]).append('\n');
+        boolean saved = writeKeys(sb.toString());
+        if (saved) version++;
+        return saved;
+    }
+
+    /** Remote Buttons back to its defaults (Backup: the file it restores had none saved). */
+    static void clearKeys() {
+        if (keysFile().delete()) version++;
     }
 }
