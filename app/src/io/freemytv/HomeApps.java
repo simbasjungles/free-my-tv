@@ -111,6 +111,7 @@ final class HomeApps {
         {"netflix", "Netflix", "com.netflix.ninja", "E50914", "", "1"},
         {"youtube", "YouTube", "com.google.android.youtube.tv", "FF0033", "play", "1"},
         {"youtube", "YouTube", "com.amazon.firetv.youtube", "FF0033", "play", "1"},
+        {"youtube", "YouTube", "com.yandex.tv.ytplayer", "FF0033", "play", "1"},     // Yandex TV's own build ("YouTube.com"): no banner, a wide icon
         {"prime", "Prime Video", "com.amazon.amazonvideo.livingroom", "1A98FF", "tint", "0.96"},
         {"prime", "Prime Video", "com.amazon.firebat", "1A98FF", "tint", "0.96"},
         {"prime", "Prime Video", "com.amazon.avod", "1A98FF", "tint", "0.96"},
@@ -129,6 +130,7 @@ final class HomeApps {
         {"peacock", "Peacock", "com.peacock.peacockfiretv", "6E55DC", "", "1"},
         {"globoplay", "Globoplay", "com.globo.globotv", "FF5A1F", "tint", "1"},
         {"kinopoisk", "Кинопоиск", "ru.kinopoisk.tv", "FF5500", "white", "1"},
+        {"kinopoisk", "Кинопоиск", "ru.kinopoisk.yandex.tv", "FF5500", "white", "1"},   // Yandex TV's build
         {"okko", "Okko", "ru.more.play", "6D43FF", "", "1"},
         {"premier", "Premier", "gpm.tnt_premier", "FF2D55", "", "1"},
         {"amediateka", "Амедиатека", "ru.amediateka", "E31E24", "", "1"},
@@ -136,6 +138,7 @@ final class HomeApps {
         // Russia's other big services, not in Recs.SERVICES: the picks find one only by its name (Recs.byName).
         {"ivi", "Иви", "ru.ivi.client", "EA1B1B", "", "1"},
         {"start", "START", "ru.start.androidtv", "E4002B", "", "1"},
+        {"start", "START", "ru.start.androidmobile", "E4002B", "", "1"},       // the same app for phones and TVs (RuStore's)
         {"kion", "KION", "ru.mts.mtstv", "8B2FD6", "", "1"},
         {"vkvideo", "VK Видео", "com.vk.tv", "0077FF", "", "1"},
         {"spotify", "Spotify", "com.spotify.tv.android", "1DB954", "", "1"},
@@ -1409,7 +1412,12 @@ final class HomeApps {
                     return d;
                 }
             }
-            return pm.getApplicationBanner(pkg);
+            Drawable banner = pm.getApplicationBanner(pkg);
+            if (banner != null) return banner;
+            // No banner, but a banner-shaped icon (Yandex TV's YouTube, 360×200): the logo comes from that.
+            Drawable icon = launch != null && launch.getComponent() != null ? pm.getActivityIcon(launch.getComponent()) : null;
+            if (icon != null && icon.getIntrinsicHeight() > 0 && icon.getIntrinsicWidth() >= 1.5f * icon.getIntrinsicHeight()) return icon;
+            return null;
         } catch (PackageManager.NameNotFoundException | RuntimeException e) {
             return null;
         }
