@@ -386,13 +386,21 @@ final class HomeApps {
         return null;
     }
 
+    /**
+     * Stores without Google Play or Amazon's: Yandex TV's own (built in), then RuStore (Russia's, which people install
+     * there). The first one the TV has opens.
+     */
+    private static final String[] OTHER_STORES = {"com.yandex.devices.appstore", "ru.vk.store.tv"};
+
     /** Only native stores with a launcher entry; no browser fallback or package installation. */
     static String storePackage(Context c) {
         PackageManager pm = c.getPackageManager();
         String first = HomeMode.AMAZON ? "com.amazon.venezia" : "com.android.vending";
         String second = HomeMode.AMAZON ? "com.android.vending" : "com.amazon.venezia";
         if (launchIntent(pm, first) != null) return first;
-        return launchIntent(pm, second) != null ? second : null;
+        if (launchIntent(pm, second) != null) return second;
+        for (String pkg : OTHER_STORES) if (launchIntent(pm, pkg) != null) return pkg;
+        return null;
     }
 
     /** The screens that can answer the Bluetooth button, the first one the TV has wins (as the quick panel's tile). */
