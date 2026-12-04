@@ -156,8 +156,11 @@ public class BluetoothPanelActivity extends Activity {
         if (bonded != null) {
             for (BluetoothDevice d : bonded) {
                 BluetoothClass c = d.getBluetoothClass();
-                boolean audio = c == null || c.getMajorDeviceClass() == BluetoothClass.Device.Major.AUDIO_VIDEO
-                        || c.hasService(BluetoothClass.Service.AUDIO) || c.hasService(BluetoothClass.Service.RENDER);
+                int major = c == null ? -1 : c.getMajorDeviceClass();
+                // Phones and computers also offer audio services (an iPhone paired with a Mi Box did): not headphones.
+                boolean audio = c == null || major == BluetoothClass.Device.Major.AUDIO_VIDEO
+                        || major != BluetoothClass.Device.Major.PHONE && major != BluetoothClass.Device.Major.COMPUTER
+                        && (c.hasService(BluetoothClass.Service.AUDIO) || c.hasService(BluetoothClass.Service.RENDER));
                 if (!audio || d.getType() == BluetoothDevice.DEVICE_TYPE_LE) continue;
                 String name = d.getName();
                 Row r = new Row(d, TextUtils.isEmpty(name) ? d.getAddress() : name);
