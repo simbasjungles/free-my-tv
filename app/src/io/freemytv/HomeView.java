@@ -347,6 +347,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** "Off in 42 min" next to the round buttons while the sleep timer runs (Settings > Sleep Timer); "" otherwise. */
     private String sleepText = "";
     private float smallClockW, smallClockCap;   // the small clock's width as the top buttons were laid out; 0 while it doesn't show
+    // The weather beside the small clock ("☾ 19°  23:55"): measured with it, drawn without measuring. "" without weather.
+    private String smallTemp = "", smallSymbol = "";
+    private float smallSymbolW, smallTempW;
     private long weatherLineAt = -1;
     private int weatherLinePrefs = -1;
     private String weatherLineLanguage = "";
@@ -4589,7 +4592,39 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Its width now; 0 while it doesn't show. Measured at layout and on the minute, never while drawing. */
     private float smallClockWidth() {
-        return smallClockShowing() ? lSmallClock.measureText(clockText) : 0;
+        if (!smallClockShowing()) return 0;
+        float w = lSmallClock.measureText(clockText);
+        HomeData.Weather wx = data.weather;
+        if (!Prefs.weather() || Double.isNaN(wx.temp)) {
+            smallTemp = "";
+            return w;
+        }
+        float size = smallSymbolSize();
+        smallSymbol = Symbols.weather(wx.code, wx.isDay);
+        smallTemp = HomeData.degrees(wx.temp);
+        Symbols.warm(getContext(), smallSymbol, size);
+        smallSymbolW = Symbols.width(getContext(), smallSymbol, size);
+        smallTempW = lSmallClock.measureText(smallTemp);
+        return w + smallSymbolW + SMALL_WX_GAP * k + smallTempW + SMALL_WX_SEP * k;
+    }
+
+    /** Between the weather symbol and its degrees, and between the degrees and the time. */
+    private static final float SMALL_WX_GAP = 8, SMALL_WX_SEP = 22;
+
+    private float smallSymbolSize() {
+        return lSmallClock.getTextSize() * 0.95f;
+    }
+
+    /** The small clock, with the weather before it when there is some ("☾ 19°  23:55"). */
+    private void drawSmallClock(Canvas c, float cy) {
+        float x = CONTENT_R * k - smallClockW, base = cy + smallClockCap / 2;
+        if (!smallTemp.isEmpty()) {
+            Symbols.draw(getContext(), c, smallSymbol, x + smallSymbolW / 2, cy, smallSymbolSize(), lSmallClock.getColor());
+            x += smallSymbolW + SMALL_WX_GAP * k;
+            c.drawText(smallTemp, x, base, lSmallClock);
+            x += smallTempW + SMALL_WX_SEP * k;
+        }
+        c.drawText(clockText, x, base, lSmallClock);
     }
 
     private boolean continueMode() {
@@ -5348,7 +5383,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (transform) c.restore();
         }
         float cy = L_BUTTON_CY * k;
-        if (smallClockW > 0) c.drawText(clockText, CONTENT_R * k - smallClockW, cy + smallClockCap / 2, lSmallClock);
+        if (smallClockW > 0) drawSmallClock(c, cy);
         if (sleepText.isEmpty()) return;
         // No buttons: the countdown keeps left of the small clock.
         float right = (lightButtons.isEmpty() ? CONTENT_R * k - smallClockW : topRects[3].left) - 28 * k;
