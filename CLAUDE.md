@@ -402,7 +402,12 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
 - Continue Watching gets `READ_TV_LISTINGS` with `pm grant` through the TV's own ADB only when picked in Home Settings,
   and again at the switch to Free My TV mode while it's still picked (`HomeMode.regrantWatch`); *Original* revokes it
   with `pm revoke`. Apps write Watch Next as they go to the background, often after Home brought us back, so while
-  the row shows a `ContentObserver` on it reads the row again (`HomeView.observeWatch`, #579). Watch Next pictures load
+  the row shows a `ContentObserver` on it reads the row again (`HomeView.observeWatch`, #579). Besides Watch Next it
+  reads the preview channels named in `WatchNext.CHANNEL_NAMES`: "continue watching" in a few languages, and an app's
+  own "history" (SmartTube writes no Watch Next rows, only a History channel). Their rows have no engagement time, so
+  they're read by weight (newest first) and the newest takes the time the app was last opened from Free My TV
+  (`WatchNext.noteOpened`, from `Recent.note`, whatever the shelf follows), each next one a millisecond less: they
+  sort among the other apps' rows. An app never opened from here keeps 0, and its rows come last. Watch Next pictures load
   from the TV (`content://`, `android.resource://`) and from the https addresses the apps themselves left there (Netflix and JioHotstar do, #174), only through `NetPicture`:
   https, no host on the TV or the home network (redirects checked hop by hop), `image/*`, 4 MB, 10 s, and errors that
   never carry the address. Nothing else may be fetched from an address another app wrote. Besides those, the app talks only to TMDB, Open-Meteo, Binance, Watchmode (with a `watchmode_key`), RPDB (LG and Samsung,
