@@ -262,8 +262,16 @@ final class Trakt {
         } catch (Exception e) {
             AppLog.w("trakt up next: " + e.getMessage());
         }
-        watchlist(c, "/sync/watchlist/movies", "movie", out.watchlistMovies);
-        watchlist(c, "/sync/watchlist/shows", "show", out.watchlistShows);
+        try {
+            watchlist(c, "/sync/watchlist/movies", "movie", out.watchlistMovies);
+        } catch (Exception e) {
+            AppLog.w("trakt movie watchlist: " + e.getMessage());
+        }
+        try {
+            watchlist(c, "/sync/watchlist/shows", "show", out.watchlistShows);
+        } catch (Exception e) {
+            AppLog.w("trakt show watchlist: " + e.getMessage());
+        }
         try {
             recommended(c, "/recommendations/movies?ignore_collected=true&limit=" + RECOMMENDED_MAX * 2, "movie", out.recommendedMovies);
             recommended(c, "/recommendations/shows?ignore_collected=true&limit=" + RECOMMENDED_MAX * 2, "show", out.recommendedShows);
