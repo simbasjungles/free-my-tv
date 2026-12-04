@@ -61,7 +61,8 @@ final class Capabilities {
             case NEED_APP_STORE:
                 return HomeApps.storePackage(c) != null ? null : Ui.tr("This TV has no supported app store to open.");
             case NEED_BLUETOOTH_SCREEN:
-                return HomeApps.bluetoothScreen(c) != null ? null : Ui.tr("This TV has no Bluetooth settings to open.");
+                return HomeApps.bluetoothScreen(c) != null || BluetoothPanelActivity.available(c)
+                        ? null : Ui.tr("This TV has no Bluetooth settings to open.");
             case NEED_SCREENSAVER:
                 return screensaver(c) ? null : Ui.tr("This TV stays awake, so no screensaver starts.");
             case NEED_SWITCH:   // where the switch must not run; a TV already in Free My TV mode can still go back
