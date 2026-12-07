@@ -75,6 +75,9 @@
         <package android:name="com.yandex.tv.ytplayer" />
         <package android:name="ru.kinopoisk.yandex.tv" />
         <package android:name="ru.start.androidmobile" />
+        <package android:name="live.vkplay.app" />
+        <package android:name="ru.rutube.app" />
+        <package android:name="ru.ok.androidtv" />
         <package android:name="in.startv.hotstar" />
         <package android:name="com.crunchyroll.crunchyroid" />
         <package android:name="fr.anidn" />

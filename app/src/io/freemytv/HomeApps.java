@@ -141,6 +141,9 @@ final class HomeApps {
         {"start", "START", "ru.start.androidmobile", "E4002B", "", "1"},       // the same app for phones and TVs (RuStore's)
         {"kion", "KION", "ru.mts.mtstv", "8B2FD6", "", "1"},
         {"vkvideo", "VK Видео", "com.vk.tv", "0077FF", "", "1"},
+        {"vklive", "VK Видео Live", "live.vkplay.app", "FF3347", "", "1"},
+        {"rutube", "RUTUBE", "ru.rutube.app", "5B2A86", "", "1"},
+        {"okvideo", "OK Видео", "ru.ok.androidtv", "EE8208", "tint", "1"},
         {"spotify", "Spotify", "com.spotify.tv.android", "1DB954", "", "1"},
         {"rtlplus", "RTL+", "hu.telekomnewmedia.android.rtlmost", "0F2BFF", "", "1"},   // Hungary: RTL+ Magyarország
         {"tv2play", "TV2 Play", "tv2.play.tv", "E0B04F", "", "1"},                    // Hungary: TV2 Csoport
