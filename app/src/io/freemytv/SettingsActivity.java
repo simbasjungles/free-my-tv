@@ -1271,7 +1271,8 @@ public class SettingsActivity extends Activity {
                 v[i] = !Prefs.quotes() || !Prefs.coin(k) ? Ui.tr("Off")
                         : HomeData.unitUsd(k) ? Ui.tr("On, in dollars") : Ui.tr("On");
             }
-            v[full(smallClockRow())] = onOff(Prefs.cornerClock());
+            v[full(smallClockRow())] = !Prefs.cornerClock() ? Ui.tr("Off")
+                    : Prefs.cornerWeather() ? Ui.tr("On, with the weather") : Ui.tr("On");
             v[full(exportRow())] = "›";
             v[full(importRow())] = "›";
             v[v.length - 3] = keyValue(Recs.key());
@@ -1676,7 +1677,10 @@ public class SettingsActivity extends Activity {
             }
             int row = full(pickScroll + focus);
             if (pickScroll + focus == smallClockRow()) {   // after the coins, before the Backup rows
-                Prefs.setCornerClock(!Prefs.cornerClock());
+                // Off, On, On with the weather (the weather beside the time, while the weather widget is on).
+                int at = !Prefs.cornerClock() ? 0 : Prefs.cornerWeather() ? 2 : 1, to = (at + dir + 3) % 3;
+                Prefs.setCornerClock(to > 0);
+                Prefs.setCornerWeather(to == 2);
                 spoken.focusMoved();   // TalkBack reads the row's new value
                 return;
             }

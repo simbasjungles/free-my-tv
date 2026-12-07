@@ -754,7 +754,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
 - *Small clock* (Home Settings, off by default, `Prefs.cornerClock()`; #377, #508): the time at the far right of the top
   buttons' row while the picks or Continue Watching are on top, never beside the big clock. `HomeView` measures it at
   layout and on the minute, not while drawing, and the buttons move when its width changes (9:59 to 10:00); on LG and
-  Samsung `placeButtons` in home.js does the same, and again once the font is in.
+  Samsung `placeButtons` in home.js does the same, and again once the font is in. On Google TV and Android TV the row
+  has a second value, *On, with the weather* (`Prefs.cornerWeather()`, #605): the condition's symbol and the degrees
+  before the time, measured with it (`smallClockWidth`), only while the weather widget is on and has data.
 - *Bluetooth audio* (Home Settings, off by default, #448): the paired speakers and headphones as a group of drawer
   tiles (`BluetoothAudio`, `HomeApps.BLUETOOTH`); OK connects or disconnects one. Connecting is a hidden call that needs
   `BLUETOOTH_PRIVILEGED`, which the shell has and the app doesn't, so `BtTool` (a `main()` in our own dex, nothing else

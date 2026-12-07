@@ -340,6 +340,9 @@ final class Prefs {
     /** A small clock at the top right, for when the picks or Continue Watching are at the top. */
     static boolean cornerClock() { return sp().getBoolean("cornerclock", false); }
     static void setCornerClock(boolean on) { put("cornerclock", on); }
+    /** The small clock's second value, "On, with the weather": the weather beside it (#377, #605). Off until picked. */
+    static boolean cornerWeather() { return sp().getBoolean("cornerweather", false); }
+    static void setCornerWeather(boolean on) { put("cornerweather", on); }
 
     /** Burn-in protection (BurnIn): the home screen and the settings step a few pixels every 90 s. Off until turned on. */
     static boolean burnIn() { return sp().getBoolean("burnin", false); }

@@ -4595,7 +4595,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (!smallClockShowing()) return 0;
         float w = lSmallClock.measureText(clockText);
         HomeData.Weather wx = data.weather;
-        if (!Prefs.weather() || Double.isNaN(wx.temp)) {
+        if (!Prefs.cornerWeather() || !Prefs.weather() || Double.isNaN(wx.temp)) {
             smallTemp = "";
             return w;
         }
