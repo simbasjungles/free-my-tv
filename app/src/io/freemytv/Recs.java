@@ -727,13 +727,38 @@ final class Recs {
 
     // MARK: - TMDB
 
+    /**
+     * TMDB's services in your region, from its movie list and its TV list: the movie list of a region can come back
+     * empty while the TV list is full (GB in December 2026, #596). One of the two failing leaves the other.
+     */
+    private JSONArray providers() throws Exception {
+        JSONArray all = new JSONArray();
+        Set<Integer> seen = new HashSet<>();
+        Exception failed = null;
+        int read = 0;
+        for (String kind : new String[] {"movie", "tv"}) {
+            try {
+                JSONArray list = get("/watch/providers/" + kind + "?language=" + lang() + "&watch_region=" + REGION).getJSONArray("results");
+                read++;
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject o = list.getJSONObject(i);
+                    if (seen.add(o.optInt("provider_id"))) all.put(o);
+                }
+            } catch (Exception e) {
+                if (failed == null) failed = e;
+            }
+        }
+        if (read == 0) throw failed;
+        return all;
+    }
+
     private void fetchList(int p, Map<String, Pick> known) throws Exception {
         // Whether a service we know is on the TV (and not hidden): with none, and none found by name, the error says so.
         boolean any = false;
         for (String[] s : SERVICES) any |= installed(s[2]);
         // The services the TV has, by their TMDB ids in your region.
         Map<Integer, String[]> services = new HashMap<>();
-        JSONArray providers = get("/watch/providers/movie?language=" + lang() + "&watch_region=" + REGION).getJSONArray("results");
+        JSONArray providers = providers();
         // The TV's other apps by name: a service SERVICES doesn't know is theirs when the names are the same.
         Map<String, String[]> apps = new HashMap<>();
         Set<String> knownPkgs = new HashSet<>();
