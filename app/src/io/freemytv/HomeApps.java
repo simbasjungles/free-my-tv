@@ -26,9 +26,15 @@ import android.media.tv.TvContract;
 import android.media.tv.TvInputInfo;
 import android.media.tv.TvInputManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.View;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -42,6 +48,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -63,6 +70,10 @@ final class HomeApps {
     static final int RECENTS = 8;
     /** A Home Assistant entity in the drawer (HomeAssistant): OK calls its service, nothing opens. */
     static final int HOME_ASSISTANT = 9;
+    /** A paired Bluetooth speaker or headphones in the drawer (BluetoothAudio): OK connects or disconnects it. */
+    static final int BLUETOOTH = 10;
+    /** A folder in All Apps: `children` are its apps. */
+    static final int FOLDER = 12;
     /** Image size of each card (16:9; on screen it shows up to ~330 px wide). */
     static final int TILE_W = 384, TILE_H = 216;
 
@@ -80,6 +91,8 @@ final class HomeApps {
         float logoScale = 1; // size tweak by eye (compact logos need more)
         boolean connected = true;
         HomeAssistant.Control control;   // HOME_ASSISTANT: the entity it shows and calls
+        String address;     // BLUETOOTH: the device's address; `connected` says whether it is
+        List<Item> children;   // FOLDER: the apps in it
 
         void setTile(Bitmap b) {
             tile = b;
@@ -120,7 +133,16 @@ final class HomeApps {
         {"premier", "Premier", "gpm.tnt_premier", "FF2D55", "", "1"},
         {"amediateka", "Амедиатека", "ru.amediateka", "E31E24", "", "1"},
         {"wink", "Wink", "ru.rt.video.app.tv", "FF5A1F", "", "1"},
+        // Russia's other big services, not in Recs.SERVICES: the picks find one only by its name (Recs.byName).
+        {"ivi", "Иви", "ru.ivi.client", "EA1B1B", "", "1"},
+        {"start", "START", "ru.start.androidtv", "E4002B", "", "1"},
+        {"kion", "KION", "ru.mts.mtstv", "8B2FD6", "", "1"},
+        {"vkvideo", "VK Видео", "com.vk.tv", "0077FF", "", "1"},
         {"spotify", "Spotify", "com.spotify.tv.android", "1DB954", "", "1"},
+        {"rtlplus", "RTL+", "hu.telekomnewmedia.android.rtlmost", "0F2BFF", "", "1"},   // Hungary: RTL+ Magyarország
+        {"tv2play", "TV2 Play", "tv2.play.tv", "E0B04F", "", "1"},                    // Hungary: TV2 Csoport
+        {"yettel", "Yettel TV", "com.yettel.ytv", "B2FF00", "", "1"},                 // Hungary: Yettel TV HU, for those who ordered after 2026-10-19
+        {"yettel", "Yettel TV", "com.yettel.xtv", "B2FF00", "", "1"},                 // Hungary: Yettel TV Hungary, the earlier app
     };
     /**
      * Apps the shelf shows at once (it scrolls for the rest): 8, today's smallest tiles (178 wide in HomeView's 1760 of
@@ -176,6 +198,10 @@ final class HomeApps {
             "com.amazon.venezia"));                 // Amazon Appstore
 
     private static final Map<String, Bitmap> TILES = new HashMap<>();   // key → ready card
+    private static final Map<String, Bitmap> INPUT_TILES = new HashMap<>();   // input key → its card on the shelf
+    private static final Map<String, String> INPUT_DRAWN = new HashMap<>();   // input key → the icon and name on that card
+    /** The TV's inputs as the shelf last read them (each one's key, icon and name); null while the saved shelf names none. */
+    private static volatile String shelfInputs;
     private static final Map<String, Bitmap> LOGOS = new HashMap<>();   // key → colored logo with no background
 
     /**
@@ -185,11 +211,29 @@ final class HomeApps {
     static List<Item> shelf(Context c, boolean extract) {
         List<Item> items = new ArrayList<>();
         PackageManager pm = c.getPackageManager();
-        int max = maxShelf(c);
-        for (String pkg : shelfPackages(c)) {
-            if (items.size() >= max) break;
+        List<String> keys = shelfPackages(c);
+        Map<String, Intent> launches = new HashMap<>();
+        for (String pkg : keys) {
             Intent launch = launchIntent(pm, pkg);
-            if (launch == null) continue;
+            if (launch != null) launches.put(pkg, launch);
+        }
+        // A key without a launch intent may be an input picked in Settings > Shelf (see ShelfKeys): the TV's inputs
+        // are read only then, never for a shelf of apps.
+        boolean wanted = false;
+        for (String key : keys) wanted |= !launches.containsKey(key) && ShelfKeys.mayBeInput(key);
+        List<Item> listed = wanted ? allInputs(c) : new ArrayList<>();
+        shelfInputs = wanted ? inputsRead(listed) : null;
+        Map<String, Item> inputs = new HashMap<>();
+        for (Item it : listed) inputs.put(it.key, it);
+        for (String pkg : ShelfKeys.resolve(keys, launches.keySet(), inputs.keySet(), maxShelf(c))) {
+            Item input = inputs.get(pkg);
+            if (input != null) {
+                // The input as the drawer has it: its icon in white and its name, on a dark card.
+                input.setTile(inputTile(c, input));
+                items.add(input);
+                continue;
+            }
+            Intent launch = launches.get(pkg);
             ResolveInfo ri = pm.resolveActivity(launch, 0);
             String[] d = known(pkg);
             Item it = new Item();
@@ -211,7 +255,30 @@ final class HomeApps {
             }
             items.add(it);
         }
+        // The card of an input that left the shelf isn't kept (every MB counts on a 1 GB TV).
+        Set<String> cards = new HashSet<>();
+        for (Item it : items) if (it.kind != APP) cards.add(it.key);
+        synchronized (HomeApps.class) {
+            INPUT_TILES.keySet().retainAll(cards);
+            INPUT_DRAWN.keySet().retainAll(cards);
+        }
         return Prefs.shelfRecent() ? Recent.order(c, items) : items;
+    }
+
+    /**
+     * Off the UI thread: the shelf holds an input (Settings > Shelf) and the TV's inputs aren't as it last read them, so
+     * it's read again. A console that was turned on gives its port a name and an icon, usually while another app or
+     * that very input was in front, when the home screen wasn't listening.
+     */
+    static boolean shelfInputsChanged(Context c) {
+        String read = shelfInputs;
+        return read != null && !read.equals(inputsRead(allInputs(c)));
+    }
+
+    private static String inputsRead(List<Item> inputs) {
+        StringBuilder sb = new StringBuilder();
+        for (Item it : inputs) sb.append(it.key).append('\n').append(it.symbol).append('\n').append(it.label).append('\n');
+        return sb.toString();
     }
 
     private static String[] known(String pkg) {
@@ -256,15 +323,19 @@ final class HomeApps {
         }
         Collections.sort(more, (a, b) -> a[1].toLowerCase(Locale.ROOT).compareTo(b[1].toLowerCase(Locale.ROOT)));
         out.addAll(more);
+        // Inputs (an HDMI port, Live TV) last: rows like any app's, off until picked in Settings > Shelf.
+        for (Item it : allInputs(c)) if (seen.add(it.key)) out.add(new String[] {it.key, it.label});
         return out;
     }
 
     // MARK: - Top buttons (the round ones at the top right)
 
-    static final String TOP_LIVE = "live", TOP_INPUTS = "inputs", TOP_SETTINGS = "settings", TOP_RECENTS = "recents", TOP_STORE = "store";
+    static final String TOP_LIVE = "live", TOP_INPUTS = "inputs", TOP_SETTINGS = "settings", TOP_RECENTS = "recents", TOP_STORE = "store",
+            TOP_BLUETOOTH = "bluetooth";
     static final List<String> TOP_DEFAULT = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS));
-    /** What can be a top button: the default three, and Recent Apps and App Store for whoever adds them. */
-    static final List<String> TOP_ALL = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS, TOP_RECENTS, TOP_STORE));
+    /** What can be a top button: the default three, and Recent Apps, App Store and Bluetooth for whoever adds them. */
+    static final List<String> TOP_ALL = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS, TOP_RECENTS, TOP_STORE,
+            TOP_BLUETOOTH));
     static final int MAX_TOP = TOP_ALL.size();
 
     /** The keys of the top buttons, in order (Settings > Top Buttons; by default Live TV, HDMI Inputs, Settings). */
@@ -279,24 +350,32 @@ final class HomeApps {
         return keys;
     }
 
-    /** The top buttons, ready to draw. A null context skips the store until the background app load checks it. */
+    /** The top buttons, ready to draw. A null context skips the store and Bluetooth until the background app load checks them. */
     static List<Item> topButtons(Context c) {
         List<Item> items = new ArrayList<>();
         for (String key : topButtonKeys()) {
-            Item item = topButton(key);
-            Item box = TOP_LIVE.equals(key) && c != null ? liveButtonInput(c) : null;
-            if (box != null) {   // Home Settings > Live TV button: an HDMI input, under its own name
-                item = action(INPUT, TOP_LIVE, box.label, "live_tv");
-                item.inputId = box.inputId;
-                item.number = box.number;
-            }
+            Item item = TOP_LIVE.equals(key) && c != null ? liveButton(c) : topButton(key);
             if (TOP_STORE.equals(key)) {
                 item.pkg = c == null ? null : storePackage(c);
                 if (item.pkg == null) continue;   // keep the saved choice, but no dead button on the home screen
             }
+            if (TOP_BLUETOOTH.equals(key)) {
+                item.intent = c == null ? null : bluetoothScreen(c);
+                if (item.intent == null) continue;   // the same: no button where the TV has no such screen
+            }
             items.add(item);
         }
         return items;
+    }
+
+    /** The Live TV button: Live TV, or the HDMI input Home Settings > Live TV button picked, under its own name. */
+    static Item liveButton(Context c) {
+        Item box = liveButtonInput(c);
+        if (box == null) return topButton(TOP_LIVE);
+        Item item = action(INPUT, TOP_LIVE, box.label, "live_tv");
+        item.inputId = box.inputId;
+        item.number = box.number;
+        return item;
     }
 
     /** Home Settings > Live TV button: the input it opens instead of Live TV, while the TV still lists it; else null. */
@@ -316,12 +395,34 @@ final class HomeApps {
         return launchIntent(pm, second) != null ? second : null;
     }
 
+    /** The screens that can answer the Bluetooth button, the first one the TV has wins (as the quick panel's tile). */
+    static Intent[] bluetoothScreens() {
+        return new Intent[] {
+            new Intent("com.android.tv.settings.DEVICES").setPackage("com.android.tv.settings"),
+            new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)};
+    }
+
+    /** The TV's own Bluetooth screen, by name, or null: only a system app's, so no other app can answer the button. */
+    static Intent bluetoothScreen(Context c) {
+        PackageManager pm = c.getPackageManager();
+        for (Intent intent : bluetoothScreens()) {
+            for (ResolveInfo r : pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY)) {
+                ActivityInfo a = r.activityInfo;
+                if (a == null || !a.exported) continue;
+                if (a.permission != null && c.checkSelfPermission(a.permission) != PackageManager.PERMISSION_GRANTED) continue;
+                return new Intent(intent).setComponent(new ComponentName(a.packageName, a.name));
+            }
+        }
+        return null;
+    }
+
     private static Item topButton(String key) {
         switch (key) {
             case TOP_LIVE: return action(LIVE_TV, TOP_LIVE, Ui.tr("light|Live TV"), "live_tv");
             case TOP_INPUTS: return action(INPUTS, TOP_INPUTS, Ui.tr("HDMI Inputs"), "hdmi");
             case TOP_RECENTS: return action(RECENTS, TOP_RECENTS, Ui.tr("Recent Apps"), "recents");
             case TOP_STORE: return action(APP, TOP_STORE, Ui.tr("App Store"), "store");
+            case TOP_BLUETOOTH: return action(DEVICE, TOP_BLUETOOTH, Ui.tr("Bluetooth"), "bluetooth");
             default: return action(SETTINGS, TOP_SETTINGS, Ui.tr("light|Settings"), "settings");
         }
     }
@@ -360,6 +461,14 @@ final class HomeApps {
     static Item homeAssistant(HomeAssistant.Control ctl, String symbol) {
         Item it = shortcut(HOME_ASSISTANT, "ha:" + ctl.entity, ctl.name, symbol);
         it.control = ctl;
+        return it;
+    }
+
+    /** A paired Bluetooth audio device in the drawer (BluetoothAudio.items). */
+    static Item bluetooth(String address, String name, boolean connected) {
+        Item it = shortcut(BLUETOOTH, "bt:" + address, name, "speaker");
+        it.address = address;
+        it.connected = connected;
         return it;
     }
 
@@ -469,8 +578,172 @@ final class HomeApps {
         return out;
     }
 
+    /** The keys of every input the TV lists, shown or not: an input picked on the shelf keeps its place by key. */
+    static Set<String> inputKeys(Context c) {
+        Set<String> out = new HashSet<>();
+        for (Item it : allInputs(c)) out.add(it.key);
+        return out;
+    }
+
     private static List<Item> inputs(Context c) {
         return inputs(c, false);
+    }
+
+    // MARK: - CVTE boards (#577): no TvInputService at all, so the ports come from the firmware's own list
+
+    /** The TV's own source menu, where its firmware lists TV, AV and HDMI (#577). */
+    private static final ComponentName SOURCE_MENU =
+            new ComponentName("com.cvte.tv.globalui", "com.cvte.tv.globalui.InputSourceActivity");
+
+    /** What answers MAIN + TV_HOME on these boards: the firmware's own activity, which draws the source (#577). */
+    private static final String CATEGORY_TV_HOME = "android.intent.category.TV_HOME";
+
+    private static volatile List<CvteSources.Source> cvte; // the firmware's rows, once read
+    private static volatile boolean cvteReading;
+    private static long cvteAt;
+    private static int cvteRetries;   // reads asked again by themselves after a TV that didn't answer (main thread)
+    /** Bumped when the firmware's rows arrive: a screen compares it with the generation its lists were built from,
+     *  so an arrival that happened while the screen was away still gets drawn. */
+    private static volatile int cvteGeneration;
+    /** Android's own list has a port or a tuner: once seen it stays (inputs register after boot, and never leave). */
+    private static volatile boolean tifHardware;
+
+    static int cvteGeneration() {
+        return cvteGeneration;
+    }
+
+    /**
+     * Whether this TV's inputs come from the CVTE TV API: the library is there and Android's own list (TIF) has no
+     * hardware input at all, no port and no tuner. A CVTE board that registers them (the Amlogic ones do) stays on
+     * the standard path for everything, as before: the rows, Live TV and how each opens. Another app's channel
+     * source (an input that isn't hardware) doesn't count.
+     */
+    static boolean cvteInputs(Context c) {
+        if (!CvteApi.available() || tifHardware) return false;
+        TvInputManager tim = (TvInputManager) c.getSystemService(Context.TV_INPUT_SERVICE);
+        if (tim == null) return true;
+        try {
+            for (TvInputInfo info : tim.getTvInputList()) {
+                // Android names hardware inputs "…/HW<id>"; an HDMI-CEC device's input is TYPE_HDMI too.
+                if (info.getType() == TvInputInfo.TYPE_HDMI || info.getId().contains("/HW")) {
+                    tifHardware = true;
+                    return false;
+                }
+            }
+        } catch (RuntimeException e) {
+            return false;   // the list didn't answer: inputs() shows nothing then either
+        }
+        return true;
+    }
+
+    /** What to run when the CVTE sources arrive: every screen that asked, each through the very runnable it
+     *  registered, so a screen that went away can take itself out. Run on the read's thread. */
+    private static final List<Runnable> cvteArrived = new CopyOnWriteArrayList<>();
+
+    static void whenCvteArrives(Runnable r) {
+        if (r != null && !cvteArrived.contains(r)) cvteArrived.add(r);
+    }
+
+    /** A screen leaving stops being told; pass the same runnable it registered. */
+    static void forgetCvteArrives(Runnable r) {
+        cvteArrived.remove(r);
+    }
+
+    /**
+     * The rows a CVTE board's firmware offers, or null while they are still being read. The read binds the TV API
+     * and waits for it, so it runs on its own thread and whoever asks first starts it: one at a time, and at most
+     * every 10 seconds. A TV that doesn't answer (its service can be slow right after boot) is asked again by
+     * itself, three times, instead of being taken for one with no inputs until the home screen is opened again.
+     */
+    static List<CvteSources.Source> cvteRows(Context c) {
+        List<CvteSources.Source> rows = cvte;
+        if (rows != null || !CvteApi.available()) return rows;
+        long now = SystemClock.uptimeMillis();
+        synchronized (HomeApps.class) {
+            if (cvteReading || now - cvteAt < 10_000) return null;
+            cvteReading = true;
+            cvteAt = now;
+        }
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            boolean answered = false;
+            try {
+                List<CvteSources.Source> answer = CvteApi.sources(app);
+                if (answer != null) {
+                    answered = true;
+                    cvte = CvteSources.rows(answer);
+                    cvteGeneration++;
+                    for (Runnable arrived : cvteArrived) arrived.run();
+                }
+            } catch (Throwable t) {
+                // Nothing may escape this thread: in :home the watchdog would count it as a home screen crash.
+                AppLog.w("CVTE sources: " + t);
+            } finally {
+                synchronized (HomeApps.class) {
+                    cvteReading = false;
+                }
+            }
+            if (!answered) {
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    if (cvte == null && cvteRetries++ < 3) cvteRows(app);
+                }, 10_500);
+            }
+        }, "cvte-sources").start();
+        return null;
+    }
+
+    /** The ports of a CVTE board (#577), as its own list names them; a source without a name cannot be a row. */
+    private static void cvtePorts(Context c, List<Item> out, boolean all) {
+        List<CvteSources.Source> rows = cvteRows(c);
+        if (rows == null) return;
+        for (CvteSources.Source s : rows) {
+            if (!s.isPort() || s.name == null || s.name.isEmpty()) continue;
+            if (!all && !s.connected()) continue;
+            Item it = shortcut(INPUT, s.key(), s.name, s.connected() ? deviceSymbol(s.name) : "hdmi");
+            it.inputId = String.valueOf(s.id);
+            it.number = s.port() > 0 ? String.valueOf(s.port()) : String.valueOf(s.id);
+            it.connected = s.connected();
+            out.add(it);
+        }
+    }
+
+    /**
+     * A CVTE board (#577): the firmware switches sources itself, through the same API its own source menu calls, so
+     * the row starts no activity. The call binds the TV API and waits, so it runs on its own thread; the row answers
+     * at once, and a refusal shows the same "Couldn't open" text the other rows show.
+     */
+    private static boolean cvteSwitch(Context c, Item it) {
+        if (!cvteInputs(c)) return false;
+        // The drawer's rows carry the firmware's key; the top button carries the chosen input's inputId under its
+        // own key, TOP_LIVE ("live"), which is the tuner's key as well: the id has to decide.
+        CvteSources.Source found = CvteSources.resolve(cvteRows(c), it.kind == LIVE_TV, it.key, it.inputId);
+        if (found == null) return false;
+        final int id = found.id;
+        final String label = it.label;
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            boolean shown = false;
+            try {
+                if (CvteApi.select(app, id)) {
+                    // The switch alone changes the state: the panel stays on the Android layer until the firmware's
+                    // own TV activity is in front, which is what its source menu opens right after selecting.
+                    app.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(CATEGORY_TV_HOME)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    shown = true;
+                }
+            } catch (Throwable t) {   // nothing may escape this thread either (the watchdog, as above)
+                AppLog.w("CVTE source " + id + ": " + t);
+            }
+            if (shown) return;
+            AppLog.w("CVTE source " + id + " did not open");
+            new Handler(Looper.getMainLooper()).post(() -> {
+                try {
+                    Toast.makeText(app, Ui.trf("Couldn't open {app}.", "app", label), Toast.LENGTH_LONG).show();
+                } catch (RuntimeException ignored) {
+                }
+            });
+        }, "cvte-select").start();
+        return true;
     }
 
     /**
@@ -481,7 +754,10 @@ final class HomeApps {
     private static List<Item> inputs(Context c, boolean all) {
         List<Item> out = new ArrayList<>();
         TvInputManager tim = (TvInputManager) c.getSystemService(Context.TV_INPUT_SERVICE);
-        if (tim == null) return out;
+        if (tim == null) {
+            cvtePorts(c, out, all);   // a board with no TV input service at all is the CVTE case (#577)
+            return out;
+        }
         List<TvInputInfo> list = new ArrayList<>();
         // A device that talks HDMI-CEC gets its own input, a child of the port's, named after the device: port input id
         // -> that name.
@@ -540,6 +816,10 @@ final class HomeApps {
         // MIUI TV knows three HDMI ports; a board reporting a fourth leaves it with no way to be opened (a Redmi TV
         // lists HDMI 4 and answers no number for it), so it isn't shown.
         else if (xiaomiInputs(c)) out.removeIf(it -> !xiaomiPort(it));
+        // CVTE boards that register no input with Android (#577): the ports come from the firmware's own list, read
+        // off the UI thread and kept. After the sort and the brand filters above, so the firmware's own order is
+        // what the drawer shows and no rule for the standard list touches them.
+        if (list.isEmpty() && cvteInputs(c)) cvtePorts(c, out, all);
         return out;
     }
 
@@ -600,8 +880,20 @@ final class HomeApps {
             return new Intent(XIAOMI_SOURCES_ACTION).setComponent(XIAOMI_SOURCES)
                     .putExtra("input", XIAOMI_HDMI[port(it) - 1]);
         }
+        if (exists(c, YANDEX_SOURCES)) {
+            // Yandex TV (YNDX-00092, Amlogic, Android 11): the standard request lands on Yandex's channel player
+            // (com.yandex.devices.player), which plays the antenna whatever port it names. Its own input picker sends
+            // the passthrough address under the live-tv scheme to com.yandex.tv.live instead.
+            android.net.Uri uri = TvContract.buildChannelUriForPassthroughInput(it.inputId).buildUpon().scheme("live-tv").build();
+            return new Intent(Intent.ACTION_VIEW, uri).setComponent(YANDEX_SOURCES);
+        }
         return new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(it.inputId));
     }
+
+    /** Yandex TV's source player: needs yandex.tv.permission.ACCESS_TV_SOURCE (in the manifest). */
+    private static final ComponentName YANDEX_SOURCES = new ComponentName("com.yandex.tv.live", "com.yandex.tv.live.playback.SourcePlaybackActivity");
+    /** Yandex TV's channel player in the same app. */
+    private static final ComponentName YANDEX_CHANNELS = new ComponentName("com.yandex.tv.live", "com.yandex.tv.live.playback.ChannelPlaybackActivity");
 
     /** Words in a device's name, by the icon they pick: a game console, a streaming box, a sound system, a TV box. */
     private static final String[][] DEVICE_WORDS = {
@@ -618,6 +910,47 @@ final class HomeApps {
             for (int i = 1; i < group.length; i++) if (n.contains(group[i])) return group[0];
         }
         return "hdmi";
+    }
+
+    /**
+     * All Apps with the folders (Home Settings' *Folders in All Apps*; off, the list as it is): each folder that has
+     * an app on this TV first, in the order they were made, then the apps that are in none.
+     */
+    static List<Item> groupFolders(List<Item> all) {
+        if (!Prefs.appFolders()) return all;
+        List<Item> out = new ArrayList<>();
+        Set<String> inFolder = new HashSet<>();
+        for (Folders.Folder f : Prefs.folders()) {
+            Item folder = new Item();
+            folder.kind = FOLDER;
+            folder.key = "folder:" + f.name;
+            folder.label = f.name;
+            folder.children = new ArrayList<>();
+            for (String pkg : f.pkgs) {
+                for (Item it : all) if (it.kind == APP && pkg.equals(it.pkg) && inFolder.add(pkg)) folder.children.add(it);
+            }
+            if (!folder.children.isEmpty()) out.add(folder);
+        }
+        for (Item it : all) if (it.kind != APP || !inFolder.contains(it.pkg)) out.add(it);
+        return out;
+    }
+
+    /**
+     * Whether the app shows on the shelf: in its list, installed and within the limit, as in Settings > Shelf. An input
+     * picked for the shelf takes a place too (ShelfKeys), as HomeView's toggleShelf counts them: the menu must say what
+     * holding OK there will do.
+     */
+    static boolean onShelf(Context c, String pkg) {
+        PackageManager pm = c.getPackageManager();
+        List<String> keys = shelfPackages(c);
+        Set<String> launchable = new HashSet<>();
+        boolean inputs = false;
+        for (String p : keys) {
+            if (launchIntent(pm, p) != null) launchable.add(p);
+            else inputs |= ShelfKeys.mayBeInput(p);
+        }
+        Set<String> listed = inputs ? inputKeys(c) : Collections.<String>emptySet();
+        return ShelfKeys.resolve(keys, launchable, listed, maxShelf(c)).contains(pkg);
     }
 
     /** Installed, enabled TV apps that are not on the home screen (the TV's Settings is among them), plus our own. */
@@ -681,16 +1014,27 @@ final class HomeApps {
                 }
                 break;
             case LIVE_TV:
+                if (cvteSwitch(a, it)) return true;
                 intent = liveTv(a);
+                // Yandex's live app refused: the plain channels request, which lets Android ask
+                if (intent != null && YANDEX_CHANNELS.equals(intent.getComponent())) plain = new Intent(intent).setComponent(null);
                 break;
             case INPUT:
                 if (HomeMode.AMAZON && fireInput(a, it)) return true;
+                if (cvteSwitch(a, it)) return true;
                 intent = inputIntent(a, it);
+                // Yandex's source player refused (no permission): the standard request, as before
+                if (YANDEX_SOURCES.equals(intent.getComponent())) {
+                    plain = new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(it.inputId));
+                }
                 break;
             case SETTINGS:
-                intent = new Intent().setComponent(new ComponentName(a, SettingsActivity.class));
+                // On Fire TV the settings are reached only this way: any other launch of SettingsActivity opens Home.
+                intent = new Intent().setComponent(new ComponentName(a, SettingsActivity.class))
+                        .putExtra(SettingsActivity.EXTRA_SETTINGS, true);
                 break;
             case ANDROID_SETTINGS:
+                HomeMode.holdHome(a, 6_000);   // Fire TV: its settings are the launcher's own window
                 intent = new Intent(Settings.ACTION_SETTINGS);
                 // Where nothing answers it, Android TV's own settings by name: on the HY300 Pro+ the stock home
                 // (com.htc.magcubicos) is the one that does, and Free My TV mode turns it off (#379).
@@ -708,6 +1052,7 @@ final class HomeApps {
         try {
             a.startActivity(intent, options);
             if (it.kind == APP) Recent.note(a, it.pkg);
+            if (it.kind == INPUT) HomeMode.inputOpened(a);   // Amlogic: the Signal Source picker, cec_wake, cec_unmute
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             AppLog.w("couldn't open " + it.label + ": " + e.getMessage());
@@ -756,6 +1101,15 @@ final class HomeApps {
      */
     static Intent liveTv(Context c) {
         PackageManager pm = c.getPackageManager();
+        // CVTE boards that register no input with Android (#577): there is no tuner input to ask for, and the
+        // firmware's own list has the tuner. open() switches through cvteSwitch() before starting anything, so this
+        // is the non-null answer NEED_LIVE_TV and allInputs() look at, never an intent that gets launched; the TV's
+        // own source menu is what a caller would land on if it ever did.
+        if (cvteInputs(c)) {
+            List<CvteSources.Source> rows = cvteRows(c);
+            if (rows == null || CvteSources.forRow(rows, true, "live") == null) return null;
+            return new Intent().setComponent(SOURCE_MENU);
+        }
         // Fire TV: the antenna (digital terrestrial) entry of Amazon's Live TV, which plays the antenna's channels or
         // opens the channel scan when there are none yet. The channels request would also offer Vewd's HbbTV player,
         // and Live TV on its own plays the last channel, which can be an app's (RaiPlay's).
@@ -779,6 +1133,11 @@ final class HomeApps {
         if (mediaTek != null && tuner != null) {
             return new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(tuner))
                     .setComponent(mediaTek.getComponent());
+        }
+        // Yandex TV: both Yandex's live app and its channel player answer the channels request, so Android asked
+        // which one every time; its live app is the one that also opens the HDMI ports.
+        if (tuner != null && exists(c, YANDEX_CHANNELS)) {
+            return new Intent(Intent.ACTION_VIEW, TvContract.buildChannelsUriForInput(tuner)).setComponent(YANDEX_CHANNELS);
         }
         if (tuner != null) {
             Intent channels = new Intent(Intent.ACTION_VIEW, TvContract.buildChannelsUriForInput(tuner));
@@ -1316,6 +1675,32 @@ final class HomeApps {
         Symbols.draw(c, new Canvas(b), symbol, TILE_W / 2f, TILE_H / 2f, TILE_H * 0.36f, 0xF2FFFFFF);
         b.setHasMipMap(true);
         TILES.put(key, b);
+        return b;
+    }
+
+    /**
+     * An input on the shelf: its icon in white with its name under it, on a dark card. The shelf writes no names, and
+     * two ports' plugs would look the same. Made again when the icon or the name changes (a console that was turned
+     * on gives the port its name), one card per input.
+     */
+    private static synchronized Bitmap inputTile(Context c, Item it) {
+        String label = it.label == null ? "" : it.label, drawn = it.symbol + "\n" + label;
+        Bitmap cached = INPUT_TILES.get(it.key);
+        if (cached != null && drawn.equals(INPUT_DRAWN.get(it.key))) return cached;
+        Bitmap b = darkTile(TILE_W, TILE_H);
+        Canvas canvas = new Canvas(b);
+        float size = TILE_H * 0.3f;
+        Symbols.warm(c, it.symbol, size);
+        Symbols.draw(c, canvas, it.symbol, TILE_W / 2f, TILE_H * 0.37f, size, 0xF2FFFFFF);
+        TextPaint name = new TextPaint(Ui.text(Ui.medium, 40, 0xF2FFFFFF));
+        name.setTextAlign(Paint.Align.CENTER);
+        // A long name (an input renamed in the TV's settings) shrinks a little before it gets cut, as in the drawer.
+        float room = TILE_W - 48, wide = name.measureText(label);
+        if (wide > room) name.setTextSize(Math.max(30, 40 * room / wide));
+        canvas.drawText(TextUtils.ellipsize(label, name, room, TextUtils.TruncateAt.END).toString(), TILE_W / 2f, TILE_H * 0.8f, name);
+        b.setHasMipMap(true);
+        INPUT_TILES.put(it.key, b);
+        INPUT_DRAWN.put(it.key, drawn);
         return b;
     }
 

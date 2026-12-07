@@ -11,8 +11,8 @@ restart the TV.
 It speaks SDB (Samsung's ADB, port 26101) itself, so it needs only Python 3: no Tizen Studio, and no Rosetta on Apple
 Silicon, where Samsung's sdb (an Intel binary) doesn't run. Like Samsung's tools it pushes the package to the folder
 the TV names in its capabilities and installs it with `0 vd_appinstall`, the command TizenBrew Installer uses on
-every Tizen; `0 was_execute` opens it. Tested on a 2017 UN50MU6100 (Tizen 3.0), a 2019 UN55RU7100 (Tizen 5.0) and a
-2024 QA75Q60D (Tizen 9.0).
+every Tizen; `0 was_execute` opens it. Tested on a 2017 UN50MU6100 (Tizen 3.0), a 2019 UN55RU7100 (Tizen 5.0), a
+2020 UN58TU7020 (Tizen 5.5, #593) and a 2024 QA75Q60D (Tizen 9.0).
 """
 import os
 import re

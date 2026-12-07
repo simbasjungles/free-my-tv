@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.freemytv"
-    android:versionCode="6"
-    android:versionName="1.5">
+    android:versionCode="7"
+    android:versionName="2.0">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -19,6 +19,9 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- "Continue watching": what you left half-way in your apps, from Android TV's own Watch Next list. -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
+    <!-- Yandex TV: its source player opens an HDMI port only for apps holding this (a "normal" permission, granted at
+         install); the standard passthrough request there goes to Yandex's channel player, which plays the antenna. -->
+    <uses-permission android:name="yandex.tv.permission.ACCESS_TV_SOURCE" />
     <!-- The Bluetooth status icon: whether headphones or a speaker are connected. Before Android 12 the permission is
          granted at install; from 12 it is asked for when Status icons is turned on (and only the icon needs it). -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -63,12 +66,21 @@
         <package android:name="gpm.tnt_premier" />
         <package android:name="ru.amediateka" />
         <package android:name="ru.rt.video.app.tv" />
+        <package android:name="ru.ivi.client" />
+        <package android:name="ru.start.androidtv" />
+        <package android:name="ru.mts.mtstv" />
+        <package android:name="com.vk.tv" />
         <package android:name="in.startv.hotstar" />
         <package android:name="com.crunchyroll.crunchyroid" />
+        <package android:name="fr.anidn" />
         <!-- Sony: Google TV's home app takes its remote's app buttons (Prefs.sonyGoogleTv, #395) -->
         <package android:name="com.google.android.apps.tv.launcherx" />
         <package android:name="net.cme.voyo.cz.tvapp" />
         <package android:name="com.spotify.tv.android" />
+        <package android:name="hu.telekomnewmedia.android.rtlmost" />
+        <package android:name="tv2.play.tv" />
+        <package android:name="com.yettel.ytv" />
+        <package android:name="com.yettel.xtv" />
         <package android:name="com.tcl.tv" />
         <package android:name="com.google.android.tv" />
         <package android:name="com.mediatek.wwtv.tvcenter" />
@@ -84,6 +96,15 @@
         <package android:name="com.amazon.tv.livetv" />
         <package android:name="com.amazon.tv.inputpreference.service" />
         <package android:name="com.amazon.mediatek.livetv" />
+        <!-- Optional Bluetooth top button: the TV's own Bluetooth screen, where it has one. -->
+        <intent>
+            <action android:name="com.android.tv.settings.DEVICES" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.BLUETOOTH_SETTINGS" />
+        </intent>
+        <!-- Yandex TV: its live app opens the HDMI ports and plays the channels -->
+        <package android:name="com.yandex.tv.live" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
@@ -95,6 +116,11 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" android:host="android.media.tv" />
+        </intent>
+        <!-- Other home screens: whether Home opens one the person installed (HomeMode.homeIsTheirs). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
         </intent>
     </queries>
 
@@ -108,6 +134,11 @@
         android:banner="@drawable/banner"
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config">
+
+        <!-- The TV API of CVTE boards (#577): the sources the drawer lists and switches. required="false", so the
+             APK still installs on a TV that does not have it, where CvteSources.firmwarePresent() keeps the CVTE
+             path off and today's behaviour stands. -->
+        <uses-library android:name="cn.cvte.tv.api" android:required="false" />
 
         <!-- The app's icon opens the settings (switch between Free My TV and the original home screen). -->
         <activity
@@ -168,13 +199,36 @@
         </activity>
 
         <!-- Fire TV: the same home screen opened as a regular app (no resumeWhilePausing, which leaves window focus on
-             Amazon's paused launcher on Fire OS). -->
+             Amazon's paused launcher on Fire OS). It is exported and answers HOME so a launcher helper can start it by
+             name; RemoteKeyService also brings it back to the front on every Home press. Disabled by default and
+             enabled in App.onCreate only on Fire OS: elsewhere it would be a second HOME activity (#467). -->
         <activity
             android:name=".FireHomeActivity"
             android:process=":home"
-            android:exported="false"
+            android:enabled="false"
+            android:exported="true"
             android:label="Free My TV"
             android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:stateNotNeeded="true"
+            android:clearTaskOnLaunch="true"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection"
+            android:theme="@style/FreeMyTV.Home">
+            <intent-filter android:priority="1">
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- My Photos (Home Settings): each photo, its place, in the screensaver or not, the home screen's. -->
+        <activity
+            android:name=".PhotosActivity"
+            android:process=":home"
+            android:exported="false"
+            android:label="Free My TV"
             android:taskAffinity="io.freemytv.settings"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape"
@@ -255,11 +309,24 @@
             android:authorities="io.freemytv.secrets"
             android:exported="true" />
 
+        <!-- tools/settings.py takes the settings file off the TV and puts it back here where adb can't open the app's folder
+             in Android/data (some Android 11 builds, Fire OS 8); only adb's shell may (BackupFile checks). -->
+        <provider
+            android:name=".BackupFile"
+            android:authorities="io.freemytv.backup"
+            android:exported="true" />
+
         <!-- The sleep timer's minutes left over any app, while the timer runs. A process of its own: a foreground
              service in :home would keep the whole home screen in memory under the app in front. -->
         <service
             android:name=".SleepOverlay"
             android:process=":sleep"
+            android:exported="false" />
+
+        <!-- A remote button set to Sleep Timer (RemoteKeys, from :keys): the timer and its settings live in :home. -->
+        <receiver
+            android:name=".SleepKey"
+            android:process=":home"
             android:exported="false" />
 
         <!-- Lets the home screen and the screensaver read what apps are playing (their media sessions); it unbinds itself

@@ -50,6 +50,9 @@ final class Trakt {
     static final int RECOMMENDED_MAX = 10;
     /** Shows watched most recently whose next episode is looked up (one Trakt request each). */
     private static final int UP_NEXT_SHOWS = 8;
+    // Trakt's /sync lists come in pages: 100 items unless asked, 250 at most (a 1,407-movie history came as its first 100).
+    // Every page is read, up to PAGES_MAX.
+    private static final int PAGE = 250, PAGES_MAX = 40;
 
     /** Something they're in the middle of: a paused movie or episode, or a show's next episode. */
     static final class Progress {
@@ -88,7 +91,8 @@ final class Trakt {
 
     private static volatile Boolean home;
 
-    private static boolean inHome() {
+    /** This is the :home process (Plex keeps its account here too). */
+    static boolean inHome() {
         if (home == null) {
             String name = "";
             try (FileInputStream in = new FileInputStream("/proc/self/cmdline")) {
@@ -282,7 +286,7 @@ final class Trakt {
      */
     private static List<Seen> watched(Context c, String path, String type, Set<String> out, Map<String, String> at) throws Exception {
         List<Seen> seen = new ArrayList<>();
-        stream(c, path, r -> {
+        for (int page = 1, pages = 1; page <= pages && page <= PAGES_MAX; page++) pages = stream(c, paged(path, page), r -> {
             r.beginArray();
             while (r.hasNext()) {
                 String watchedAt = "", updatedAt = "";
@@ -328,6 +332,11 @@ final class Trakt {
         return seen;
     }
 
+    /** One page of a /sync list: PAGE items. */
+    private static String paged(String path, int page) {
+        return path + (path.indexOf('?') >= 0 ? "&" : "?") + "limit=" + PAGE + "&page=" + page;
+    }
+
     private static String string(JsonReader r) throws IOException {
         if (r.peek() == JsonToken.STRING) return r.nextString();
         r.skipValue();
@@ -370,9 +379,12 @@ final class Trakt {
         List<Seen> items = new ArrayList<>(shows);
         Collections.sort(items, (x, y) -> y.at.compareTo(x.at));
         int asked = 0;
+        // A list that changes between two pages can repeat a show: each Trakt id is asked once. By Trakt id, not by
+        // key: two Trakt entries can share a TMDB id, and the one watched last is the one to ask.
+        Set<Integer> ids = new HashSet<>();
         for (Seen item : items) {
             if (asked >= UP_NEXT_SHOWS) break;
-            if (item.trakt <= 0 || has(out.progress, item.key)) continue;
+            if (item.trakt <= 0 || has(out.progress, item.key) || !ids.add(item.trakt)) continue;
             asked++;
             JSONObject progress = new JSONObject(get(c, "/shows/" + item.trakt + "/progress/watched?specials=false&count_specials=false"));
             JSONObject next = progress.optJSONObject("next_episode");
@@ -397,14 +409,25 @@ final class Trakt {
 
     /** The newest additions first (listed_at is ISO 8601 in UTC, so it sorts as text). */
     private static void watchlist(Context c, String path, String type, List<String> out) throws Exception {
-        JSONArray a = new JSONArray(get(c, path));
-        List<JSONObject> items = new ArrayList<>();
-        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i) != null) items.add(a.optJSONObject(i));
-        Collections.sort(items, (x, y) -> y.optString("listed_at").compareTo(x.optString("listed_at")));
-        for (JSONObject item : items) {
+        // Every page: sorted below, the newest may be on the last one. Of each title only the date and the key are
+        // kept, so a long watchlist is never whole in memory either.
+        List<String[]> items = new ArrayList<>();
+        for (int page = 1, pages = 1; page <= pages && page <= PAGES_MAX; page++) {
+            Response r = send("GET", paged(path, page), null, token(c));
+            if (r.code == 401) throw new IOException("Trakt refused the key or the sign-in");
+            if (r.code != 200) throw new IOException("Trakt returned HTTP " + r.code);
+            JSONArray a = new JSONArray(r.body);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject item = a.optJSONObject(i);
+                String key = key(item, type);
+                if (key != null) items.add(new String[] {item.optString("listed_at"), key});
+            }
+            pages = r.pages;
+        }
+        Collections.sort(items, (x, y) -> y[0].compareTo(x[0]));
+        for (String[] item : items) {
             if (out.size() >= WATCHLIST_MAX) break;
-            String key = key(item, type);
-            if (key != null && !out.contains(key)) out.add(key);
+            if (!out.contains(item[1])) out.add(item[1]);
         }
     }
 
@@ -423,6 +446,7 @@ final class Trakt {
 
     private static final class Response {
         int code;
+        int pages = 1;   // X-Pagination-Page-Count, on a paged list
         String body = "";
     }
 
@@ -442,8 +466,8 @@ final class Trakt {
         void read(JsonReader r) throws IOException;
     }
 
-    /** A GET read as it arrives, without the whole body in memory. */
-    private static void stream(Context c, String path, Parser parser) throws Exception {
+    /** A GET read as it arrives, without the whole body in memory; returns how many pages the list has (1 if unpaged). */
+    private static int stream(Context c, String path, Parser parser) throws Exception {
         HttpURLConnection h = open("GET", path, token(c));
         try {
             int code = h.getResponseCode();
@@ -452,6 +476,7 @@ final class Trakt {
             try (JsonReader r = new JsonReader(new InputStreamReader(new BufferedInputStream(h.getInputStream()), StandardCharsets.UTF_8))) {
                 parser.read(r);
             }
+            return h.getHeaderFieldInt("X-Pagination-Page-Count", 1);
         } finally {
             h.disconnect();
         }
@@ -489,6 +514,7 @@ final class Trakt {
             }
             Response r = new Response();
             r.code = c.getResponseCode();
+            r.pages = c.getHeaderFieldInt("X-Pagination-Page-Count", 1);
             InputStream in = r.code < 400 ? c.getInputStream() : c.getErrorStream();
             if (in != null) {
                 try (InputStream s = in) {

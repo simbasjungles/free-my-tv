@@ -13,6 +13,7 @@ and deletes what was sent. Up to 100 photos in all; remove them on the TV: Home 
 and WebP; HEIC on Android 9 and newer.
 """
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -41,6 +42,29 @@ def photos(paths):
         else:
             print(f'Skipped {p}: not a photo or a folder.')
     return out
+
+
+def app_inbox():
+    """Whether this TV's Free My TV has the way in through the app (PhotoInbox); says what to do if not."""
+    probe = adb('shell', 'content', 'query', '--uri', 'content://io.freemytv.photos/')
+    if 'Could not find provider' in probe.stdout + probe.stderr:
+        print('This TV keeps adb out of the app\'s folder, and the Free My TV on it is too old for the other way '
+              'in: install the new FreeMyTV.apk (see Install), then send them again.')
+        return False
+    return True
+
+
+def send_to_app(path, name):
+    # Encoded (a # or ? would cut the name; quote leaves no ' for the shell), and with its size, so the app
+    # drops a send cut short. Read from a file on the TV: fed by `adb exec-in`, `content write` read a terminal
+    # that adb hangs up as soon as this side is done, and the photo could be lost while this said Sent (#380).
+    uri = f'content://io.freemytv.photos/{urllib.parse.quote(name)}?size={os.path.getsize(path)}'
+    r = adb('push', path, STAGED)
+    if r.returncode == 0:
+        r = adb('shell', f"content write --uri '{uri}' < {STAGED}; rm -f {STAGED}")
+        if 'Exception' in r.stdout + r.stderr:   # `content` prints what went wrong, and exits with 0
+            r.returncode = 1
+    return r
 
 
 def main():
@@ -72,28 +96,22 @@ def main():
         return 1
     # Android 11 (Fire OS 8 too) keeps adb out of other apps' Android/data folders: then through the app itself.
     direct = adb('shell', 'mkdir', '-p', INBOX).returncode == 0
-    if not direct:
-        # Check once that its Free My TV has the way in.
-        probe = adb('shell', 'content', 'query', '--uri', 'content://io.freemytv.photos/')
-        if 'Could not find provider' in probe.stdout + probe.stderr:
-            print('This TV keeps adb out of the app\'s folder, and the Free My TV on it is too old for the other way '
-                  'in: install the new FreeMyTV.apk (see Install), then send them again.')
-            return 1
+    if not direct and not app_inbox():
+        return 1
     for i, path in enumerate(found):
         # Numbered so the app imports them in this order.
         name = f'{i:03d}-' + os.path.basename(path).replace(' ', '_')
         if direct:
             r = adb('push', path, f'{INBOX}/{name}')
-        else:
-            # Encoded (a # or ? would cut the name; quote leaves no ' for the shell), and with its size, so the app
-            # drops a send cut short. Read from a file on the TV: fed by `adb exec-in`, `content write` read a terminal
-            # that adb hangs up as soon as this side is done, and the photo could be lost while this said Sent (#380).
-            uri = f'content://io.freemytv.photos/{urllib.parse.quote(name)}?size={os.path.getsize(path)}'
-            r = adb('push', path, STAGED)
-            if r.returncode == 0:
-                r = adb('shell', f"content write --uri '{uri}' < {STAGED}; rm -f {STAGED}")
-                if 'Exception' in r.stdout + r.stderr:   # `content` prints what went wrong, and exits with 0
-                    r.returncode = 1
+            # Some TVs let adb make the folder but not write into it (a Yandex TV on Android 11: "remote fchown
+            # failed: Operation not permitted"): this photo and the rest go through the app instead.
+            if r.returncode != 0 and 'not permitted' in (r.stdout + r.stderr).lower():
+                adb('shell', 'rm -f ' + shlex.quote(f'{INBOX}/{name}'))   # the name is the file's own: quoted for the TV's shell
+                if not app_inbox():
+                    return 1
+                direct = False
+        if not direct:
+            r = send_to_app(path, name)
         if r.returncode != 0:
             print(f'Could not send {path}: {(r.stdout + r.stderr).strip()}')
             return 1

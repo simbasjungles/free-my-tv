@@ -24,7 +24,8 @@ var TV = (function () {
   // webOS 1 to 3 (2014-2017, Chromium 38) have no deviceMemory, and their sets have 1 to 1.5 GB: lite too.
   var chrome = /Chrome\/(\d+)/.exec(navigator.userAgent);
   var oldWebos = webos && !navigator.deviceMemory && chrome && parseInt(chrome[1], 10) < 53;
-  if (tizen2 || oldWebos || ((webos || samsung) && lowMemory)) {
+  var lite = !!(tizen2 || oldWebos || ((webos || samsung) && lowMemory));
+  if (lite) {
     // webOS 3 on a 4K set (UH6150) re-rasterized ~300 ms of tiles at each move; with each tile and pick on its own
     // compositor layer that fell to ~8 ms, and the focus can animate again (`layered` in home.css).
     document.documentElement.className += oldWebos ? ' lite layered' : ' lite';
@@ -82,12 +83,13 @@ var TV = (function () {
   // from the TV's remote control API on 127.0.0.1:3000 (the one LG's phone app uses), which takes file:// pages.
   // The TV asks once to allow it; the key it gives back is kept. Newer firmware gives the page its own origin
   // (file://<app id>-webos), which the API refuses with 1008 "invalid origin": there our JS service (webos/service)
-  // makes the call.
+  // makes the call. So it does where port 3000 resets plain connections (the socket fails before it opens, #355):
+  // the API is on 3001 over TLS there, with the TV's own certificate, which a page can't accept and the service can.
   var SSAP_KEY = 'fmtv.ssapKey', SSAP_REFUSED = 'fmtv.ssapRefused';
 
   /** One call to the remote control API; done(result) with null on failure. */
   function ssap(uri, done) {
-    var ws = null, finished = false, key = null;
+    var ws = null, finished = false, key = null, opened = false, moved = false;
     var timer = setTimeout(function () { finish(null); }, 90000);   // time to answer the TV's prompt
     function finish(result) {
       if (finished) return;
@@ -99,6 +101,7 @@ var TV = (function () {
     try { key = localStorage.getItem(SSAP_KEY); } catch (e) {}
     try { ws = new WebSocket('ws://127.0.0.1:3000'); } catch (e) { finish(null); return; }
     ws.onopen = function () {
+      opened = true;
       var payload = {forcePairing: false, pairingType: 'PROMPT',
         manifest: {manifestVersion: 1, appVersion: '1.0', permissions: ['READ_INSTALLED_APPS']}};
       if (key) payload['client-key'] = key;
@@ -118,11 +121,13 @@ var TV = (function () {
         finish(m.type !== 'error' && m.payload && m.payload.returnValue !== false ? m.payload : null);
       }
     };
-    ws.onerror = function () { finish(null); };
+    ws.onerror = function () { if (opened) finish(null); else viaService(); };
     ws.onclose = function (event) {
-      if (event.code === 1008 && !finished) viaService(); else finish(null);
+      if (event.code === 1008 || !opened) viaService(); else finish(null);
     };
     function viaService() {
+      if (finished || moved) return;
+      moved = true;
       clearTimeout(timer);
       timer = setTimeout(function () { finish(null); }, 100000);   // the service waits 90 s for the prompt
       luna('luna://' + self + '.service/ssap', {uri: uri, clientKey: key}, function (res) {
@@ -220,6 +225,10 @@ var TV = (function () {
   // Samsung's live TV viewer: it shows whichever source the TV is on (the antenna, or the HDMI picked here).
   var SAMSUNG_VIEWER = 'org.tizen.tv-viewer';
 
+  // Smart Hub's own home screen, as an app (samsung_hub_shortcut). Opened from a drawer entry on a 2023 CU7000 (Tizen 9)
+  // where another tool had made Free My TV the Home app; a TV without it answers with an error, and the drawer says so.
+  var SAMSUNG_HUB = 'com.samsung.tv.csfs';
+
   var SAMPLE = [
     ['netflix', 'Netflix', '#E50914'], ['youtube.leanback.v4', 'YouTube', '#FF0033'], ['amazon', 'Prime Video', '#1A98FF'],
     ['com.disney.disneyplus-prod', 'Disney+', '#1838C8'], ['com.hbo.hbomax', 'Max', '#6C3BE0'],
@@ -233,6 +242,7 @@ var TV = (function () {
   // has one, as on Samsung, and otherwise their name on the brand's color: [id, title, logo, color].
   var KNOWN = [
     ['netflix', 'Netflix', 'icons/netflix.svg'], ['youtube.leanback.v4', 'YouTube', 'icons/youtube.png'],
+    ['canalplus', 'CANAL+'],
     ['amazon', 'Prime Video', 'icons/prime.png'], ['com.disney.disneyplus-prod', 'Disney+'],
     ['com.wbd.stream', 'HBO Max', 'icons/max.svg'], ['com.hbo.hbomax', 'Max', 'icons/max.svg'],
     ['com.apple.appletv', 'Apple TV'], ['hulu', 'Hulu'], ['com.peacock.tv', 'Peacock'], ['com.nfl.app', 'NFL'],
@@ -241,6 +251,12 @@ var TV = (function () {
     ['org.jellyfin.webos', 'Jellyfin', 'icons/jellyfin.svg'], ['com.crunchyroll.webapp', 'Crunchyroll', '', '#F47521'],
     ['com.webos.app.browser', 'Web Browser', '', '#3A7BD5'], ['space.nuvio.webos', 'Nuvio TV', '', '#0E0F12']
   ];
+
+  /** Our own logo for an LG app, for when the TV's icon doesn't load. */
+  function knownLogo(id) {
+    for (var i = 0; i < KNOWN.length; i++) if (KNOWN[i][0] === id) return KNOWN[i][2] || '';
+    return '';
+  }
 
   function knownApps(done) {
     var found = [], left = KNOWN.length, sent = false;
@@ -318,22 +334,25 @@ var TV = (function () {
   /**
    * Netflix on 2017 and 2018 Samsungs (Tizen 3 and 4): launch answers success and Netflix stays black, Back and all
    * (MU6100, MU6122, NU7400, #257). Smart Hub's own number for it, through the TV's REST API, opens it normally, as
-   * phones do; the TV may ask once whether to allow it, so that call waits for the person.
+   * phones do; the TV may ask once whether to allow it, so that call waits for the person. From the app itself that
+   * call may be refused (it worked from a computer; 1.5 still opened Netflix black on a MU6122, and on Tizen 9 a POST
+   * to that server from the app is refused), so the TV's DIAL server on port 8080, which opened Netflix on a 2017
+   * MU6179 from a computer (#483), comes next, and launch last.
    */
   var NETFLIX_HUB = '11101200001';
 
-  function dialLaunch(name, done) {
-    post('/ws/apps/' + name, 8000, done);
+  function dialLaunch(name, done, port) {
+    post('/ws/apps/' + name, 8000, done, port);
   }
 
   function hubLaunch(hubId, done) {
     post('/api/v2/applications/' + hubId, 30000, done);
   }
 
-  /** A POST to the TV's own server on port 8001 (DIAL and its REST API); done(ok). */
-  function post(path, timeout, done) {
+  /** A POST to the TV's own server on port 8001 (DIAL and its REST API), or on `port`; done(ok). */
+  function post(path, timeout, done, port) {
     var x = new XMLHttpRequest(), over = false;
-    x.open('POST', 'http://127.0.0.1:8001' + path, true);
+    x.open('POST', 'http://127.0.0.1:' + (port || 8001) + path, true);
     x.timeout = timeout;
     x.onreadystatechange = function () {
       if (x.readyState !== 4 || over) return;
@@ -346,15 +365,38 @@ var TV = (function () {
   }
 
   /**
-   * A pick opened on its title (Watchmode's web address of it). Only Prime Video takes one on Samsung: Smart Hub's own
-   * shortcuts open its titles with the eden_resume operation and {"values": "<GTI>"} under PAYLOAD (#483; Tizen 3 and
-   * 9). Disney+, Netflix and HBO Max take the request and open at home whatever the address, the id or the operation
-   * (tried on Tizen 9, the app running or not), so the rest are opened plainly, and not looked up.
+   * A pick opened on its title (Watchmode's web address of it): what each service's app takes for it on this TV, ''
+   * when the address has none (the app then opens plainly).
+   * Samsung: only Prime Video takes one. Smart Hub's own shortcuts open its titles with the eden_resume operation and
+   * {"values": "<GTI>"} under PAYLOAD (#483; Tizen 3 and 9). Disney+, Netflix and HBO Max take the request and open at
+   * home whatever the address, the id or the operation (tried on Tizen 9, the app running or not), so the rest are
+   * opened plainly, and not looked up.
+   * LG: Prime Video and Apple TV take one as the launch's contentTarget (a 2021 NANO80 on webOS 6, #585). Prime Video
+   * wants the bare GTI (the whole address opens it at home); Apple TV its tv.apple.com address, a show's as
+   * /<country>/show/<id>: Watchmode gives a series as one episode's address, with the show in showId. Disney+ opens at
+   * home there too.
    */
-  var TITLE_LINKS = {prime: function (link) { var m = /gti=(amzn1\.dv\.gti\.[0-9a-f-]+)/.exec(link); return m ? m[1] : ''; }};
+  function gti(link) { var m = /gti=(amzn1\.dv\.gti\.[0-9a-f-]+)/.exec(link); return m ? m[1] : ''; }
+
+  function appleTitle(link) {
+    var m = /^(https:\/\/tv\.apple\.com\/[a-z]{2}\/)(movie|show|episode)\/([^?#]+)(\?[^#]*)?/.exec(link);
+    if (!m) return '';
+    var show = /[?&]showId=(umc\.cmc\.[0-9a-z]+)(&|$)/.exec(m[4] || '');
+    if (show) return m[1] + 'show/' + show[1];
+    var id = /(^|\/)(umc\.cmc\.[0-9a-z]+)$/.exec(m[3]);
+    if (!id || m[2] === 'episode') return '';   // an episode with no show named: the app opens plainly
+    return m[1] + (m[2] === 'show' ? 'show/' + id[2] : 'movie/' + m[3]);
+  }
+
+  var TITLE_LINKS = samsung ? {prime: gti} : webos ? {prime: gti, appletv: appleTitle} : {};
+
+  /** What the service's app is sent for this address, or ''. */
+  function titleTarget(service, link) {
+    return TITLE_LINKS.hasOwnProperty(service) ? TITLE_LINKS[service](String(link || '')) : '';
+  }
 
   function samsungDeepLink(id, service, link, done) {
-    var value = TITLE_LINKS[service] ? TITLE_LINKS[service](link) : '';
+    var value = titleTarget(service, link);
     if (!value) { samsungLaunch(id, done); return; }
     try {
       var control = new window.tizen.ApplicationControl('http://samsung.com/appcontrol/operation/eden_resume', null, null, null,
@@ -364,6 +406,20 @@ var TV = (function () {
     } catch (e) {
       samsungLaunch(id, done);
     }
+  }
+
+  // Samsung TV Plus, as an app: on a 2023 QN55Q60C (Tizen 9.0) only this one opens it from another app. Its
+  // deeplinker (com.samsung.tv.tvPlusDeeplinker, what Smart Hub starts) answers launch with success and shows nothing,
+  // and com.samsung.tv.tvplus refuses to launch.
+  var TV_PLUS = 'HEPsqFNie0.tvplusstandalone', tvPlusHere = null;
+
+  /** TV Plus's app when this TV has it, else ''. */
+  function samsungTvPlus() {
+    if (tvPlusHere === null) {
+      tvPlusHere = '';
+      try { if (samsung && window.tizen.application.getAppInfo(TV_PLUS)) tvPlusHere = TV_PLUS; } catch (e) {}
+    }
+    return tvPlusHere;
   }
 
   function samsungLaunch(id, done) {
@@ -377,7 +433,12 @@ var TV = (function () {
     }
     function failed() { if (done) done(false); }
     if (tizen34 && dial === 'Netflix') {
-      hubLaunch(NETFLIX_HUB, function (ok) { if (ok) { if (done) done(true); } else launch(function () { dialLaunch(dial, done); }); });
+      hubLaunch(NETFLIX_HUB, function (ok) {
+        if (ok) { if (done) done(true); return; }
+        dialLaunch(dial, function (dialed) {
+          if (dialed) { if (done) done(true); } else launch(function () { dialLaunch(dial, done); });
+        }, 8080);
+      });
       return;
     }
     // A native id: DIAL first (launch doesn't open those on Tizen 2.3), and launch where DIAL doesn't answer.
@@ -608,10 +669,10 @@ var TV = (function () {
 
   /*
    * Samsung's Home button always opens Smart Hub, and no app may take it (registerKey refuses it). With Home Settings >
-   * Home button > Free My TV, while an app opened from here is in front, the TV's own server on port 8001 is asked every
-   * 0.4 s whether it still shows it (GET /api/v2/applications/<id> answers {running, visible}); once it doesn't (Home,
-   * or the app closed), Free My TV comes to the front again. Home pressed in Free My TV itself still opens Smart Hub,
-   * and nothing is asked while no app opened from here is in front.
+   * Home button > Free My TV, while an app opened from here is in front, the TV's own server on port 8001 is asked once
+   * a second whether it still shows it (GET /api/v2/applications/<id> answers {running, visible}); once it doesn't
+   * (Home, or the app closed), or once Smart Hub's own view starts (homeUp), Free My TV comes to the front again. Home
+   * pressed in Free My TV itself still opens Smart Hub, and nothing is asked while no app opened from here is in front.
    */
   var back = {timer: null, ids: [], seen: false, away: false, asks: 0, waits: 0, gone: 0, asking: false, on: false};
   // Only a build made with samsung_home_button=true has the manifest for it (tizen/build.py); not Tizen 2.
@@ -647,6 +708,11 @@ var TV = (function () {
         var r = null;
         try { r = JSON.parse(x.responseText); } catch (e) {}
         if (x.status === 200 && r && typeof r.visible === 'boolean') { ids.length = 0; ids.push(id); done(r.visible); }
+        else if (x.status === 401 || x.status === 403) {
+          // Refused, not unknown: a 2017 Tizen 3 set answers 401 from the network (#560). No other id fares better.
+          try { console.warn('Home button: port 8001 answered ' + x.status + ' for ' + id); } catch (e) {}
+          done(null);
+        }
         else next();   // that id unknown there: the next one
       };
       x.ontimeout = x.onerror = function () { if (!over) { over = true; done(undefined); } };   // asked again next time
@@ -666,6 +732,28 @@ var TV = (function () {
     }
   }
 
+  /*
+   * Smart Hub, as a running app. Measured on a 2024 QN55S90DAGXZD (Tizen 9.0): pressing Home starts
+   * `com.samsung.tv.homeupdateview`, which ends again a few seconds later. It went up at every Home press and at no
+   * other moment, so its start is a second way to know Home was pressed, next to the server's `visible`, and the only
+   * one for apps the server never calls visible: on a 2024 QN85CD it says so of every app installed in Developer Mode
+   * (Nuvio from TizenBrew, and Free My TV itself), in front or not. Not a documented name: where it's missing, or the
+   * list can't be read, only the server counts.
+   */
+  var HOME_VIEW = 'com.samsung.tv.homeupdateview';
+
+  /** done(true | false) whether Smart Hub's view runs, done(null) if the list can't be read. */
+  function homeUp(done) {
+    try {
+      window.tizen.application.getAppsContext(function (contexts) {
+        for (var i = 0; i < contexts.length; i++) {
+          if (contexts[i].appId === HOME_VIEW) { done(true); return; }
+        }
+        done(false);
+      }, function () { done(null); });
+    } catch (e) { done(null); }
+  }
+
   function watchBack(id) {
     stopWatch();
     if (!back.on || !id) return;
@@ -676,21 +764,50 @@ var TV = (function () {
     back.waits = 0;
     back.gone = 0;
     back.asking = false;
-    back.timer = setInterval(function () {
-      // Back here, or the app never came to the front (20 s): nothing to watch. Until then it may still be opening.
-      if (!document.hidden) { if (back.away || ++back.waits > 50) stopWatch(); return; }
-      back.away = true;
-      if (back.asking) return;   // one question at a time: the TV is slow to answer while Smart Hub opens
-      if (++back.asks > 50 && !back.seen) { stopWatch(); return; }   // it never showed (20 s): nothing to watch
+    back.wasUp = null;
+    back.homeAsking = false;
+
+    /*
+     * One question, and the confirmation right behind it. A hidden page's timers are held to once a second (Chromium
+     * throttles them; the 400 ms below only holds while the page shows), but an XMLHttpRequest's callback isn't: asking
+     * again from inside it answers in about 30 ms. It matters, because for some apps the server says "not visible" for
+     * a single second and then says "visible" again while they draw on behind Smart Hub (HBO Max and Disney+ on a 2024
+     * Tizen 9 TV): a confirmation that waits for the next second misses that window and the home screen never comes
+     * back. Still two readings, so one stray "not visible" in the middle of a film doesn't bring it over.
+     */
+    function ask() {
+      if (!back.timer || back.asking) return;
+      // It never showed (50 questions): the server is left alone. Smart Hub's view is still watched, if it can be.
+      if (!back.seen && back.asks >= 50) { if (back.wasUp === null) stopWatch(); return; }
+      back.asks++;
       back.asking = true;
       visible(back.ids, function (on) {
         back.asking = false;
         if (!back.timer) return;
         if (on === null) { stopWatch(); return; }   // the server doesn't know it: left alone
         if (on === true) { back.seen = true; back.gone = 0; return; }
-        // Twice in a row: one "not visible" in the middle of a film must not bring the home screen over it.
-        if (on === false && back.seen && document.hidden && ++back.gone >= 2) { stopWatch(); comeBack(); }
+        if (on === false && back.seen && document.hidden) {
+          if (++back.gone >= 2) { stopWatch(); comeBack(); return; }
+          ask();   // now, not next second: the window can be that short
+        }
       });
+    }
+
+    back.timer = setInterval(function () {
+      // Back here, or the app never came to the front (20 s): nothing to watch. Until then it may still be opening.
+      if (!document.hidden) { if (back.away || ++back.waits > 50) stopWatch(); return; }
+      back.away = true;
+      // Smart Hub going up says Home was pressed even when the server keeps calling the app visible, or never did.
+      if (!back.homeAsking) {
+        back.homeAsking = true;
+        homeUp(function (up) {
+          back.homeAsking = false;
+          if (!back.timer || up === null) return;
+          if (up === true && back.wasUp === false && document.hidden) { stopWatch(); comeBack(); return; }
+          back.wasUp = up;   // only its start counts, so one already up when the app opened is left alone
+        });
+      }
+      ask();
     }, 400);
   }
 
@@ -698,6 +815,12 @@ var TV = (function () {
 
   return {
     name: webos ? 'webos' : samsung ? 'tizen' : 'browser',
+
+    /** A TV with 1 to 1.5 GB (the lite class above): pictures past 1920 wide are kept from it. */
+    lite: lite,
+
+    /** Tizen 2.3 and 2.4 don't trust Let's Encrypt's root (getMeteo in data.js): what only answers under it isn't offered. */
+    oldRoots: tizen2,
 
     /**
      * Whether an app can open the TV's settings. Not on Tizen 2 (a 2016 KU6300): the "settings" request and
@@ -707,11 +830,21 @@ var TV = (function () {
     canOpenSettings: !tizen2 && !tizen34,
 
     /** Whether a pick of this service ("prime") can open on its title here: Watchmode is asked only then. */
-    takesTitle: function (service) { return samsung && !!TITLE_LINKS[service]; },
+    takesTitle: function (service) { return TITLE_LINKS.hasOwnProperty(service); },
 
     /** Samsung: Home pressed in an app opened from here can bring Free My TV back (Home Settings > Home button). */
     canReturnHome: canReturn,
     returnHome: function (on) { back.on = canReturn && !!on; if (!back.on) stopWatch(); },
+
+    /** Samsung, a build made with samsung_hub_shortcut=true: the drawer has a Smart Hub button. */
+    canOpenHub: samsung && (window.CONFIG || {}).smartHub === true,
+    /** Opens Samsung's own home screen; done(ok). Never watched for the Home button (watchBack): Free My TV would come
+     *  back over whatever the person opens from Smart Hub. */
+    smartHub: function (done) {
+      stopWatch();
+      if (samsung) samsungLaunch(SAMSUNG_HUB, done);
+      else if (done) done(false);
+    },
 
     /** Installed apps, as the TV's launcher lists them: [{id, title, icon, color}]. */
     apps: function (done) {
@@ -721,12 +854,18 @@ var TV = (function () {
         return;
       }
       function list(res) {
-        var out = [];
+        var out = [], at = {};
         var points = res && res.launchPoints ? res.launchPoints : [];
         for (var i = 0; i < points.length; i++) {
           var p = points[i];
           if (!p.id || p.id === self || HIDDEN.test(p.id)) continue;
-          out.push({id: p.id, title: p.title || p.id, icon: p.largeIcon || p.icon || '', color: p.bgColor || p.iconColor || ''});
+          var app = {id: p.id, title: p.title || p.id, icon: p.largeIcon || p.icon || '', color: p.bgColor || p.iconColor || '',
+            logo: knownLogo(p.id)};
+          // A site pinned to LG's home screen is a launch point of the browser, under the browser's id (#534): one app
+          // per id, the app's own launch point (`<id>_default`) in its place, or the shelf fills with copies.
+          var k = '#' + p.id;
+          if (at[k] === undefined) { at[k] = out.length; out.push(app); }
+          else if (p.launchPointId === p.id + '_default') out[at[k]] = app;
         }
         return out;
       }
@@ -739,7 +878,12 @@ var TV = (function () {
         // there the list comes from the computer (webos/apps.py), built into the LG package.
         var built = (window.CONFIG && CONFIG.installedApps) || [];
         if (built.length) {
-          done(built.filter(function (a) { return a.id !== self && !HIDDEN.test(a.id); }));
+          var seen = {};
+          done(built.filter(function (a) {
+            if (a.id === self || HIDDEN.test(a.id) || seen['#' + a.id]) return false;
+            seen['#' + a.id] = true;
+            return true;
+          }));
           return;
         }
         var paired = false, refused = false;
@@ -774,10 +918,18 @@ var TV = (function () {
         if (done) setTimeout(function () { done(true); }, 0);
         return;
       }
+      // A pick's title (home.js sends Watchmode's address and the service): only what that app takes goes along.
+      if (params && params.link !== undefined) {
+        var target = titleTarget(params.service, params.link);
+        params = target ? {contentTarget: target} : null;
+      }
       luna('luna://com.webos.applicationManager/launch', params ? {id: id, params: params} : {id: id}, function (res) {
         if (done) done(!!res);
       });
     },
+
+    /** Samsung TV Plus's app id where the Live TV button can open it (Samsung), else ''. */
+    tvPlus: samsungTvPlus,
 
     /** The antenna and HDMI inputs; `connected` when the TV says a device is on (when it tells). */
     inputs: function (done) {
@@ -797,7 +949,8 @@ var TV = (function () {
             for (var j = 0; j < devices.length; j++) {
               var d = devices[j];
               if (d.appId !== list[i].id) continue;
-              list[i].connected = d.connected !== false;
+              // Some sets (a 2019 55SM8100, webOS 4.5) say connected for every HDMI port; hdmiPlugIn tells the cable.
+              list[i].connected = typeof d.hdmiPlugIn === 'boolean' ? d.hdmiPlugIn : d.connected !== false;
               // A name the person gave the input on the TV ("PS5"), if any.
               if (d.label && !/^hdmi\s*\d$/i.test(d.label)) list[i].label = d.label;
             }

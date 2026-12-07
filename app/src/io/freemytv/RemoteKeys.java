@@ -12,8 +12,10 @@ import android.view.KeyEvent;
  * Channel); with it off, the keys still arrive, so we open the app the person picked (Settings > Remote Buttons).
  * Disney and Globoplay are opened by the system itself, so they are not listed. The YouTube button (BUTTON_3) never
  * reaches an app's window; only the accessibility service's key filter (RemoteKeyService) sees it.
- * On Vestel TVs and Formovie (Xiaomi) projectors only the Netflix button is ours: the system opens Netflix itself (a
- * global key, after the filter).
+ * On Vestel TVs and Formovie (Xiaomi) projectors the Netflix button is ours: the system opens Netflix itself (a
+ * global key, after the filter). On Vestel, YouTube, Prime Video and Google Play too: TV_INPUT_COMPOSITE_1,
+ * TV_INPUT_COMPONENT_1 and _2, which MediaTek's hot-key receiver turns into those apps, and keeps doing until an
+ * app is picked.
  * On KTC TVs (NextStar) only the Tabii button is ours, a global key too: the TV's hot-key receiver opens Tabii with it.
  * On Sony TVs, the app buttons (and the Google Play button of older remotes) are global keys for Sony's own receiver;
  * the filter sees them first, the same way.
@@ -38,6 +40,11 @@ final class RemoteKeys {
 
     /** Some TCL remotes (BT_RC833) send TCL's own YouTube key instead of BUTTON_3: the same button. */
     private static final int KEY_YOUTUBE_TCL = 4065;
+    /**
+     * TCL's Android 11 (Smart TV Pro, remote TCL_RC902V) sends its Settings button as TCL's own TCL_SET (Linux key 233)
+     * instead of NOTIFICATION (#552): the same button, the same Remote Buttons row.
+     */
+    static final int KEY_SETTINGS_TCL = 4077;
     /** KeyEvent.KEYCODE_VIDEO_APP_1 to _8 (API 28): numbers here, since minSdk is 26. */
     private static final int KEYCODE_VIDEO_APP_1 = 289, KEYCODE_VIDEO_APP_8 = 296;
 
@@ -80,7 +87,9 @@ final class RemoteKeys {
      * Philips' Google TV models (TP Vision; 65OLED910, "Philips Google TV TA5", Android 14, #437), whose remote sends TP
      * Vision's own key codes. org.droidtv.GlobalKey hands the Settings button to Google TV's home app (its dashboard),
      * which Free My TV turns off; Netflix, YouTube and Prime Video keep working through that receiver until an app is
-     * picked. Their older Android TV sets have another remote.
+     * picked. The 32PHG6918 (MStar, Android 14) sends Android's codes for the same buttons: NOTIFICATION, ALL_APPS,
+     * STEM_1, BUTTON_3 and 206, with nothing left to answer the gear (PhilipsRemote.row puts them on the same rows).
+     * Their older Android TV sets have another remote.
      */
     static final boolean PHILIPS_GTV = (is("Philips") || is("TPV") || Build.MODEL.startsWith("Philips"))
             && Build.VERSION.SDK_INT >= 33;
@@ -141,7 +150,8 @@ final class RemoteKeys {
             }
             return true;   // its key-up too, as for the app keys
         }
-        int keyCode = TCL && e.getKeyCode() == KEY_YOUTUBE_TCL ? Prefs.KEY_YOUTUBE : e.getKeyCode();
+        int keyCode = TCL && e.getKeyCode() == KEY_YOUTUBE_TCL ? Prefs.KEY_YOUTUBE
+                : TCL && e.getKeyCode() == KEY_SETTINGS_TCL ? Prefs.KEY_TCL_SETTINGS : e.getKeyCode();
         if (JVC_SKYWORTH) {
             if (SkyworthRemote.settings(keyCode)) keyCode = Prefs.KEY_JVC_SETTINGS;
             else if (SkyworthRemote.shortcut(keyCode, e.getScanCode())) keyCode = Prefs.KEY_JVC_SHORTCUT;
@@ -156,6 +166,7 @@ final class RemoteKeys {
                 || keyCode >= KEYCODE_VIDEO_APP_1 && keyCode <= KEYCODE_VIDEO_APP_8)) {
             keyCode = Prefs.sonyKey(e.getScanCode());
         }
+        if (PHILIPS_GTV) keyCode = PhilipsRemote.row(keyCode);
         boolean ours = false;
         for (int key : Prefs.KEYS) ours |= key == keyCode;
         if (!ours) return false;
@@ -168,6 +179,13 @@ final class RemoteKeys {
             lastKey = keyCode;
             lastDown = e.getEventTime();
             if (burst) return true;
+            if (pkg.equals(Prefs.SLEEP_TIMER)) {
+                // #401: each press is the timer's next time (SleepSteps), then off. Only told to :home (SleepKey):
+                // this may be the key process, which must not read or write the settings, nor do the timer's work.
+                AppLog.w("remote key " + e.getKeyCode() + " -> sleep timer");
+                c.sendBroadcast(new Intent(c, SleepKey.class).addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
+                return true;
+            }
             // Our own package means the home screen in use (Xiaomi's Mi button): ours, or the TV's own after the
             // watchdog handed it back. Not the settings app our launcher icon opens.
             Intent intent = pkg.equals(HomeMode.PKG) || pkg.equals(Prefs.ALL_APPS)
