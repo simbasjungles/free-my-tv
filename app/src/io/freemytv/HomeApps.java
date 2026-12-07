@@ -410,7 +410,9 @@ final class HomeApps {
     static Intent[] bluetoothScreens() {
         return new Intent[] {
             new Intent("com.android.tv.settings.DEVICES").setPackage("com.android.tv.settings"),
-            new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)};
+            new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+            // The 2023 onn (Amlogic, Google TV 14) answers neither: its Remotes & Accessories screen.
+            new Intent("com.android.tv.settings.CONNECTED_DEVICES")};
     }
 
     /** The TV's own Bluetooth screen, by name, or null: only a system app's, so no other app can answer the button. */
