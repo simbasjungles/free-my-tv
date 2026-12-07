@@ -62,7 +62,7 @@ If you built Free My TV yourself before, switch back to *Original* and uninstall
    adb connect 192.168.1.50:5555
    adb install -r FreeMyTV.apk
    ```
-   On Android 14, Google Play Protect may hold the install with *Risky app blocked*: choose *More details* → *Install anyway*.
+   On Android 14, Google Play Protect may hold the install with *Risky app blocked*: choose *More details* → *Install anyway*. An update can also meet *Harmful app blocked* there (a Philips TV said it to 2.0 over 1.5, #611): *Install anyway* finishes it, and the file is ours when its SHA-256 is the one GitHub lists beside `FreeMyTV.apk` on the release's page.
 
    Install it with adb like this, not by opening the APK on the TV: from a file manager or a browser, Play Protect can refuse it outright with *App blocked to protect your device* (in some countries it blocks sideloaded apps that have an accessibility service or a notification listener, which Free My TV uses for the remote's buttons and Now Playing; #378).
 
@@ -95,7 +95,7 @@ For the picks, add your TMDB key in *Home Settings* → *TMDB key* (below).
    adb connect 192.168.1.50:5555
    adb install -r FreeMyTV.apk
    ```
-   If the install seems stuck, look at the TV: on Android 14, Google Play Protect may hold it with *Risky app blocked* ("built for an older version of Android"), since Free My TV targets Android 13. Choose *More details* → *Install anyway*. Updates don't ask again.
+   If the install seems stuck, look at the TV: on Android 14, Google Play Protect may hold it with *Risky app blocked* ("built for an older version of Android"), since Free My TV targets Android 13. Choose *More details* → *Install anyway*. Updates don't ask that again, but one can meet *Harmful app blocked* (#611): *Install anyway* there too.
 
    Chromecast with Google TV on Android 14 keeps port 5555 closed even with USB debugging on: turn on *Wireless debugging* (Developer options), pair with `adb pair <address:port> <code>`, then run `adb tcpip 5555` over that connection. Port 5555 closes again at every restart, so after one, *Original*, the watchdog and the boot check can't reach ADB until you run `adb tcpip 5555` again (the pairing stays).
 
@@ -152,6 +152,8 @@ You need a Samsung TV on Tizen, from 2015 or newer, and a computer on the same W
 TizenBrew Installer said *Package installed*, but Free My TV isn't on the TV? It can say that when the TV refused the app (#490); `python3 tizen/install.py <TV IP>`, with the release's `FreeMyTV-tizen.wgt` in this repository's folder, shows the TV's own answer. `download failed[116]` there means the TV has too little free storage left for apps: delete some you don't use (on 2020 and newer TVs, *Settings* → *Support* → *Device Care* → *Manage Storage*; about 70 MB free was enough on a 2020 TU7020), restart the TV, then install again.
 
 This build takes your city from the TV's time zone (change it in *Home Settings* → *City*), and for the trending picks you type your [TMDB key](#the-tmdb-key) in *Home Settings* → *TMDB key*. To build it with your own `config.properties` instead, open the folder in Claude Code and say *"Install Free My TV on my Samsung TV at 192.168.1.50. I live in Lisbon."* It sets up Samsung's tools, and on 2023 and newer TVs you sign in to your Samsung account in the browser to make the certificate. Your signed build installs with `python3 tizen/install.py 192.168.1.50`, which needs only Python: no Tizen Studio, and no Rosetta on Apple Silicon Macs.
+
+`install failed[118]` from a build of your own on a 2017 or older TV? Samsung's current certificate tool (`certificate-generator` 0.1.5) signs under a new root, *Tizen Developers Root Class*, and a 2017 UE49MU6179 (Tizen 3.0) refused every build signed that way while taking the same build with a certificate from version 0.1.4 (#597); `tizen/install.py` says so when it sees that root. Version 0.1.4 is still in Samsung's repository (`download.tizen.org/sdk/tizenstudio/official/binary/certificate-generator_0.1.4_<os>-64.zip`): put its `data/tools/certificate-generator` in place of the one in `~/tizen-studio/tools` before `tizen certificate`. Its certificates end on 2027-01-01, as the old root does.
 
 ## Settings
 

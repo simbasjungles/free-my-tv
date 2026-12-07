@@ -87,7 +87,8 @@ before you do it, and let them do the taps on the TV.
 6. **Install:** `adb connect <IP>:5555`. The TV asks *Allow USB debugging?*: tell them to accept and tick *Always
    allow*. Then `adb install -r FreeMyTV.apk`. If it hangs, Google Play Protect is asking on the TV (Android 14:
    *Risky app blocked*, "built for an older version of Android", since targetSdk is 33): they choose *More details* →
-   *Install anyway* (updates don't ask again). Always through adb: an APK opened on the TV (a file manager, a browser)
+   *Install anyway* (updates don't ask that again; 2.0 over 1.5 got *Harmful app blocked* on a Philips Android 14 TV,
+   the release's own APK, and *Install anyway* finished it: #611, cause unknown, only the owner can appeal). Always through adb: an APK opened on the TV (a file manager, a browser)
    can get *App blocked to protect your device*, with no way past it, where Play Protect blocks sideloaded apps with an
    accessibility service or a notification listener (#378). On TCL, also `adb shell "appops set io.freemytv AUTO_START allow || appops set io.freemytv APP_AUTO_START allow"`
    (some firmware calls the operation `APP_AUTO_START`; this tries both):
@@ -208,6 +209,14 @@ Developer Mode; Samsung's home screen stays. Two ways:
    only asks for `-cg`), says `Cannot create RSA private key from decrypted stream` (the dotted İ).
    `export JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=US"` before `tizen` and before `tizen/build.py --sign`
    (macOS, CLI 2.5.25, JDK 17 and 21).
+   The generator's version decides the root: 0.1.5 (what the repository gives now) issues under "Tizen Developers
+   Root Class" (from 2026-11-17), which a 2017 Tizen 3.0 TV answers with a bare `install failed[118]`, while 0.1.4's
+   "Tizen Developers Root" installs there (#597; the two differ only in `certificates/developer/tizen-developer-ca.cer`
+   and the jar). On a 2017 or older TV use 0.1.4 (`binary/certificate-generator_0.1.4_<os>-64.zip`, swapped into
+   `tools/certificate-generator` before `tizen certificate`); `tizen/install.py` names the new root on a 118
+   (`new_tizen_root`). The old root and every certificate under it, the release's included, end on 2027-01-01: whether
+   TVs check that date at install isn't known (they take the distributor chain that expired in 2022), and which years
+   know the new root isn't either. A release signed under another author certificate doesn't update the installed one.
 5. **Settings:** the same `config.properties`; the TMDB key rules above apply.
 6. **Build and sign:** `python3 tizen/build.py --sign <profile>` must end with `Built FreeMyTV-tizen.wgt (...,
    signed with "<profile>")`.
