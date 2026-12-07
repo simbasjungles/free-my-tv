@@ -630,6 +630,17 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   (TCL's Picture and Sound panels through `DISPLAY_SETTINGS` and `VIEW_SOUND_SETTINGS`; TCL Google TV 14 tested). On
   Philips, Network asks for `com.android.tv.settings`'s `NetworkActivity` by name first: `WIFI_SETTINGS` opened the
   whole settings on the 32PHG6918.
+  The TV button of TCL's `BT_RC813A_B4` remote (a C7L, which reports the model `Smart TV Pro`, Google TV 14) and
+  `BT_RC833_U1` (a 55C805), both Bluetooth 0417:0304, sends TCL's own key 4001 (HID usage 0x000c005b, scan code 240).
+  In *Original* launcherx answers it by sending `app://com.tcl.tv/epg` to `com.tcl.player.TVActivity`, and TCL's TV app
+  tunes the antenna and opens its guide; with launcherx off, TCL's `GlobalKeyService` logs `startEpg` and nothing
+  opens. `RemoteKeys.openTclTv` sends the same intent for those remotes only (`TclRemote`, #512; live TV when it can't
+  be started), on a thread of its own, with no row in Remote Buttons, in every app (from HDMI it goes to the antenna
+  with the guide open, as in *Original*; run on the C7L only). It doesn't follow *Live TV button*, since `:keys` reads
+  no settings: a TV with a set-top box on HDMI and no antenna gets an empty guide. It needs the key service: on a
+  43S5K (Google TV 14) 4001 is a global key for MediaTek's hot-key receiver (`com.mediatek.tv.service`, #440), and a
+  global key never reaches our window, so with the service off (TCL's Android 11, every button on *Nothing*) expect
+  nothing.
   TCL's BeyondTV (Android 9, Realtek RTD2851, build `PPR1.180610.011`) sends each remote key through
   `com.tcl.keycustomfunctionservice` (`KeyMultipleService`). This service injects the key again (the log shows
   `deviceId=-1`). The key service is on and runs in `:keys`, but it does not receive these keys. Thus Remote Buttons

@@ -1,6 +1,9 @@
 package io.freemytv;
 
-/** TCL C7L's BT_RC813A_B4 remote: the TV button sends vendor key 4001, HID usage 0x000c005b. */
+/**
+ * TCL's BT_RC813A_B4 remote (a C7L) and BT_RC833_U1 (a 55C805), both Bluetooth 0417:0304: the TV button sends vendor
+ * key 4001, HID usage 0x000c005b, scan code 240.
+ */
 final class TclRemote {
     private TclRemote() {}
 
