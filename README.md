@@ -123,6 +123,7 @@ You need an LG TV (webOS 3 or newer) and a computer on the same Wi-Fi, with Pyth
    ```bash
    python3 webos/install.py 192.168.1.50
    ```
+   `Couldn't copy it: … port 9922: Connection refused` with Dev Mode Status on? Some webOS 25 firmware (10.1.7 and 10.1.8) fetches the key but never opens the port the install goes through (#612, and LG's developer forum has the same reports with no fix yet): nothing installs through Developer Mode there until LG's firmware opens it.
 4. **On the TV**, while Free My TV is open, hold a number key on the remote. From then on, that key opens it from anywhere. On a remote without number keys, open it from LG's app list on the home screen, like any other app.
 
 With an AI assistant, say *"Install Free My TV (github.com/simbasjungles/free-my-tv) on my LG TV at 192.168.1.50. I live in Lisbon."* It builds the app and hands you the install command, so you type the passphrase yourself.
