@@ -98,6 +98,7 @@
  "For You": "Pour vous",
  "Forecast": "Prévisions",
  "Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again.": "Free My TV change l’écran d’accueil grâce au débogage du téléviseur lui-même. Activez le Débogage USB dans les Options pour les développeurs, puis revenez et choisissez à nouveau.",
+ "Free My TV checks the home screen and brings back the original through the TV's own debugging. Turn on USB debugging in Developer options.": "Free My TV vérifie l'écran d'accueil et rétablit celui d'origine via le débogage du téléviseur lui-même. Activez le débogage USB dans les Options pour les développeurs.",
  "Free My TV is a TV app: install this APK on your Android TV or Google TV (freemytv.io), not on a phone.": "Free My TV est une app pour TV : installez cet APK sur votre Android TV ou Google TV (freemytv.io), pas sur un téléphone.",
  "Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back.": "Free My TV est activé. Activez Free My TV dans Paramètres > Accessibilité, pour que le bouton Accueil le ramène.",
  "Free My TV is on: new home screen and screensaver, {n} apps turned off.": "Free My TV est activé : nouvel écran d'accueil et économiseur, {n} apps désactivées.",

@@ -98,6 +98,7 @@
  "For You": "추천",
  "Forecast": "예보",
  "Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again.": "Free My TV는 TV 자체의 디버깅을 통해 홈 화면을 바꿉니다. 개발자 옵션에서 USB 디버깅을 켠 다음 돌아와서 다시 선택하세요.",
+ "Free My TV checks the home screen and brings back the original through the TV's own debugging. Turn on USB debugging in Developer options.": "Free My TV는 TV 자체의 디버깅을 통해 홈 화면을 확인하고 원래 화면으로 되돌립니다. 개발자 옵션에서 USB 디버깅을 켜세요.",
  "Free My TV is a TV app: install this APK on your Android TV or Google TV (freemytv.io), not on a phone.": "Free My TV는 TV용 앱입니다. 이 APK는 휴대전화가 아닌 Android TV 또는 Google TV에 설치하세요(freemytv.io).",
  "Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back.": "Free My TV가 켜져 있습니다. 설정 > 접근성에서 Free My TV를 켜면 홈 버튼으로 돌아올 수 있습니다.",
  "Free My TV is on: new home screen and screensaver, {n} apps turned off.": "Free My TV 켜짐: 새 홈 화면과 화면 보호기, 앱 {n}개 꺼짐.",

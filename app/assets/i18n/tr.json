@@ -98,6 +98,7 @@
  "For You": "Senin İçin",
  "Forecast": "Tahmin",
  "Free My TV changes the home screen through the TV's own debugging. Turn on USB debugging in Developer options, then come back and choose again.": "Free My TV ana ekranı televizyonun kendi hata ayıklaması üzerinden değiştirir. Geliştirici seçeneklerinde USB hata ayıklamayı açın, sonra geri gelip yeniden seçin.",
+ "Free My TV checks the home screen and brings back the original through the TV's own debugging. Turn on USB debugging in Developer options.": "Free My TV, ana ekranı televizyonun kendi hata ayıklaması üzerinden denetler ve orijinali geri getirir. Geliştirici seçeneklerinde USB hata ayıklamayı açın.",
  "Free My TV is a TV app: install this APK on your Android TV or Google TV (freemytv.io), not on a phone.": "Free My TV bir TV uygulamasıdır: bu APK'yı telefona değil, Android TV veya Google TV'nize (freemytv.io) yükleyin.",
  "Free My TV is on. Turn on Free My TV in Settings > Accessibility, so the Home button brings it back.": "Free My TV açık. Ana ekran tuşunun geri getirmesi için Free My TV'yi Ayarlar > Erişilebilirlik'te açın.",
  "Free My TV is on: new home screen and screensaver, {n} apps turned off.": "Free My TV açık: yeni ana ekran ve ekran koruyucu, {n} uygulama kapatıldı.",
