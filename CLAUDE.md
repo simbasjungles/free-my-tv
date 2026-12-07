@@ -782,6 +782,11 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   wheel moves like the arrows, and hover moves the focus only when the pointer comes onto another item (a hand's nudge
   doesn't pull it back from the arrows) and never to one that would scroll its row (the next one would slide under the
   pointer).
+- KitKing firmware on HiSilicon (Visio World VW40AQ3, board RV22T_E852, Android 9, reports itself as `MIBOX4`): the
+  factory home screen (`com.kitking.geminiplusluancher`) is in `HomeMode.PROTECTED`, so the switch only makes ours the
+  default and leaves it on (#513: 0 apps turned off, ours still the default after a restart, Original back and forth,
+  on its owner's own 1.5 build). It's the chip #574 stopped at its logo on, and `ro.CVT_EN_COMMON_HOME_INTENT` is empty
+  there, so `bootStalls` wouldn't refuse. No way to turn ADB on from its factory menu is confirmed.
 - HY300 projectors (Hotack, Allwinner H713, Android 11 tested; the build claims to be an `askey`/`adt3`): the stock
   home screen and screensaver are `com.htc.htclauncherhighenglishd08`, which also carries an ad SDK (`com.zeasn.ad`).
   Keystone, zoom and projection mode live in `com.htc.htcsettings` (`action.htcsettings.prjsettings`), and the Miracast

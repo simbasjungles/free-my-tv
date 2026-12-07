@@ -217,6 +217,11 @@ final class HomeMode {
         "com.tcl.keycustomfunctionservice",                                           // remote keys; a fallback home too
         // Hotack X1BR projector (LuminaOS, Android 14): its home, settings, Wi-Fi, Bluetooth and keystone in one (#342)
         "com.htc.luminaos",
+        // KitKing firmware on HiSilicon (Visio World VW40AQ3, Hi3751, Android 9): its home screen stays on, so a boot
+        // that only it can answer still finds it (the chip #574 stopped at its logo on); ours is the default beside it
+        // (#513, tried by its owner across a restart and back to Original). With it, its TV service and sources.
+        "com.kitking.geminiplusluancher", "com.kitking.middleware.server", "com.hisilicon.tv.service",
+        "com.hisilicon.tvui", "com.hisilicon.tv.menu", "com.hisilicon.tvsetting",
         "com.tcl.channelplus",                                                        // the channel source TCL's Live TV tunes (off: black screen)
         "com.tcl.waterfall.overseas",                                                 // TCL Channel: partnercustomizer's entry and key open it
         "com.google.android.gms", "com.google.android.gsf", "com.android.vending", "com.google.android.apps.mediashell",
