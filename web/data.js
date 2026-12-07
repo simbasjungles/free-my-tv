@@ -962,46 +962,53 @@ var Data = (function () {
   }
 
   function fetchTmdb(watched, ours, done) {
+    // Both lists: TMDB's movie list for a region can come back empty while its TV list is full (GB, Dec 2026; #596).
     tmdb('/watch/providers/movie?language=' + lang() + '&watch_region=' + REGION, function (err, res) {
-      if (err) { done(err); return; }
-      var ids = [];
-      for (var i = 0; res.results && i < res.results.length; i++) {
-        var s = service(res.results[i].provider_name, res.results[i].provider_id);
-        if (s && usable(s[1])) ids.push(res.results[i].provider_id);
-      }
-      if (!ids.length) { done(new Error("none of the TV's streaming apps are on TMDB (or switched on in Picks from)")); return; }
-      var common = '&language=' + lang() + '&watch_region=' + REGION + '&with_watch_monetization_types=flatrate&include_adult=false'
-          + '&sort_by=popularity.desc&with_watch_providers=' + encodeURIComponent(ids.join('|'))
-          + (Prefs.hideAnimation() || KIDS ? '&without_genres=' + (Prefs.hideAnimation() ? [ANIMATION] : []).concat(KIDS ? KIDS_OUT : []).join(',') : '');
-      // TMDB filters movies by rating itself (up to 10 is L or 10; one value only, it takes no list); shows only here,
-      // with kidsOnly, which checks the movies again: a title can carry a second, higher rating.
-      var kidsMovies = KIDS ? '&certification_country=BR&certification.lte=10' : '';
-      var hot = {movie: [], tv: []}, fresh = {movie: [], tv: []};
-      each(['movie', 'tv'], function (kind, next) {
-        tmdb('/trending/' + kind + '/week?language=' + lang(), function (e, r) {
-          var candidates = [];
-          for (var j = 0; !e && j < r.results.length && j < 16; j++) addPick(candidates, r.results[j], kind);
-          // Trending is only kept when it's on one of the TV's apps: the details say where (and, for kids, its rating).
-          each(candidates, function (p, n) {
-            if (watched[keyOf(p)]) { n(); return; }   // seen already (Trakt)
-            details(p, function (de) { if (!de && p.app && (!KIDS || kidsOk(p))) hot[kind].push(p); n(); });
-          }, next);
-        });
-      }, function () {
-        tmdb('/discover/movie?vote_count.gte=30&primary_release_date.gte=' + day(-365) + '&primary_release_date.lte=' + day(0) + common + kidsMovies, function (e1, r1) {
-          for (var j = 0; !e1 && j < r1.results.length; j++) if (!watched['movie:' + r1.results[j].id]) addPick(fresh.movie, r1.results[j], 'movie');
-          tmdb('/discover/tv?vote_count.gte=20&air_date.gte=' + day(-90) + '&air_date.lte=' + day(0) + common, function (e2, r2) {
-            for (var k = 0; !e2 && k < r2.results.length; k++) if (!watched['tv:' + r2.results[k].id]) addPick(fresh.tv, r2.results[k], 'tv');
-            kidsOnly(fresh.movie, function (movies) {
-              kidsOnly(fresh.tv, function (shows) {
-                var list = ours.slice(), seen = {};
-                for (var o = 0; o < list.length; o++) seen[keyOf(list[o])] = true;
-                alternate(list, seen, hot.movie, hot.tv, ours.length + 24);
-                alternate(list, seen, movies, shows, ours.length + 24);
-                if (!list.length) { done(new Error('TMDB returned no recommendations')); return; }
-                picks = list;
-                done(null);
-              });
+      tmdb('/watch/providers/tv?language=' + lang() + '&watch_region=' + REGION, function (err2, res2) {
+        if (err && err2) { done(err); return; }
+        providerPicks((!err && res.results || []).concat(!err2 && res2.results || []), watched, ours, done);
+      });
+    });
+  }
+
+  function providerPicks(all, watched, ours, done) {
+    var ids = [];
+    for (var i = 0; i < all.length; i++) {
+      var s = service(all[i].provider_name, all[i].provider_id);
+      if (s && usable(s[1]) && ids.indexOf(all[i].provider_id) < 0) ids.push(all[i].provider_id);
+    }
+    if (!ids.length) { done(new Error("none of the TV's streaming apps are on TMDB (or switched on in Picks from)")); return; }
+    var common = '&language=' + lang() + '&watch_region=' + REGION + '&with_watch_monetization_types=flatrate&include_adult=false'
+        + '&sort_by=popularity.desc&with_watch_providers=' + encodeURIComponent(ids.join('|'))
+        + (Prefs.hideAnimation() || KIDS ? '&without_genres=' + (Prefs.hideAnimation() ? [ANIMATION] : []).concat(KIDS ? KIDS_OUT : []).join(',') : '');
+    // TMDB filters movies by rating itself (up to 10 is L or 10; one value only, it takes no list); shows only here,
+    // with kidsOnly, which checks the movies again: a title can carry a second, higher rating.
+    var kidsMovies = KIDS ? '&certification_country=BR&certification.lte=10' : '';
+    var hot = {movie: [], tv: []}, fresh = {movie: [], tv: []};
+    each(['movie', 'tv'], function (kind, next) {
+      tmdb('/trending/' + kind + '/week?language=' + lang(), function (e, r) {
+        var candidates = [];
+        for (var j = 0; !e && j < r.results.length && j < 16; j++) addPick(candidates, r.results[j], kind);
+        // Trending is only kept when it's on one of the TV's apps: the details say where (and, for kids, its rating).
+        each(candidates, function (p, n) {
+          if (watched[keyOf(p)]) { n(); return; }   // seen already (Trakt)
+          details(p, function (de) { if (!de && p.app && (!KIDS || kidsOk(p))) hot[kind].push(p); n(); });
+        }, next);
+      });
+    }, function () {
+      tmdb('/discover/movie?vote_count.gte=30&primary_release_date.gte=' + day(-365) + '&primary_release_date.lte=' + day(0) + common + kidsMovies, function (e1, r1) {
+        for (var j = 0; !e1 && j < r1.results.length; j++) if (!watched['movie:' + r1.results[j].id]) addPick(fresh.movie, r1.results[j], 'movie');
+        tmdb('/discover/tv?vote_count.gte=20&air_date.gte=' + day(-90) + '&air_date.lte=' + day(0) + common, function (e2, r2) {
+          for (var k = 0; !e2 && k < r2.results.length; k++) if (!watched['tv:' + r2.results[k].id]) addPick(fresh.tv, r2.results[k], 'tv');
+          kidsOnly(fresh.movie, function (movies) {
+            kidsOnly(fresh.tv, function (shows) {
+              var list = ours.slice(), seen = {};
+              for (var o = 0; o < list.length; o++) seen[keyOf(list[o])] = true;
+              alternate(list, seen, hot.movie, hot.tv, ours.length + 24);
+              alternate(list, seen, movies, shows, ours.length + 24);
+              if (!list.length) { done(new Error('TMDB returned no recommendations')); return; }
+              picks = list;
+              done(null);
             });
           });
         });
