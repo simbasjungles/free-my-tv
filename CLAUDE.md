@@ -484,6 +484,12 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   at `Photos.MAX` the oldest of Immich's make room (`-immich.jpg` names), a new source's photos replace the previous
   one's as they arrive, and `tools/photos.py`'s are never touched. Redirects are never followed (`x-api-key` would go
   along to another host).
+  On LG and Samsung (`Immich` in `web/data.js`, #584) the address and the key are typed in Home Settings > My Photos
+  (`Prefs.immichServer`/`immichKey`, localStorage) and nothing is asked of any server before that. Only the ids are
+  kept; the screensaver loads one preview at a time as a blob and lets it go. Plain http follows `lan_server`'s rule
+  (`Immich.address`). A page can't refuse redirects, so the keyless ping at setup and every answer's `responseURL` are
+  checked instead; it relies on a packaged app's page reading other origins without CORS (Immich sends no CORS
+  headers). Tried in a browser against a stand-in server, on no TV yet.
 - *My Photos* (`PhotosActivity`, in `:home`: Home Settings > My Photos > OK, unless an Immich server is set up) is the
   grid of imported photos. Its choices (the order, the ones left out of the screensaver, the one picked for the home
   screen, seconds per photo, shuffled) are `photos/choices.txt`, beside the photos, written whole and renamed into

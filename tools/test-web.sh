@@ -13,3 +13,4 @@ node tests/WebKidsTest.js
 node tests/WebHomeButtonTest.js
 node tests/WebHubTest.js
 node tests/WebTitleLinkTest.js
+node tests/WebImmichTest.js

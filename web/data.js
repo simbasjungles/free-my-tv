@@ -127,6 +127,9 @@ var Prefs = (function () {
     /** The RPDB key typed on the TV (Home Settings → RPDB key), or config.properties' ('' for none). */
     rpdbKey: function () { return String(pick('rpdbKey', CONFIG.rpdbKey || '')).trim(); },
     rpdbKeyOnTV: function () { return v.rpdbKey !== undefined; },
+    /** The person's own Immich server and its key, typed on the TV (Home Settings > My Photos); '' until then. */
+    immichServer: function () { return String(pick('immichServer', '')); },
+    immichKey: function () { return String(pick('immichKey', '')); },
     setCity: function (name, lat, lon) { v.city = name; v.latitude = lat; v.longitude = lon; save(); this.version++; },
     /** Streaming services (keys like "netflix") whose titles are left out of the picks: hide_services until switched on the TV. */
     serviceOff: function (key) { return pick('servicesOff', CONFIG.hideServices || []).indexOf(key) >= 0; },
@@ -167,6 +170,152 @@ var Prefs = (function () {
       var c = (pick('coins', null) || [true, true, true, true]).slice();
       c[i] = on;
       this.set('coins', c);
+    }
+  };
+})();
+
+/**
+ * My Photos on the screensaver, from the person's own Immich server (Home Settings > My Photos: its address and an API
+ * key, typed on the TV; until then nothing here asks anything of any server). Every 6 hours a random choice of its
+ * photos is listed, as the Android app does, and only their ids are kept (localStorage); the screensaver loads
+ * Immich's preview of one photo at a time. The key goes in the x-api-key header, never in an address, and only to the
+ * address that was typed: plain http:// only on the home network (build.sh's lan_server rule), and a server that
+ * answers from another address (a redirect, which a page can't refuse to follow) isn't used.
+ */
+var Immich = (function () {
+  'use strict';
+  var KEY = 'fmtv.immich', EVERY = 6 * 3600000, RETRY = 30 * 60000, COUNT = 40, MIN_SIDE = 1080;
+  var saved = {}, running = false, triedAt = 0;
+  try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+
+  /** A private IPv4 address, a .local, .lan or .home.arpa name, or a one-word name: where plain http:// may go. */
+  function lanHost(host) {
+    var ip = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(host);
+    if (ip) {
+      var a = Number(ip[1]), b = Number(ip[2]);
+      return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+    }
+    return /^[a-z0-9-]+$/.test(host) || /^[a-z0-9.-]+\.(local|lan|home\.arpa)$/.test(host);
+  }
+
+  /** What was typed as the server's address, tidied ("https://photos.example.com"), or '' when it can't be used. */
+  function address(typed) {
+    var m = /^(https?):\/\/([a-z0-9.-]+)(:\d{1,5})?((?:\/[a-z0-9._~-]+)*)\/?$/i.exec(String(typed).replace(/\s+/g, ''));
+    if (!m) return '';
+    var scheme = m[1].toLowerCase(), host = m[2].toLowerCase(), path = (m[4] || '').replace(/\/api$/i, '');
+    if (!/^[a-z0-9]/.test(host) || host.indexOf('..') >= 0) return '';
+    if (scheme === 'http' && !lanHost(host)) return '';
+    // The port as the TV's browser writes it back (responseURL): no leading zeros, and none at all for the default.
+    var port = m[3] ? Number(m[3].slice(1)) : 0;
+    if (port > 65535) return '';
+    return scheme + '://' + host + (port && port !== (scheme === 'https' ? 443 : 80) ? ':' + port : '') + path;
+  }
+
+  /** The address's host, for the settings: "photos.example.com". */
+  function host(server) { return String(server).replace(/^https?:\/\//, '').replace(/[:\/].*$/, ''); }
+
+  /** done(error, answer): JSON, or a Blob when `blob`. error.rejected: the server refused the key (or what it allows). */
+  function request(server, key, path, body, blob, done) {
+    var x = new XMLHttpRequest(), over = false;
+    function fail(message, rejected) {
+      if (over) return;
+      over = true;
+      var e = new Error(message);
+      e.rejected = !!rejected;
+      done(e);
+    }
+    try {
+      x.open(body ? 'POST' : 'GET', server + path, true);
+      x.timeout = blob ? 30000 : 15000;
+      if (blob) x.responseType = 'blob';
+      x.setRequestHeader('Accept', blob ? 'image/*' : 'application/json');
+      if (key) x.setRequestHeader('x-api-key', key);
+      if (body) x.setRequestHeader('Content-Type', 'application/json');
+    } catch (e) { fail('no connection'); return; }
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4 || over) return;
+      // Answered from somewhere else: the server redirected, and the key must only go to the address that was typed.
+      if (x.responseURL && x.responseURL.indexOf(server + '/') !== 0) { fail('the server redirects to another address'); return; }
+      if (x.status === 401 || x.status === 403) { fail('HTTP ' + x.status, true); return; }
+      if (x.status !== 200) { fail(x.status ? 'HTTP ' + x.status : 'no connection'); return; }
+      var answer;
+      if (blob) answer = x.response;
+      else { try { answer = JSON.parse(x.responseText); } catch (e) { fail('not an Immich server'); return; } }
+      over = true;
+      done(null, answer);
+    };
+    x.ontimeout = x.onerror = function () { fail('no connection'); };
+    try { x.send(body ? JSON.stringify(body) : null); } catch (e) { fail('no connection'); }
+  }
+
+  function configured() { return !!Prefs.immichServer() && !!Prefs.immichKey(); }
+
+  /** The photos listed for the server in use: their ids. */
+  function photos() {
+    return configured() && saved.server === Prefs.immichServer() && saved.ids instanceof Array ? saved.ids : [];
+  }
+
+  /** Asks the server for a new random choice when one is due (every 6 hours; 30 minutes after a failure), or now. */
+  function refresh(now) {
+    if (!configured() || running) return;
+    var server = Prefs.immichServer(), at = Date.now();
+    if (!now && photos().length && Math.abs(at - saved.at) < EVERY) return;
+    if (!now && Math.abs(at - triedAt) < RETRY) return;
+    running = true;
+    triedAt = at;
+    request(server, Prefs.immichKey(), '/api/search/random', {size: COUNT * 2, type: 'IMAGE', withExif: true}, false, function (err, found) {
+      running = false;
+      if (err || !(found instanceof Array) || server !== Prefs.immichServer()) return;   // the last choice stays
+      var ids = [];
+      for (var i = 0; i < found.length && ids.length < COUNT; i++) {
+        var a = found[i] || {}, exif = a.exifInfo || {}, w = Number(exif.exifImageWidth), h = Number(exif.exifImageHeight);
+        if (a.type !== 'IMAGE' || !/^[0-9a-fA-F-]{8,64}$/.test(a.id)) continue;
+        if (w > 0 && h > 0 && Math.min(w, h) < MIN_SIDE) continue;   // would be blown up on the screen
+        ids.push(a.id);
+      }
+      if (!ids.length) return;
+      saved = {server: server, at: Date.now(), ids: ids};
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+    });
+  }
+
+  return {
+    address: address,
+    host: host,
+    configured: configured,
+    photos: photos,
+    refresh: refresh,
+    /** Is there an Immich server at this address? Asked without a key: done(error). */
+    ping: function (server, done) {
+      request(server, '', '/api/server/ping', null, false, function (err, answer) {
+        done(err || (answer && answer.res === 'pong' ? null : new Error('not an Immich server')));
+      });
+    },
+    /** Does the server take this key for what the screensaver asks (a search)? done(error). */
+    checkKey: function (server, key, done) {
+      request(server, key, '/api/search/random', {size: 1, type: 'IMAGE'}, false, function (err, found) {
+        done(err || (found instanceof Array ? null : new Error('not an Immich server')));
+      });
+    },
+    /** Immich's preview of one photo (about 1440 px, already upright): done(a blob: address to revoke after use), or done(''). */
+    load: function (id, done) {
+      var api = window.URL || window.webkitURL;
+      if (!configured() || !api || !api.createObjectURL) { done(''); return; }
+      request(Prefs.immichServer(), Prefs.immichKey(), '/api/assets/' + id + '/thumbnail?size=preview', null, true, function (err, blob) {
+        var url = '';
+        try { if (!err && blob && /^image\//.test(blob.type)) url = api.createObjectURL(blob); } catch (e) {}
+        done(url);
+      });
+    },
+    release: function (url) {
+      var api = window.URL || window.webkitURL;
+      try { if (url && api) api.revokeObjectURL(url); } catch (e) {}
+    },
+    /** The server was removed (or changed) on the TV: its list goes too. */
+    forget: function () {
+      saved = {};
+      triedAt = 0;
+      try { localStorage.removeItem(KEY); } catch (e) {}
     }
   };
 })();
@@ -1183,7 +1332,7 @@ var Data = (function () {
     titleLink: titleLink,
     usable: usable,
     services: services,
-    refresh: function () { refreshWeather(); refreshAir(); refreshPrices(); refreshRecs(); },
+    refresh: function () { refreshWeather(); refreshAir(); refreshPrices(); refreshRecs(); Immich.refresh(); },
     /** Signed in or out of Trakt (or a code to show): the picks come again with it, or without. */
     traktChanged: function () { refreshRecs(); changed(); },
     settingsChanged: function () { pricesAt = 0; refreshPrices(); changed(); },
