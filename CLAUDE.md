@@ -786,6 +786,16 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   from the caller's Context, which the system refuses to a bare shell process; the row is Unavailable there). Tested on
   one TCL on Google TV 14. Each read starts a process: only while the drawer is open, every 10 s, a minute after one
   that failed, and one press at a time. No discovery, no pairing, A2DP only; names and addresses are never logged.
+- The *Bluetooth* top button opens the TV's own Bluetooth screen (`HomeApps.bluetoothScreen`). Where there is none to
+  open (Android TV 9: *Remotes & accessories* isn't exported) and on Android 8 to 11, it opens `BluetoothPanelActivity`
+  instead (`BluetoothPanelActivity.available`, `Capabilities.NEED_BLUETOOTH_SCREEN`): the paired audio sets in the quick
+  panel's glass, the one playing first, then the ones connected from there most recently (`bluetooth_recent`
+  preferences, by address). OK connects through `BluetoothA2dp`'s hidden `connect` and `setActiveDevice`, which an
+  ordinary app may call up to Android 11 with `BLUETOOTH_ADMIN` (from 12 they need a system permission), then lets the
+  other connected sets go; OK on the connected one calls `disconnect`. A connect that gets no answer in 25 s, or ends
+  disconnected, reads *Is it on and nearby?*. The last row opens Android TV's *Add accessory* (`CONNECT_INPUT`).
+  Nothing is paired, unpaired or changed in settings, and nothing runs while the panel is closed. Tested on a Vu
+  HiSmartTV A4 (Hisense board, Android TV 9).
 - A mouse or an air mouse works on the home screen and in Settings (`onTouchEvent`, `onHoverEvent`,
   `onGenericMotionEvent`; the remote's keys never go through them): a click acts on what's drawn under the pointer, the
   wheel moves like the arrows, and hover moves the focus only when the pointer comes onto another item (a hand's nudge

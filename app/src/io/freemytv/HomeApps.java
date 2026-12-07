@@ -367,6 +367,10 @@ final class HomeApps {
             }
             if (TOP_BLUETOOTH.equals(key)) {
                 item.intent = c == null ? null : bluetoothScreen(c);
+                // Where the TV has no such screen (Android TV 9), our own list of paired headphones.
+                if (item.intent == null && c != null && BluetoothPanelActivity.available(c)) {
+                    item.intent = new Intent(c, BluetoothPanelActivity.class);
+                }
                 if (item.intent == null) continue;   // the same: no button where the TV has no such screen
             }
             items.add(item);
