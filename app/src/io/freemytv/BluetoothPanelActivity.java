@@ -79,6 +79,7 @@ public class BluetoothPanelActivity extends Activity {
         final String name;
         int state = -1;              // BluetoothProfile.STATE_*, -1 until A2DP answers
         boolean trying, failed;      // a connect asked from here and not answered yet; or one that didn't happen
+        int attempt;                 // which connect the timeout belongs to: an earlier one's never ends a later one
         long recent;
 
         Row(BluetoothDevice dev, String name) {
@@ -89,6 +90,9 @@ public class BluetoothPanelActivity extends Activity {
 
     private BluetoothAdapter adapter;
     private BluetoothA2dp a2dp;
+    /** What getProfileProxy gave, kept even after the service went (a2dp is null then): closed once, in onDestroy. */
+    private BluetoothProfile proxyHeld;
+    private boolean destroyed;
     private Method connect, disconnect, setActive;
     private final List<Row> rows = new ArrayList<>();
     private PanelView view;
@@ -100,6 +104,11 @@ public class BluetoothPanelActivity extends Activity {
         super.onCreate(savedInstanceState);
         Ui.init(this);
         click = new Click(this);
+        // Android 12+ answers these calls with a SecurityException, in the home screen's own process: never there.
+        if (!available(this)) {
+            finish();
+            return;
+        }
         recent = getSharedPreferences(RECENT, MODE_PRIVATE);
         adapter = BluetoothAdapter.getDefaultAdapter();
         try {
@@ -131,8 +140,14 @@ public class BluetoothPanelActivity extends Activity {
         registerReceiver(events, f);
         receiving = true;
         if (adapter != null && adapter.isEnabled()) {
-            adapter.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
+            // The app's context, not this screen's: Android 9 keeps the listener's context for as long as the proxy lives.
+            adapter.getProfileProxy(getApplicationContext(), new BluetoothProfile.ServiceListener() {
                 @Override public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                    if (destroyed) {   // the panel closed before Bluetooth answered
+                        adapter.closeProfileProxy(BluetoothProfile.A2DP, proxy);
+                        return;
+                    }
+                    proxyHeld = proxy;
                     a2dp = (BluetoothA2dp) proxy;
                     readStates();
                 }
@@ -207,20 +222,25 @@ public class BluetoothPanelActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        destroyed = true;
         if (receiving) unregisterReceiver(events);
-        if (adapter != null && a2dp != null) adapter.closeProfileProxy(BluetoothProfile.A2DP, a2dp);
+        if (adapter != null && proxyHeld != null) adapter.closeProfileProxy(BluetoothProfile.A2DP, proxyHeld);
+        proxyHeld = null;
+        a2dp = null;
         click.release();
         super.onDestroy();
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (view.onKey(event)) return true;
+        if (view != null && view.onKey(event)) return true;
         return super.dispatchKeyEvent(event);
     }
 
     /** OK on a row: connect it, or disconnect the one playing; the last row opens the TV's pairing screen. */
     private void choose(Row r) {
         if (r.dev == null) {
+            // Amazon's settings are its launcher's own window: without this our home screen comes back over them.
+            HomeMode.holdHome(this, 6_000);
             for (Intent intent : PAIR) {
                 try {
                     startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -235,8 +255,8 @@ public class BluetoothPanelActivity extends Activity {
         if (a2dp == null || r.trying) return;
         r.failed = false;
         if (r.state == BluetoothProfile.STATE_CONNECTED) {
-            call(disconnect, r.dev);
-            r.state = BluetoothProfile.STATE_DISCONNECTING;
+            // Refused (or the TV doesn't allow it): the row stays as it is, not "Disconnecting…" for good.
+            if (Boolean.TRUE.equals(call(disconnect, r.dev))) r.state = BluetoothProfile.STATE_DISCONNECTING;
         } else {
             r.trying = true;
             r.state = BluetoothProfile.STATE_CONNECTING;
@@ -245,10 +265,12 @@ public class BluetoothPanelActivity extends Activity {
                 r.failed = true;
                 r.state = BluetoothProfile.STATE_DISCONNECTED;
             } else {
+                int attempt = ++r.attempt;
                 view.postDelayed(() -> {
-                    if (!r.trying) return;
+                    if (!r.trying || r.attempt != attempt) return;
                     r.trying = false;
                     r.failed = true;
+                    r.state = BluetoothProfile.STATE_DISCONNECTED;   // else the row keeps reading "Connecting…"
                     view.invalidate();
                 }, CONNECT_TIMEOUT);
             }
