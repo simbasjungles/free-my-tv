@@ -743,9 +743,17 @@ final class HomeMode {
     }
 
     static void ensureRemoteServiceNow(Context app) {
-        if (!RemoteKeys.supported() || !FREE.equals(state(app).optString("mode"))) return;
+        synchronized (RUN) {   // never in the middle of a switch or a revert: a loop started after Original would stay
+            ensureRemoteServiceLocked(app);
+        }
+    }
+
+    private static void ensureRemoteServiceLocked(Context app) {
+        JSONObject s = state(app);
+        if (!RemoteKeys.supported() || !FREE.equals(s.optString("mode"))) return;
         try (Adb adb = Adb.connect(app, 10_000, null)) {
             remoteService(app, adb, RemoteKeys.serviceWanted());
+            volumeWatch(adb, !s.optBoolean("homeReverted") && volumeWatchWanted(adb));   // the revert stopped it
         } catch (IOException e) {
             AppLog.w("remote buttons service: " + e.getMessage());
         }
@@ -1011,6 +1019,7 @@ final class HomeMode {
                 }
             }
             wakeWatch(adb, true);
+            volumeWatch(adb, volumeWatchWanted(adb));
             regrantWatch(c, adb);
             notice(c, Capabilities.screensaver(c)
                     ? Ui.trf("Free My TV is on: new home screen and screensaver, {n} apps turned off.", "n", disabled.size())
@@ -1090,6 +1099,7 @@ final class HomeMode {
                 AppLog.w("remote buttons service: " + e.getMessage());
             }
             wakeWatch(adb, false);
+            volumeWatch(adb, false);
             SleepTimer.stop(c);
             adb.shell("appops set " + PKG + " SYSTEM_ALERT_WINDOW default");   // SleepOverlay's, if it was allowed
             Capabilities.forget(c, Capabilities.OVERLAY);                       // asked again next time
@@ -1248,6 +1258,7 @@ final class HomeMode {
                 // The screensaver first: if that fails, the revert isn't marked done and the next try does it again.
                 restoreScreensaver(adb, s);
                 wakeWatch(adb, false);
+                volumeWatch(adb, false);
                 SleepTimer.stop(app);   // its row shows Unavailable from now on
                 try {
                     nowPlaying(app, adb, false);   // and so does Now Playing's
@@ -1426,6 +1437,7 @@ final class HomeMode {
                     fixed.add(Ui.tr("the home screen"));
                 }
                 wakeWatch(adb, !reverted);   // again after a restart, which ends it (running already: left alone)
+                volumeWatch(adb, !reverted && volumeWatchWanted(adb));
                 // Whole component names: ".ScreensaverAlone" (Android 11 to 12L) contains ".Screensaver" (the others).
                 List<String> savers = Arrays.asList(adb.shell("settings get secure screensaver_components").trim().split(","));
                 String theirSaver = Config.SCREENSAVER && !reverted ? TheirChoice.saver(savers, PKG, chosen) : null;
@@ -1569,6 +1581,54 @@ final class HomeMode {
     /** Only process numbers count: a TV without pgrep answers with an error. */
     private static boolean wakeRunning(Adb adb) throws IOException {
         return adb.shell("pgrep -f " + WAKE_MATCH).trim().matches("\\d+(\\s+\\d+)*");
+    }
+
+    // MARK: - TCL: a held Volume key (#543)
+
+    /** Where VolumeWatch's loop runs: TCL's Android 14 and newer, where it was measured (a 55C805; #543's 85C8K). */
+    private static final boolean VOLUME_TV = RemoteKeys.TCL && Build.VERSION.SDK_INT >= 34;
+
+    /**
+     * Starts VolumeWatch's loop in adb's shell once, or stops it; started with Free My TV mode (and by the boot check,
+     * an update and a change in Remote Buttons), ended by Original and the watchdog's revert. The loop is its own
+     * session, so stopping kills its group, getevent included. Only logs: what called it goes on either way.
+     */
+    private static void volumeWatch(Adb adb, boolean on) {
+        if (!VOLUME_TV) return;   // never started anywhere else
+        try {
+            String running = adb.shell("pgrep -f " + VolumeWatch.MATCH).trim();
+            boolean there = running.matches("\\d+(\\s+\\d+)*");
+            if (!on) {
+                if (!there) return;
+                for (String pid : running.split("\\s+")) adb.shell("kill -- -" + pid);
+                adb.shell("pkill -f " + VolumeWatch.MATCH);   // a subshell left without its group's leader
+                adb.shell("rm -f " + VolumeWatch.FLAGS + ".*");
+                boolean gone = !adb.shell("pgrep -f " + VolumeWatch.MATCH).trim().matches("\\d+(\\s+\\d+)*");
+                AppLog.w(gone ? "volume watch off" : "volume watch didn't stop");
+                return;
+            }
+            if (there) return;
+            // HUP ignored from the start, as for wakeWatch.
+            adb.shell("trap \"\" HUP; setsid sh -c '" + VolumeWatch.loop(REMOTE_SERVICE) + "' " + VolumeWatch.NAME
+                    + " </dev/null >/dev/null 2>&1 &");
+            boolean up = adb.shell("pgrep -f " + VolumeWatch.MATCH).trim().matches("\\d+(\\s+\\d+)*");
+            AppLog.w(up ? "volume watch on: a held Volume key repeats (#543)" : "volume watch didn't start");
+        } catch (IOException e) {
+            AppLog.w("volume watch: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Whether the loop is wanted: with the key service wanted and really enabled. Without the filter the system
+     * repeats the key itself, and two repeats would double it (the loop checks that again at every hold).
+     */
+    private static boolean volumeWatchWanted(Adb adb) {
+        if (!VOLUME_TV || !RemoteKeys.serviceWanted()) return false;
+        try {
+            return adb.shell("settings get secure enabled_accessibility_services").contains(REMOTE_SERVICE);
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     // MARK: - Continue Watching's permission

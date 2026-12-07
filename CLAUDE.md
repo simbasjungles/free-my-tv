@@ -346,6 +346,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
 `adb shell settings put secure screensaver_components <stock screensaver>`. On an HY300 with JmLauncher, also
 `adb shell setprop persist.sys.home.selectpkg ''`. On TCL, an older version may also have turned off
 `com.tcl.channelplus` and `com.tcl.waterfall.overseas` (Live TV's channel source and TCL Channel): `pm enable` them too.
+On TCL's Android 14 and newer, its held-Volume loop stays until a restart; without the key service it adds nothing.
+To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f /data/local/tmp/freemytv-volume.*`.
 
 ## The code
 
@@ -540,6 +542,19 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   Android 11 (`RemoteKeys.FILTER_SAFE`): there any key filter makes the TV act on a volume key twice (one press moves
   2 steps and a held key gets stuck, #325; turning off only our service fixed it), so the buttons work only where they
   reach our home screen's window.
+  A held Volume key moves one step with the filter on (#543: TCL's Google TV 14, a 55C805 and an 85C8K; a Xiaomi
+  MiTV-MOOQ1 on Android 10 reports the same): Android asks the window manager about Volume up and down from inside the
+  filter (`KeyboardInterceptor.getEventDelay`), a TV's changes the volume there and keeps the key, so the service never
+  sees it (`onKeyEvent` gets HOME and the app buttons, not VOLUME_UP) and the input dispatcher, which repeats held keys,
+  doesn't either. A remote whose driver repeats by itself (`getevent -l` shows REPEAT lines) keeps moving: each one is a
+  new press. With the service off the system repeats (a step every 0.1 s after 0.4 s). On TCL's Android 14 and newer,
+  `HomeMode.volumeWatch` runs `VolumeWatch`'s loop in adb's shell (`freemytv-volume`, its own session, started and
+  stopped like the Hikeen `wakeWatch`): it reads `getevent -l` and, 0.4 s after a Volume key goes down (the system's
+  delay), sends it with `input keyevent` (0.05 s each, through the window manager, so HDMI-CEC follows; `cmd
+  media_session volume --adj` does nothing there) until the key-up, another key, getevent's end or 60 steps. It adds
+  nothing for a remote that sent REPEAT, nor while the key service isn't enabled (two repeats would double the speed).
+  Another brand joins `VOLUME_TV` once someone holds the key on that TV with the loop running; `adb shell input` skips
+  the filter, so it tests nothing. `tools/test-volume.sh` (run by `tools/check.sh`) plays key events to the loop.
   Vestel (F&U and other store brands; MediaTek, Android TV 14 tested) maps its Netflix button to `KEYCODE_STEM_1`, a
   global key (`dumpsys window policy` lists them) that the key filter sees first, and its YouTube button to
   `KEYCODE_TV_INPUT_COMPOSITE_1` (scan code 484), another global key, for MediaTek's hot-key receiver, which opens
