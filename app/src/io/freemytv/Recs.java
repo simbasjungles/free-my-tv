@@ -123,6 +123,7 @@ final class Recs {
         // Russia (TMDB's watch providers for RU)
         {"okko", "okko", "ru.more.play"},
         {"kinopoisk", "kinopoisk", "ru.kinopoisk.tv"},
+        {"kinopoisk", "kinopoisk", "ru.kinopoisk.yandex.tv"},   // Yandex TV's build
         {"premier", "premier", "gpm.tnt_premier"},
         {"amediateka", "amediateka", "ru.amediateka"},
         {"more tv", "wink", "ru.rt.video.app.tv"},   // TMDB: "More TV" (more.tv is part of Rostelecom's Wink now)
