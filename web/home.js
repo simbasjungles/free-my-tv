@@ -949,7 +949,48 @@
 
   // MARK: - Home Settings
 
+  /** '' for Home Settings, 'quotes' for the Quotes widget's own list (its on/off and its coins), in the same sheet. */
+  var settingsPage = '';
+
+  /** The Quotes widget's list: the widget on or off, then one row per coin (the Dollar only where it can show). */
+  function quoteRows() {
+    var rows = [{label: tr('Quotes widget'), toggle: Prefs.quotes(),
+      step: function () { Prefs.set('quotes', !Prefs.quotes()); Data.settingsChanged(); }}];
+    var count = Data.dollarRow() ? 4 : 3;
+    for (var i = 0; i < count; i++) {
+      (function (i) {
+        rows.push({label: Data.coinName(i), toggle: Prefs.quotes() && Prefs.coin(i), dim: !Prefs.quotes(),
+          step: function () { if (Prefs.quotes()) { Prefs.setCoin(i, !Prefs.coin(i)); Data.settingsChanged(); } }});
+      })(i);
+    }
+    return rows;
+  }
+
+  /** The Quotes widget's row in Home Settings: Off, or the coins it shows (BTC · ETH…). */
+  function quotesValue() {
+    if (!Prefs.quotes()) return tr('Off');
+    var names = ['BTC', 'ETH', 'SOL', tr('Dollar')], on = [];
+    var count = Data.dollarRow() ? 4 : 3;
+    for (var i = 0; i < count; i++) if (Prefs.coin(i)) on.push(names[i]);
+    return on.length ? on.join(' · ') : tr('On');
+  }
+
+  function openQuotes() {
+    settingsPage = 'quotes';
+    st.row = 0;
+    renderSettings();
+  }
+
+  /** Back from the Quotes widget's list: Home Settings, on the row that opened it. */
+  function closeQuotes() {
+    settingsPage = '';
+    renderSettings();
+    for (var i = 0; i < rowsNow.length; i++) if (rowsNow[i].quotes) st.row = i;
+    updateFocus();
+  }
+
   function settingRows() {
+    if (settingsPage === 'quotes') return quoteRows();
     var unit = Prefs.temperature(), theme = Prefs.theme(), clock = Prefs.clockFormat();
     var auto = tr('Automatic'), picked = pickedLanguage();
     var rows = [
@@ -988,17 +1029,10 @@
         step: function (d) { if (d >= 0) openCities(); }},
       {label: tr('Forecast'), value: Prefs.forecast() === 'days' ? tr('Next days') : tr('Next hours'),
         step: function (d) { cycle('forecast', ['hours', 'days'], Prefs.forecast(), d); renderPanels(); }},
-      {label: tr('Quotes widget'), toggle: Prefs.quotes(),
-        step: function () { Prefs.set('quotes', !Prefs.quotes()); Data.settingsChanged(); }}
+      // One row for the widget and its coins: OK opens their list.
+      {label: tr('Quotes widget'), value: quotesValue(), opens: true, quotes: true,
+        step: function (d) { if (d >= 0) openQuotes(); }}
     ];
-    var names = ['Bitcoin', 'Ethereum', 'Solana', tr('Dollar')];
-    var count = Data.dollarRow() ? 4 : 3;
-    for (var i = 0; i < count; i++) {
-      (function (i) {
-        rows.push({label: names[i], toggle: Prefs.quotes() && Prefs.coin(i), dim: !Prefs.quotes(),
-          step: function () { if (Prefs.quotes()) { Prefs.setCoin(i, !Prefs.coin(i)); Data.settingsChanged(); } }});
-      })(i);
-    }
     rows.push({label: tr('TMDB key'), value: Prefs.tmdbKey().length >= 4 ? '•••• ' + Prefs.tmdbKey().slice(-4) : tr('Not set'), opens: true, tmdb: true,
       step: function (d) { if (d >= 0) openKey('tmdb'); }});
     // Without a key: shows from TVmaze, off until switched on here, and named since the TV then talks to it.
@@ -1114,7 +1148,7 @@
     box.innerHTML = '';
     var title = el('div', 'title', box);
     sym('settings', title);
-    title.appendChild(document.createTextNode(tr('Home Settings')));
+    title.appendChild(document.createTextNode(settingsPage === 'quotes' ? tr('Quotes widget') : tr('Home Settings')));
     var list = el('div', 'list', box), holder = el('div', 'rows', list);
     rowsNow = settingRows();
     list.style.height = Math.min(rowsNow.length, 7) * 78 + 'px';
@@ -1148,6 +1182,7 @@
   function openSettings() {
     st.zone = Z.SETTINGS;
     st.row = 0;
+    settingsPage = '';
     renderSettings();
     setClass($('settings'), 'open', true);
     updateFocus();
@@ -1888,6 +1923,7 @@
     if (st.zone === Z.CITY) { closeCities(false); return; }
     if (st.zone === Z.KEY) { if (keyAsking) askRemoveKey(false); else closeKey(); return; }
     if (st.zone === Z.ABOUT) { closeAbout(); return; }
+    if (st.zone === Z.SETTINGS && settingsPage === 'quotes') { closeQuotes(); return; }
     if (sheetOpen()) { closeSheets(); return; }
     if (st.zone === Z.DRAWER) { closeDrawer(); return; }
     if (st.zone !== Z.SHELF && shelf.length) { st.zone = Z.SHELF; updateFocus(); return; }
