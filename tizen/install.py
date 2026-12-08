@@ -11,8 +11,8 @@ restart the TV.
 It speaks SDB (Samsung's ADB, port 26101) itself, so it needs only Python 3: no Tizen Studio, and no Rosetta on Apple
 Silicon, where Samsung's sdb (an Intel binary) doesn't run. Like Samsung's tools it pushes the package to the folder
 the TV names in its capabilities and installs it with `0 vd_appinstall`, the command TizenBrew Installer uses on
-every Tizen; `0 was_execute` opens it. Tested on a 2017 UN50MU6100 (Tizen 3.0), a 2019 UN55RU7100 (Tizen 5.0) and a
-2024 QA75Q60D (Tizen 9.0).
+every Tizen; `0 was_execute` opens it. Tested on a 2017 UN50MU6100 (Tizen 3.0), a 2019 UN55RU7100 (Tizen 5.0), a
+2020 UN58TU7020 (Tizen 5.5, #593) and a 2024 QA75Q60D (Tizen 9.0).
 """
 import os
 import re
@@ -129,6 +129,22 @@ class Sdb:
         self.send(b'WRTE', stream[0], stream[1], b'QUIT' + struct.pack('<I', 0))
 
 
+def new_tizen_root(wgt):
+    """True where the package's author certificate hangs from "Tizen Developers Root Class": the root Samsung's
+    certificate-generator 0.1.5 signs under, which a 2017 Tizen 3.0 TV doesn't know (#597). The name is plain text
+    inside each certificate of the chain, so no certificate parser is needed."""
+    import base64
+    try:
+        with zipfile.ZipFile(wgt) as z:
+            xml = z.read('author-signature.xml').decode('utf-8', 'replace')
+        for cert in re.findall(r'<X509Certificate>([^<]+)</X509Certificate>', xml):
+            if b'Tizen Developers Root Class' in base64.b64decode(re.sub(r'\s+', '', cert)):
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def this_computer(ip):
     """This computer's address on the TV's network (what Host PC IP must be)."""
     try:
@@ -210,6 +226,13 @@ def main():
                     '--uninstall\n(That also clears what Free My TV keeps on the TV, such as a TMDB key typed there.) '
                     'Still failed[118] after that? Some models refuse developer installs altogether (a 2016 Full HD '
                     'K5670 did, #349): a Google TV streamer on HDMI runs Free My TV there.' % ip)
+            if new_tizen_root(WGT):
+                # A 2017 UE49MU6179 (Tizen 3.0) refused every build signed like this and took the same one under the
+                # old root (#597).
+                hint = ('\nThis build is signed with a certificate from the new Tizen root ("Tizen Developers Root '
+                        'Class", what certificate-generator 0.1.5 makes), which TVs from 2017 and before may not know. '
+                        'Make the certificate with certificate-generator 0.1.4 instead (README, the Samsung section), '
+                        'sign again and run this again.' + hint)
         elif 'failed[116]' in out:
             # "download failed[116]" comes within milliseconds, before any certificate check, and for any package: a
             # 2020 UE55TU7020 answered it even to a minimal app, and installed once ~70 MB were free (#490). The same

@@ -52,7 +52,7 @@ final class Recs {
         String kind;            // "movie" or "tv"
         String title, backdrop, poster, meta = "", app, pkg;   // poster: the portrait image of the narrow cards
         String link;            // opens the title in its app (looked up with Watchmode), or null: the app's home
-        String servicePkg;      // open_in_stremio/-_nuvio: the TV's own app it streams on (pkg is then Stremio's or Nuvio's)
+        String servicePkg;      // open_in_stremio/-_nuvio/-_lampa: the TV's own app it streams on (pkg is then the opener's)
         String tag;             // Trakt: "Up next: S2 E5", "On your watchlist"…, first in the meta; else null
         int mine;               // Trakt: PROGRESS, LIKED (watchlist, recommended) or 0 (TMDB's)
         boolean detailed;
@@ -108,6 +108,8 @@ final class Recs {
         {"apple tv", "appletv", "com.apple.atve.amazon.appletv"},
         {"hotstar", "hotstar", "in.startv.hotstar"},   // TMDB: "JioHotstar" (earlier "Disney Plus Hotstar")
         {"crunchyroll", "crunchyroll", "com.crunchyroll.crunchyroid"},
+        // France and Germany. TMDB: "Animation Digital Network"; its "Anime Digital Network Amazon Channel" is Prime's.
+        {"animation digital network", "adn", "fr.anidn"},
         {"now tv", "now", "com.bskyb.nowtv.beta"},     // UK: Sky's NOW (TMDB: "Now TV", "Now TV Cinema")
         {"oneplay", "oneplay", "net.cme.voyo.cz.tvapp"},    // Czechia: Voyo and O2 TV became Oneplay, same app
         // Germany (TMDB's watch providers for DE)
@@ -121,6 +123,7 @@ final class Recs {
         // Russia (TMDB's watch providers for RU)
         {"okko", "okko", "ru.more.play"},
         {"kinopoisk", "kinopoisk", "ru.kinopoisk.tv"},
+        {"kinopoisk", "kinopoisk", "ru.kinopoisk.yandex.tv"},   // Yandex TV's build
         {"premier", "premier", "gpm.tnt_premier"},
         {"amediateka", "amediateka", "ru.amediateka"},
         {"more tv", "wink", "ru.rt.video.app.tv"},   // TMDB: "More TV" (more.tv is part of Rostelecom's Wink now)
@@ -138,10 +141,17 @@ final class Recs {
      * with both apps on the TV, Nuvio opens.
      */
     private static final String[] NUVIO = {"com.nuvio.tv", "com.nuvio.app"};
+    /**
+     * Lampa (open_in_lampa, #525): its manifest takes the title's address on themoviedb.org
+     * (https://www.themoviedb.org/<movie|tv>/<tmdb id>) and opens its own card for it, so it needs no IMDb id. Nothing
+     * is fetched from that address here: it only travels in the intent. Asked after Nuvio and before Stremio.
+     */
+    private static final String LAMPA = "top.rootu.lampa";
     private static final Map<String, String> SERVICE_NAME = new HashMap<>();
     static {
         SERVICE_NAME.put("stremio", "Stremio");
         SERVICE_NAME.put("nuvio", "Nuvio");
+        SERVICE_NAME.put("lampa", "Lampa");
         SERVICE_NAME.put("netflix", "Netflix");
         SERVICE_NAME.put("prime", "Prime Video");
         SERVICE_NAME.put("disney", "Disney+");
@@ -154,6 +164,7 @@ final class Recs {
         SERVICE_NAME.put("hotstar", "JioHotstar");
         SERVICE_NAME.put("okko", "Okko");
         SERVICE_NAME.put("crunchyroll", "Crunchyroll");
+        SERVICE_NAME.put("adn", "ADN");
         SERVICE_NAME.put("now", "NOW");
         SERVICE_NAME.put("oneplay", "Oneplay");
         SERVICE_NAME.put("ard", "ARD Mediathek");
@@ -206,6 +217,7 @@ final class Recs {
     private volatile long listAt;
     private volatile boolean fetching;
     private volatile String error = "";
+    private volatile int blur = 1;      // Prefs.blur() when the images were built
     private volatile boolean light;     // light design: builds only the cards (all three tabs' cards fit in memory)
     private volatile long failedAt, keyStamp, traktStamp, linkRetryAt;
     private volatile String listLanguage = "";   // language used for the saved titles, genres and texts
@@ -517,7 +529,8 @@ final class Recs {
         }
         io.execute(() -> {
             try {
-                loadImage(p);
+                // Built for a blur (or a design) that changed meanwhile: again, since nobody else asks while it's pending.
+                for (int tries = 0; tries < 3; tries++) if (loadImage(p)) break;
             } finally {
                 synchronized (images) { pending.remove(key); }
             }
@@ -604,6 +617,16 @@ final class Recs {
                 notifyListeners();
             }
         });
+    }
+
+    /** Background blur (Prefs.blur()): the ready images are rebuilt with it. */
+    void setBlur(int value) {
+        synchronized (images) {   // with loadImage's check: nothing built for the old one gets in afterwards
+            if (value == blur) return;
+            blur = value;
+            images.clear();
+            posters.clear();
+        }
     }
 
     /** Home screen design: the ready images are rebuilt for it (the light design uses cards, not the whole photo). */
@@ -704,13 +727,38 @@ final class Recs {
 
     // MARK: - TMDB
 
+    /**
+     * TMDB's services in your region, from its movie list and its TV list: the movie list of a region can come back
+     * empty while the TV list is full (GB in December 2026, #596). One of the two failing leaves the other.
+     */
+    private JSONArray providers() throws Exception {
+        JSONArray all = new JSONArray();
+        Set<Integer> seen = new HashSet<>();
+        Exception failed = null;
+        int read = 0;
+        for (String kind : new String[] {"movie", "tv"}) {
+            try {
+                JSONArray list = get("/watch/providers/" + kind + "?language=" + lang() + "&watch_region=" + REGION).getJSONArray("results");
+                read++;
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject o = list.getJSONObject(i);
+                    if (seen.add(o.optInt("provider_id"))) all.put(o);
+                }
+            } catch (Exception e) {
+                if (failed == null) failed = e;
+            }
+        }
+        if (read == 0) throw failed;
+        return all;
+    }
+
     private void fetchList(int p, Map<String, Pick> known) throws Exception {
         // Whether a service we know is on the TV (and not hidden): with none, and none found by name, the error says so.
         boolean any = false;
         for (String[] s : SERVICES) any |= installed(s[2]);
         // The services the TV has, by their TMDB ids in your region.
         Map<Integer, String[]> services = new HashMap<>();
-        JSONArray providers = get("/watch/providers/movie?language=" + lang() + "&watch_region=" + REGION).getJSONArray("results");
+        JSONArray providers = providers();
         // The TV's other apps by name: a service SERVICES doesn't know is theirs when the names are the same.
         Map<String, String[]> apps = new HashMap<>();
         Set<String> knownPkgs = new HashSet<>();
@@ -1019,6 +1067,11 @@ final class Recs {
             p.app = "nuvio";
             p.pkg = nuvio;
             p.link = nuvioLink(p.kind, p.id);
+        } else if (p.app != null && lampa()) {   // Lampa reads the TMDB id itself, so no external_ids lookup
+            p.servicePkg = p.pkg;
+            p.app = "lampa";
+            p.pkg = LAMPA;
+            p.link = lampaLink(p.kind, p.id);
         } else if (p.app != null && stremio() && imdb.startsWith("tt")) {
             p.servicePkg = p.pkg;
             p.app = "stremio";
@@ -1128,6 +1181,12 @@ final class Recs {
         return Config.OPEN_IN_STREMIO && HomeApps.launchIntent(context.getPackageManager(), STREMIO) != null;
     }
 
+    /** open_in_lampa is on and Lampa is on the TV. A build of it that doesn't take the address opens on its own home
+     *  (HomeApps.open's fallback). */
+    private boolean lampa() {
+        return Config.OPEN_IN_LAMPA && HomeApps.launchIntent(context.getPackageManager(), LAMPA) != null;
+    }
+
     /** Nuvio's package when open_in_nuvio is on and the app is on the TV: the release APK first, else Google Play's. */
     private String nuvio() {
         if (!Config.OPEN_IN_NUVIO) return null;
@@ -1140,9 +1199,15 @@ final class Recs {
         return "nuvio://tmdb/" + ("movie".equals(kind) ? "movie" : "series") + "/" + id;
     }
 
+    /** The title's address on themoviedb.org (https://www.themoviedb.org/movie/603), which Lampa opens as its card. */
+    static String lampaLink(String kind, long id) {
+        return "https://www.themoviedb.org/" + ("movie".equals(kind) ? "movie" : "tv") + "/" + id;
+    }
+
     private long sourceStamp() {
         long stamp = ((key().hashCode() * 31L + REGION.hashCode()) * 31L + (Prefs.hideAnimation() ? 1 : 0)) * 31L + Config.PLEX_URL.hashCode();
         if (stremio()) stamp = stamp * 31L + 1;   // off: the same stamp as before, so nothing is fetched again
+        if (lampa()) stamp = stamp * 31L + 2;
         String nuvio = nuvio();
         if (nuvio != null) stamp = stamp * 31L + nuvio.hashCode();
         for (String[] service : SERVICES) stamp = stamp * 31L + (installed(service[2]) ? service[2].hashCode() : 0);
@@ -1375,10 +1440,13 @@ final class Recs {
         prune(f.getParentFile());
     }
 
-    /** Reads the photo (≥ the UI's width) and builds the backdrop (Backdrop: cards plus frosted and glass versions). */
-    private void loadImage(Pick p) {
+    /**
+     * Reads the photo (≥ the UI's width) and builds the backdrop (Backdrop: cards plus frosted and glass versions).
+     * False when the design or the blur changed while it was built: that one is thrown away.
+     */
+    private boolean loadImage(Pick p) {
         synchronized (images) {
-            if (images.containsKey(p.backdrop)) return;
+            if (images.containsKey(p.backdrop)) return true;
         }
         File f = imageFile(p);
         try {
@@ -1393,10 +1461,12 @@ final class Recs {
             if (b == null) throw new IOException("unreadable image");
             AppLog.w("backdrop \u201c" + p.title + "\u201d: " + bounds.outWidth + "×" + bounds.outHeight + " → " + Backdrop.W + "×" + Backdrop.H);
             boolean forLight = light;
-            Backdrop backdrop = Backdrop.make(b, forLight);
-            if (forLight != light) return;   // the design changed midway: this one is stale
+            int level = blur;
+            Backdrop backdrop = Backdrop.make(b, forLight, level);
+            if (forLight != light || level != blur) return false;   // the design or the blur changed midway: this one is stale
             Poster poster = forLight ? loadPoster(p) : null;
             synchronized (images) {
+                if (forLight != light || level != blur) return false;
                 images.put(p.backdrop, backdrop);
                 if (poster != null) posters.put(p.backdrop, poster);
                 while (images.size() > (forLight ? Prefs.cards() + 7 : 4)) images.remove(images.keySet().iterator().next());
@@ -1408,6 +1478,7 @@ final class Recs {
             f.delete();
             AppLog.w("recommendation image: " + e.getMessage());
         }
+        return true;
     }
 
     /** The poster at the narrow card's size, or null (not downloaded yet or unreadable). */

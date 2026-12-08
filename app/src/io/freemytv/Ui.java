@@ -127,7 +127,7 @@ final class Ui {
     /** The usual country for each language's dates and numbers, when the TV itself is in another language. */
     private static final String[][] REGIONS = {
         {"pt", "BR"}, {"es", "ES"}, {"de", "DE"}, {"fr", "FR"}, {"it", "IT"}, {"nl", "NL"}, {"pl", "PL"}, {"sv", "SE"},
-        {"da", "DK"}, {"nb", "NO"}, {"fi", "FI"}, {"cs", "CZ"}, {"sk", "SK"}, {"ro", "RO"}, {"tr", "TR"}, {"ru", "RU"}, {"uk", "UA"},
+        {"da", "DK"}, {"nb", "NO"}, {"fi", "FI"}, {"cs", "CZ"}, {"sk", "SK"}, {"hu", "HU"}, {"ro", "RO"}, {"tr", "TR"}, {"ru", "RU"}, {"uk", "UA"},
         {"el", "GR"}, {"ja", "JP"}, {"ko", "KR"}, {"hi", "IN"}, {"id", "ID"}, {"vi", "VN"}, {"th", "TH"},
     };
     /**
@@ -527,12 +527,20 @@ final class Ui {
 
     /** "5:21 PM" (sunrise and sunset), following the clock's 12/24-hour choice. */
     static String time(long at) {
-        return once(h24() ? "time24" : "time", at, () -> clockPattern("format|h:mm a", "Hm", "hmma").format(at));
+        return once(clockKind("time", "time24", "time12"), at, () -> clockPattern("format|h:mm a", "Hm", "hmma").format(at));
     }
 
     /** An hourly forecast label ("8 PM", "20h"), following the clock's 12/24-hour choice. */
     static String hour(long at) {
-        return once(h24() ? "hour24" : "hour", at, () -> clockPattern("format|h a", "Hm", "ha").format(at));
+        return once(clockKind("hour", "hour24", "hour12"), at, () -> clockPattern("format|h a", "Hm", "ha").format(at));
+    }
+
+    /**
+     * once()'s kind for a clock text, one per form clockPattern can give: Automatic keeps each language's own clock,
+     * which isn't always the TV's, so a text made with it must not be the one shown after 24 or 12 hours is picked.
+     */
+    private static String clockKind(String own, String h24, String h12) {
+        return Prefs.clockFormat().equals("auto") && !language.equals("en") ? own : h24() ? h24 : h12;
     }
 
     private static final HashMap<String, String> FORMATTED = new HashMap<>();
