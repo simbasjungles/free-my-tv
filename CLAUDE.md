@@ -425,7 +425,7 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   once the person signs in on the TV), Plex's account and your Plex server (once the person signs in to Plex on the
   TV), TVmaze (LG and Samsung, only with Home Settings' *Picks without a key* on, `Prefs.keylessPicks`, off by default,
   and no TMDB key: `fetchMaze` in `web/data.js`, shows only, pictures only from static.tvmaze.com and never past 1920
-  wide on a `lite` TV) and GitHub's releases (Updates): new sources (such as Stremio) must not add network calls
+  wide on a `lite` TV), Unsplash (`api.unsplash.com` for the random landscape photo and its download report, `images.unsplash.com` for the picture; only with the person's `unsplash_access_key` sent with `send_key.py`, see `UnsplashPhotos`) and GitHub's releases (Updates): new sources (such as Stremio) must not add network calls
   without the owner's OK.
 - Plex sign-in (`Plex`, `:home` only, like Trakt): Plex's own row in *Continue Watching apps* (always listed when Plex
   is installed, and while signed in even without it) opens a small menu, sign in or out (or cancel a sign-in) and
@@ -508,7 +508,7 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `immich_server`), which refuses an `http://` address that isn't private (10/8, 172.16/12, 192.168/16, `.local`,
   `.lan`, `.home.arpa`, a one-word name) and lists its host in the generated `network_security_config.xml`, the one
   place cleartext is allowed. A new feature that talks to a server on the user's network goes through it too.
-- Keys that open the user's own servers (the Immich key) stay out of the APK, which any app on the TV can read:
+- Keys that open the user's own servers or accounts (the Immich key, the Unsplash access key) stay out of the APK, which any app on the TV can read:
   `tools/send_key.py` writes one over adb to `Secrets` (`content://io.freemytv.secrets/<name>`, only adb's shell may,
   only the names in `Secrets.NAMES`) into the app's private files, and `Secrets.get` reads it. `content query`
   answers present and when, never the value, so the tool can tell it arrived; adb's `content write` needs
