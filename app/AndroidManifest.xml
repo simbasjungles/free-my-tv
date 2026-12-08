@@ -17,6 +17,8 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Updates from GitHub's releases (Updates): Android's installer still asks before each one. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Home screen: ☰ on an app → Uninstall opens Android's own dialog (ACTION_DELETE needs it from API 28) -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- "Continue watching": what you left half-way in your apps, from Android TV's own Watch Next list. -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <!-- Yandex TV: its source player opens an HDMI port only for apps holding this (a "normal" permission, granted at

@@ -92,7 +92,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .drawer-open #drawer { -webkit-transform: none; transform: none; opacity: 1; }
 /* Closed, it still spans the screen below the shelf: only its keys take the pointer, and only when it's open. */
 #drawer { pointer-events: none; }
-.drawer-open #drawer .key { pointer-events: auto; }
+.drawer-open #drawer .key, .drawer-open #drawer .dapp { pointer-events: auto; }
 
 /* MARK: - Title and tabs */
 
@@ -342,6 +342,26 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .night #clock { color: #F5F5F7; }
 .night #clock .date { color: rgba(245, 245, 247, 0.62); }
 
+/* For older people and low vision (Home Settings). Top of the screen = Focused app: the shelf's focused app, large,
+   instead of the picks; with the focus elsewhere (the buttons), the clock. */
+#bigapp { position: absolute; left: 80px; top: 236px; width: 1760px; height: 360px; display: none; }
+.topapp #title, .topapp #tabs, .topapp #cards, .topapp #quotes, .topapp #clock { display: none; }
+.topapp #bigapp { display: block; }
+.topapp.noapp #bigapp { display: none; }
+.topapp.noapp #clock { display: block; }
+#bigapp .bigface { position: absolute; left: 0; top: 0; width: 640px; height: 360px; border-radius: 63px; overflow: hidden; color: #FFF; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25); }
+#bigapp .bigface img { position: absolute; left: 50%; top: 50%; max-width: 76%; max-height: 58%; -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); }
+#bigapp .bigface img.logo { width: 70%; height: 50%; max-width: none; max-height: none; object-fit: contain; }
+#bigapp .bigface .word { position: absolute; left: 6%; right: 6%; top: 50%; margin-top: -60px; height: 120px; line-height: 120px; text-align: center; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bigapp .bigname { position: absolute; left: 704px; right: 0; top: 104px; font-size: 96px; font-weight: 600; line-height: 1.1; color: #1D1D1F; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bigapp .bighint { position: absolute; left: 708px; right: 0; top: 232px; font-size: 40px; font-weight: 500; color: #6E6E73; }
+.night #bigapp .bigname { color: #F5F5F7; }
+.night #bigapp .bighint { color: rgba(245, 245, 247, 0.62); }
+
+/* Thick focus frame: white, edged in black, so it shows on the day sky and the night one; over lite's and flat's
+   no-shadow rules (more specific). */
+.thick .tile.focus, .thick .dapp.focus .tile { box-shadow: 0 0 0 6px rgba(0, 0, 0, 0.6), 0 0 0 12px #FFF, 0 0 0 15px rgba(0, 0, 0, 0.6) !important; }
+
 /* MARK: - Shelf: the glass bar with the apps, each in its brand color; focused, a tile grows 20% and rises. */
 
 #platter {
@@ -419,6 +439,18 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .night .more { color: rgba(255, 255, 255, 0.8); }
 
 /* MARK: - Drawer: inputs and shortcuts, weather, prices */
+
+/* More apps (Below the shelf): rows of the shelf's cards with their names; the rows slide when there are more than 3. */
+#below { position: absolute; left: 0; top: 0; width: 1920px; -webkit-transition: -webkit-transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1); transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.dapp { position: absolute; width: 224px; height: 126px; }
+.dapp .tile { top: 0; left: 0; width: 224px; height: 126px; }
+.dapp.focus .tile { -webkit-transform: scale(1.1); transform: scale(1.1); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.34); z-index: 2; }
+.dapp.focus .tile::after { opacity: 1; }
+.dapp .label { position: absolute; left: -20px; right: -20px; top: 140px; text-align: center; font-size: 24px; font-weight: 500; color: #6E6E73; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dapp.focus .label { top: 148px; color: #1D1D1F; }
+.topapp .dapp.focus .label { font-size: 34px; font-weight: 600; }
+.night .dapp .label { color: rgba(255, 255, 255, 0.6); }
+.night .dapp.focus .label { color: #FFF; }
 
 .row-title { position: absolute; top: 494px; font-size: 25px; font-weight: 600; color: #6E6E73; white-space: nowrap; }
 .night .row-title { color: rgba(255, 255, 255, 0.7); }

@@ -970,6 +970,32 @@ final class HomeApps {
     }
 
     /** Installed, enabled TV apps that are not on the home screen (the TV's Settings is among them), plus our own. */
+    /** Whether the home screen may offer to uninstall it: only apps installed on the TV, never Free My TV itself. */
+    static boolean removable(Context c, String pkg) {
+        if (pkg.equals(c.getPackageName())) return false;
+        try {
+            ApplicationInfo ai = c.getPackageManager().getApplicationInfo(pkg, 0);
+            return (ai.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 0;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    /** Home Settings > Below the shelf = More apps: the apps picked there, in their order, with their TV art. */
+    static List<Item> belowApps(Context c) {
+        PackageManager pm = c.getPackageManager();
+        List<Item> items = new ArrayList<>();
+        for (String pkg : Prefs.belowApps()) {
+            Intent launch = launchIntent(pm, pkg);
+            if (launch == null) continue;   // uninstalled since
+            ResolveInfo ri = pm.resolveActivity(launch, 0);
+            Item it = app(pkg, ri != null ? String.valueOf(ri.loadLabel(pm)) : pkg);
+            it.setTile(appTile(c, null, pkg, 0));
+            items.add(it);
+        }
+        return items;
+    }
+
     static List<Item> others(Context c) {
         PackageManager pm = c.getPackageManager();
         Set<String> skip = new HashSet<>();
