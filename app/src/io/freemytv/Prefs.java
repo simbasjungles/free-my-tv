@@ -357,6 +357,13 @@ final class Prefs {
 
     static void setBlur(int v) { put("blur", v); }
 
+    /**
+     * The home screen's wallpaper: "auto" (the picks' photos, or the plain gradient without them) or "sky" (Weatherglass
+     * TV's ink mountains under a sky that follows the real weather and hour, behind the picks too).
+     */
+    static String wallpaper() { return "sky".equals(sp().getString("wallpaper", "auto")) ? "sky" : "auto"; }
+    static void setWallpaper(String v) { put("wallpaper", v); }
+
     // MARK: - City
 
     static String city() { return sp().getString("city", Place.city()).trim(); }

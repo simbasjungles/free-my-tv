@@ -407,6 +407,7 @@ No accounts, no analytics, no tracking. The app talks to TMDB, Open-Meteo (their
 
 - Built with [Claude Code](https://claude.com/claude-code).
 - The LG version builds on what [@danielthejoker18](https://github.com/danielthejoker18) found in [FreeMyTvWebOS](https://github.com/danielthejoker18/FreeMyTvWebOS) (MIT): installing through Developer Mode and opening apps through the TV's service bus.
+- The *Live sky* wallpaper (Home Settings → Wallpaper) is the "Ink mountains" sky of [Weatherglass TV](https://github.com/faizaldjoo/weatherglass-tv) by Faizal Djulianto ([@faizaldjoo](https://github.com/faizaldjoo), MIT): `InkSky.java` and `WeatherSky.java` come from it.
 - On Samsung TVs it installs with [TizenBrew Installer](https://github.com/reisxd/TizenBrewInstaller) by [@reisxd](https://github.com/reisxd).
 - This product uses the TMDB API but is not endorsed or certified by [TMDB](https://www.themoviedb.org/).
 - Links to the titles in the streaming apps by [Watchmode](https://api.watchmode.com/).

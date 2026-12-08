@@ -23,7 +23,7 @@ final class BackupRules {
             "topButtons", "inputsOrder", "inputsHidden"));
     static final List<String> CHOICES = Collections.unmodifiableList(Arrays.asList("language", "temperature", "theme",
             "clock", "topContent", "recents", "powerOn", "forecast", "cards", "sleepPlace", "darkFrom", "darkUntil",
-            "blur"));
+            "blur", "wallpaper"));
     static final int COINS = 10;
     /** A coin row in dollars (#486): only Bitcoin, Ethereum and Solana have one; "" is the TV's currency. */
     static final int COIN_UNITS = 3;
@@ -59,6 +59,7 @@ final class BackupRules {
             case "temperature": return one(value, "auto", "C", "F");
             case "theme": return one(value, "auto", "light", "dark", "schedule");
             case "blur": return value instanceof Integer && (Integer) value >= 0 && (Integer) value <= 2;   // Background blur
+            case "wallpaper": return one(value, "auto", "sky");
             case "darkFrom": case "darkUntil":   // Theme > Schedule's two times, in minutes of the day
                 return value instanceof Integer && (Integer) value >= 0 && (Integer) value < 1440;
             case "clock": return one(value, "auto", "24", "12");

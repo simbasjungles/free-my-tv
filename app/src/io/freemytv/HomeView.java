@@ -137,6 +137,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private final Activity activity;
     private final Scene scene = new Scene();
+    // The live sky (Home Settings > Wallpaper > Live sky), from Weatherglass TV: ink mountains under the real weather.
+    private final WeatherSky weatherSky = new WeatherSky();
+    private final InkSky inkSky = new InkSky(weatherSky);
+    private long skyDrawnAt, skyGlassAt;
+    private int skyGlass;
     private final HomeData data;
     private final Recs recs;
     private final NowPlaying.Watch playing;
@@ -814,6 +819,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (!again) reload();
         updatePalette();
         updatePicks();
+        // Wallpaper changed in Settings: to the sky (the photo fades out under it), or back (the glass leaves its colour).
+        if (skyOn()) showBackdrop(null);
+        else if (bgTo == null && bgFadeAt == 0) neutralGlass();
+        skyGlassAt = 0;
         updateSleep();      // a timer just set in Settings shows at once, not at the next tick
         if (allAppsOnResume) {
             allAppsOnResume = false;
@@ -861,6 +870,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         recs.removeListener(this);
         if (tvInputs != null) tvInputs.unregisterCallback(inputCallback);
         stopStatus();
+        inkSky.release();   // the mountains' memory, while an app or the screensaver has the screen
     }
 
     void destroy() {
@@ -1029,6 +1039,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         updateBurn();
         screen.set(0, 0, w, h);
         scene.setSize(w, h);
+        weatherSky.setSize(w, h);
+        inkSky.setSize(w, h);
         watchArt.setScale(k);
         makePaints();
         gridLabels = null;
@@ -1206,8 +1218,31 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 || menuMoving || sheetMoving || toastFading || heroFading || bgFading || nightMoving || tintMoving || sheetOpen
                 || sheet.value > 0.001f || recentMoving || drawerOpen || drawer.value > 0.001f || toast != null || !toasts.isEmpty();
         idle = !busy;
+        long skyWait = skyOn() && !underHidden ? tickSky(up) : 1000;
         if (busy) Choreographer.getInstance().postFrameCallback(this);
-        else Choreographer.getInstance().postFrameCallbackDelayed(this, 1000);
+        else Choreographer.getInstance().postFrameCallbackDelayed(this, Math.min(1000, skyWait));
+    }
+
+    /**
+     * The live sky's own motion: its clouds and mist drift at 12 frames a second (rain and storms at 20), redrawn only
+     * on the sky's layer; once a minute the glass follows the sky's colour. Returns how long until the next sky frame.
+     */
+    private long tickSky(long up) {
+        int kind = WeatherSky.kind(data.weather.code);
+        long frame = kind == WeatherSky.RAIN || kind == WeatherSky.STORM ? 50 : 83;
+        if (up - skyDrawnAt >= frame) {
+            sky.invalidate();
+            skyDrawnAt = up;
+        }
+        if (up - skyGlassAt >= 60_000 && bgTo == null && bgFadeAt == 0) {
+            skyGlassAt = up;
+            if (inkSky.glassColor(data.weather.code, skyHour()) != skyGlass) {
+                neutralGlass();
+                platter.invalidate();
+                heroDirty = statusDirty = drawerDirty = true;
+            }
+        }
+        return Math.max(1, frame - (up - skyDrawnAt));
     }
 
     private final int[] underState = new int[9];
@@ -1399,6 +1434,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Swaps the background with a cross-fade (from one image to another, from the gradient to an image, or back). */
     private void showBackdrop(Backdrop b) {
+        if (skyOn()) b = null;   // the live sky stays behind the picks
         if (b == bgTo) return;
         long up = SystemClock.uptimeMillis();
         // In the middle of another swap, start from whichever is more visible.
@@ -1433,6 +1469,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (!scene.shaded()) {   // Android 8 to 12: a gray image would be one more full-area pass for the flat look
             scene.clearFrost();
             scene.clearGlass();
+            nightPair = false;
+            glassEasing = false;
+            return;
+        }
+        if (skyOn()) {   // the glass takes the misty mountains' colour behind it
+            skyGlass = inkSky.glassColor(data.weather.code, skyHour());
+            java.util.Arrays.fill(neutralFrostPx, skyGlass);
+            java.util.Arrays.fill(neutralGlassPx, skyGlass);
+            scene.setFrost(neutralFrostPx);
+            scene.setGlassImage(neutralGlassPx);
             nightPair = false;
             glassEasing = false;
             return;
@@ -5080,6 +5126,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      */
     private void drawLightSky(Canvas c) {
         long up = SystemClock.uptimeMillis();
+        if (skyOn()) {
+            inkSky.draw(c, data.weather.code, skyHour(), up, 0, true);
+            // Drawer open: the same lighter (day) or darker (night) veil as over the photos.
+            float veil = tone(0.32f, 0.42f) * Ui.clamp(drawer.value);
+            if (veil > 0.002f) {
+                fill.setShader(null);
+                fill.setColor(Ui.alpha(blend(0xFFFFFFFF, 0xFF000000, night), veil));
+                c.drawRect(screen, fill);
+            }
+            return;
+        }
         float e = bgFadeAt == 0 ? 1 : fadeEase(bgFadeAt, up);
         boolean fading = bgFadeAt != 0;
         // Drawer open: the background lightens (by day) or darkens (at night), as a filter on the drawing itself.
@@ -5156,7 +5213,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      * follows the tint: no images to fill on every move.
      */
     private void easeGlass() {
-        if (bgTo != null || bgFadeAt != 0 || Build.VERSION.SDK_INT < 33) return;
+        if (bgTo != null || bgFadeAt != 0 || Build.VERSION.SDK_INT < 33 || skyOn()) return;
         if (tintGlassPx == null) tintGlassPx = new int[Backdrop.GW * Backdrop.GH];
         plainImage(neutralGlassPx, Backdrop.GW, Backdrop.GH, tintFrom);
         plainImage(tintGlassPx, Backdrop.GW, Backdrop.GH, tintTo);
@@ -5224,6 +5281,25 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private boolean picksOn() {
         return Recs.hasKey(getContext());
+    }
+
+    /** Home Settings > Wallpaper > Live sky: the ink mountains in place of the photos and the plain gradient. */
+    private boolean skyOn() {
+        return Prefs.wallpaper().equals("sky");
+    }
+
+    /**
+     * The hour the sky shows: the real one, mapped onto its fixed day with today's sunrise and sunset in your city.
+     * With the theme set to Light, Dark or Schedule, a sky on the other side of the day would put dark text on a night
+     * sky (or white on a cream one): it shows the theme's side instead, at noon or at night.
+     */
+    private float skyHour() {
+        float hour = Shaders.timeOfDay(System.currentTimeMillis(), 0) / 3_600_000f;
+        float rise = Shaders.timeOfDay(data.weather.sunrise, (long) (InkSky.SUNRISE * 3_600_000L)) / 3_600_000f;
+        float set = Shaders.timeOfDay(data.weather.sunset, (long) (InkSky.SUNSET * 3_600_000L)) / 3_600_000f;
+        float sky = InkSky.canonical(hour, rise, set);
+        if (Prefs.theme().equals("auto") || (InkSky.night(sky) >= 0.5f) == nightTarget) return sky;
+        return nightTarget ? 22.5f : 12f;
     }
 
     private void drawClock(Canvas c) {
