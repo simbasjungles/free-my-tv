@@ -1138,11 +1138,17 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("TMDB key"));
             l.add(Ui.tr("Watchmode key"));
             l.add(Ui.tr("Updates"));
+            l.add(Ui.tr("Refresh Unsplash photo"));   // last: its OK fetches one photo in the background
             return l.toArray(new String[0]);
         }
 
-        /** The Updates row: the last one, after the coins and the keys. */
+        /** The Updates row: after the coins and the keys, before the Unsplash refresh (the last row). */
         private int updatesRow() {
+            return settingLabels().length - 2;
+        }
+
+        /** The Unsplash refresh row: the last one. */
+        private int refreshRow() {
             return settingLabels().length - 1;
         }
 
@@ -1275,9 +1281,10 @@ public class SettingsActivity extends Activity {
                     : Prefs.cornerWeather() ? Ui.tr("On, with the weather") : Ui.tr("On");
             v[full(exportRow())] = "›";
             v[full(importRow())] = "›";
-            v[v.length - 3] = keyValue(Recs.key());
-            v[v.length - 2] = keyValue(Recs.watchmodeKey());
-            v[v.length - 1] = updatesValue();
+            v[v.length - 4] = keyValue(Recs.key());
+            v[v.length - 3] = keyValue(Recs.watchmodeKey());
+            v[v.length - 2] = updatesValue();
+            v[v.length - 1] = "";   // the Unsplash refresh row: OK acts, nothing to show
             return shown(v);
         }
 
@@ -1820,6 +1827,52 @@ public class SettingsActivity extends Activity {
          * OK on Updates: installs one that's ready, else checks now. Both run as jobs in the main process, as the week's
          * check does, so one process writes the state; this screen reads it in poll.
          */
+        /** The Unsplash row's status: the last result, or null (the photo's credit shows then). */
+        private String unsplashStatus;
+        private boolean unsplashBusy;
+
+        /** The Unsplash row's hint: the last result, else the photographer's credit, else what it needs. */
+        private String refreshHint() {
+            if (unsplashStatus != null) return unsplashStatus;
+            if (!UnsplashPhotos.available(getContext())) return Ui.tr("Needs an Unsplash key, sent from your computer.");
+            String[] credit = UnsplashPhotos.credit(getContext());
+            return credit == null ? Ui.tr("OK gets a random landscape photo from Unsplash.")
+                    : Ui.trf("Photo by {name} on Unsplash. OK gets another.", "name", credit[0]);
+        }
+
+        /** OK on the Unsplash row: one photo, fetched on a worker thread so the screen keeps moving. */
+        private void refreshUnsplash() {
+            Context c = getContext();
+            if (unsplashBusy) return;
+            if (!UnsplashPhotos.available(c)) {
+                unsplashStatus = Ui.tr("Needs an Unsplash key, sent from your computer.");
+                invalidate();
+                return;
+            }
+            unsplashBusy = true;
+            unsplashStatus = Ui.tr("Getting a photo from Unsplash...");
+            invalidate();
+            final String added = Ui.tr("Added a photo from Unsplash.");
+            final String none = Ui.tr("Unsplash sent no photo this time.");
+            final String failed = Ui.tr("Couldn't get a photo from Unsplash.");
+            new Thread(() -> {
+                String result;
+                try {
+                    result = UnsplashPhotos.refresh(c) ? added : none;
+                } catch (Exception e) {
+                    AppLog.w("unsplash: refresh failed: " + e.getMessage());
+                    result = failed;
+                }
+                final String shown = result;
+                final boolean ok = shown == added;
+                handler.post(() -> {
+                    unsplashBusy = false;
+                    unsplashStatus = ok ? null : shown;   // on success the hint goes back to the new photo's credit
+                    invalidate();
+                });
+            }, "unsplash-refresh").start();
+        }
+
         private void updateNow() {
             Context c = getContext();
             updates = Updates.state(c);
@@ -2761,6 +2814,7 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && from + focus == exportRow() ? Ui.tr("OK saves your choices to a file. No keys go in it.")
                     : screen == HOME_SETTINGS && from + focus == importRow() ? Ui.tr("OK restores your choices from that file.")
                     : screen == HOME_SETTINGS && (from + focus == keyRow() || from + focus == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
+                    : screen == HOME_SETTINGS && from + focus == refreshRow() ? refreshHint()
                     : screen == HOME_SETTINGS && from + focus == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
                     : Ui.tr("OK or the arrows change the value.")), LIST_X * k + 30 * k, hy, hint);
@@ -2953,6 +3007,9 @@ public class SettingsActivity extends Activity {
                 return;
             } else if (screen == HOME_SETTINGS && pickScroll + focus == updatesRow()) {
                 updateNow();
+                return;
+            } else if (screen == HOME_SETTINGS && pickScroll + focus == refreshRow()) {
+                refreshUnsplash();
                 return;
             } else if (screen == HOME_SETTINGS && (pickScroll + focus == keyRow() || pickScroll + focus == watchmodeRow())) {
                 openKeyScreen(pickScroll + focus == watchmodeRow());
