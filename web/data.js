@@ -156,6 +156,14 @@ var Prefs = (function () {
     /** Samsung: Home pressed in an app opened from here brings Free My TV back (a build with samsung_home_button, until
      * turned off on the TV; otherwise Smart Hub's Home). */
     homeReturns: function () { return pick('homeReturns', CONFIG.homeButton === true) === true; },
+    /** Home Settings > Below the shelf: what ↓ from the shelf brings up, 'drawer' (inputs, shortcuts, weather) or
+     * 'apps' (More apps: rows of the apps picked there, belowApps). For older people and low vision, as is the rest. */
+    below: function () { return pick('below', 'drawer') === 'apps' ? 'apps' : 'drawer'; },
+    belowApps: function () { return pick('belowApps', []); },
+    /** Home Settings > Thick focus frame: a thick white frame around the focused app. */
+    thickFocus: function () { return pick('thickFocus', false) === true; },
+    /** Home Settings > Top of the screen = Focused app: the shelf's focused app large at the top, not the picks. */
+    topApp: function () { return pick('topApp', false) === true; },
     /** Home Settings > Clock: '24' or '12', or 'auto' for the language's own; config.properties' clock_format until
      * it's picked on the TV. */
     clockFormat: function () {

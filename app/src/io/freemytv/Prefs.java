@@ -378,13 +378,13 @@ final class Prefs {
 
     // MARK: - Top of the home screen
 
-    static final String TOP_PICKS = "picks", TOP_CONTINUE = "continue", TOP_NONE = "none";
-    static final String[] TOP_CONTENT = {TOP_PICKS, TOP_CONTINUE, TOP_NONE};
+    static final String TOP_PICKS = "picks", TOP_CONTINUE = "continue", TOP_NONE = "none", TOP_APP = "app";
+    static final String[] TOP_CONTENT = {TOP_PICKS, TOP_CONTINUE, TOP_NONE, TOP_APP};
 
     /** What the cards under the title show: the recommendations (TMDB), what you were watching in your apps, or nothing. */
     static String topContent() {
         String v = sp().getString("topContent", TOP_PICKS);
-        return v.equals(TOP_CONTINUE) || v.equals(TOP_NONE) ? v : TOP_PICKS;
+        return v.equals(TOP_CONTINUE) || v.equals(TOP_NONE) || v.equals(TOP_APP) ? v : TOP_PICKS;
     }
 
     static void setTopContent(String v) { put("topContent", v); }
@@ -423,6 +423,32 @@ final class Prefs {
     static String liveButton() { return sp().getString("liveButton", ""); }
 
     static void setLiveButton(String inputId) { put("liveButton", inputId); }
+
+    static final String BELOW_DRAWER = "drawer", BELOW_APPS = "apps";
+
+    /**
+     * Home Settings > Below the shelf: what ▼ from the shelf brings up, the drawer (inputs, shortcuts, widgets) or rows
+     * of the apps picked there (More apps). Fire TV starts on More apps: a stick has no inputs of its own.
+     */
+    static String below() {
+        String v = sp().getString("below", HomeMode.AMAZON ? BELOW_APPS : BELOW_DRAWER);
+        return BELOW_APPS.equals(v) ? BELOW_APPS : BELOW_DRAWER;
+    }
+
+    static void setBelow(String v) { put("below", v); }
+
+    /** Home Settings > Thick focus frame: the focused app of the shelf and of More apps gets a thick white frame. */
+    static boolean thickFocus() { return sp().getBoolean("thickFocus", false); }
+    static void setThickFocus(boolean on) { put("thickFocus", on); }
+
+    /** The apps of More apps (Below the shelf), in order; none until some are picked. */
+    static List<String> belowApps() {
+        List<String> out = new ArrayList<>();
+        for (String p : sp().getString("belowApps", "").split(",")) if (!p.isEmpty()) out.add(p);
+        return out;
+    }
+
+    static void setBelowApps(List<String> packages) { put("belowApps", String.join(",", packages)); }
 
     // MARK: - Widgets and coins
 

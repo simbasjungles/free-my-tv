@@ -185,6 +185,8 @@ public class SettingsActivity extends Activity {
         private final List<String> shelfOrder = new ArrayList<>();
         private boolean editingTop;
         private boolean editingInputs;   // the editor edits the drawer's inputs instead of the shelf or top buttons
+        /** The same editor for More apps (Home Settings > Below the shelf): no order row, no limit. */
+        private boolean editingBelow;
         /** The shelf editor's first row: the order set here or the last one opened first (Prefs.shelfRecent). */
         private static final String ORDER_ROW = "#order";
         private int pickFor, pickCurrent, pickScroll;   // pickFor: the remote button (index + 1)
@@ -410,6 +412,10 @@ public class SettingsActivity extends Activity {
                     if (editingInputs) {
                         return app[1] + ", " + (place >= 0 ? Ui.trf("in the inputs, place {n}", "n", place + 1)
                                 : Ui.tr("not in the inputs"));
+                    }
+                    if (editingBelow) {
+                        return app[1] + ", " + (place >= 0 ? Ui.trf("in More apps, place {n}", "n", place + 1)
+                                : Ui.tr("not in More apps"));
                     }
                     return app[1] + ", " + (place >= 0 ? Ui.trf("on the shelf, place {n}", "n", place + 1)
                             : Ui.tr("not on the shelf"));
@@ -1010,6 +1016,8 @@ public class SettingsActivity extends Activity {
                                 pickScroll = 0;   // the Picks screen has a few rows
                                 focus = 1;
                                 screen = PICKS;
+                            } else if (screen == SHELF_EDIT && editingBelow) {
+                                showSettingsRow(shownRow(BELOW_ROW));
                             } else if (screen == WATCH_APPS) {
                                 showSettingsRow(shownRow(WATCH_ROW));
                             } else {
@@ -1036,7 +1044,7 @@ public class SettingsActivity extends Activity {
         /** Home Settings: language, temperature, theme, its two times (only with the Schedule theme), background blur,
          *  clock, my photos, sounds, top of the screen, picks, Continue Watching's apps, watch from the screensaver,
          *  Android apps, folders in All Apps, status icons, Bluetooth audio, Recent Apps, at power-on, Live TV button,
-         *  burn-in protection, weather, city, forecast, now playing, Home Assistant (only on builds with its address),
+         *  burn-in protection, below the shelf, thick focus frame, weather, city, forecast, now playing, Home Assistant (only on builds with its address),
          *  quotes, one row per coin, then the small clock, export and import settings, the TMDB and Watchmode keys and
          *  updates (the last row). These are the full list's numbers: `full` and `shownRow` convert from and to the
          *  rows on screen (the rows after the coins are counted from the end of the list on screen: smallClockRow,
@@ -1044,8 +1052,9 @@ public class SettingsActivity extends Activity {
         private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
                 SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
                 FOLDERS_ROW = 14, STATUS_ICONS_ROW = 15, BLUETOOTH_ROW = 16, RECENTS_ROW = 17, POWER_ON_ROW = 18,
-                LIVE_BUTTON_ROW = 19, BURN_IN_ROW = 20, WEATHER_ROW = 21, CITY_ROW = 22, FORECAST_ROW = 23, PLAYING_ROW = 24,
-                HOME_ROW = Config.HOME_ASSISTANT ? 25 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 26 : 25, COIN_ROWS = QUOTES_ROW + 1;
+                LIVE_BUTTON_ROW = 19, BURN_IN_ROW = 20, BELOW_ROW = 21, FOCUS_ROW = 22, WEATHER_ROW = 23, CITY_ROW = 24,
+                FORECAST_ROW = 25, PLAYING_ROW = 26, HOME_ROW = Config.HOME_ASSISTANT ? 27 : -1,
+                QUOTES_ROW = Config.HOME_ASSISTANT ? 28 : 27, COIN_ROWS = QUOTES_ROW + 1;
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1122,6 +1131,8 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("At power-on"));
             l.add(Ui.tr("Live TV button"));
             l.add(Ui.tr("Burn-in protection"));
+            l.add(Ui.tr("Below the shelf"));
+            l.add(Ui.tr("Thick focus frame"));
             l.add(Ui.tr("Weather widget"));
             l.add(Ui.tr("City"));
             l.add(Ui.tr("Forecast"));
@@ -1246,6 +1257,7 @@ public class SettingsActivity extends Activity {
             String top = Prefs.topContent();
             v[TOP_ROW] = top.equals(Prefs.TOP_CONTINUE) ? Ui.tr("Continue Watching")
                     : top.equals(Prefs.TOP_NONE) ? Ui.tr("Clock")
+                    : top.equals(Prefs.TOP_APP) ? Ui.tr("Focused app")
                     : Ui.tr("Picks");
             v[WATCH_ROW] = watchCount();
             String rec = Prefs.recents();
@@ -1253,6 +1265,8 @@ public class SettingsActivity extends Activity {
             String power = Prefs.powerOn();
             v[POWER_ON_ROW] = power.equals("home") ? Ui.tr("power|Home screen") : power.equals("live") ? liveButtonValue() : Ui.tr("TV's choice");
             v[LIVE_BUTTON_ROW] = liveButtonValue();
+            v[BELOW_ROW] = Prefs.BELOW_APPS.equals(Prefs.below()) ? Ui.tr("More apps") : Ui.tr("below|Drawer");
+            v[FOCUS_ROW] = onOff(Prefs.thickFocus());
             v[ANDROID_APPS_ROW] = onOff(Prefs.androidApps());
             v[FOLDERS_ROW] = onOff(Prefs.appFolders());
             v[STATUS_ICONS_ROW] = onOff(Prefs.statusIcons());
@@ -1748,6 +1762,10 @@ public class SettingsActivity extends Activity {
                     Prefs.setLiveButton(ids.get((at + dir + ids.size()) % ids.size()));
                     return;   // nothing the weather or the prices depend on
                 }
+                case BELOW_ROW:
+                    Prefs.setBelow(Prefs.BELOW_APPS.equals(Prefs.below()) ? Prefs.BELOW_DRAWER : Prefs.BELOW_APPS);
+                    break;
+                case FOCUS_ROW: Prefs.setThickFocus(!Prefs.thickFocus()); break;
                 case ANDROID_APPS_ROW: Prefs.setAndroidApps(!Prefs.androidApps()); break;
                 case BURN_IN_ROW:
                     Prefs.setBurnIn(!Prefs.burnIn());
@@ -2435,9 +2453,26 @@ public class SettingsActivity extends Activity {
 
         // MARK: - Shelf editor
 
+        /** OK on Below the shelf: which apps More apps holds, and their order (the shelf's candidates). */
+        private void openBelowEditor() {
+            editingTop = false;
+            editingInputs = false;
+            editingBelow = true;
+            shelfOrder.clear();
+            PackageManager pm = getContext().getPackageManager();
+            for (String pkg : Prefs.belowApps()) if (HomeApps.launchIntent(pm, pkg) != null) shelfOrder.add(pkg);
+            List<String[]> apps = new ArrayList<>();   // apps only: the shelf's inputs have the drawer
+            for (String[] cand : HomeApps.shelfCandidates(getContext())) if (HomeApps.launchIntent(pm, cand[0]) != null) apps.add(cand);
+            rebuildShelfRows(apps);
+            pickScroll = 0;
+            focus = 0;
+            screen = SHELF_EDIT;
+        }
+
         private void openShelfEditor(boolean top) {
             editingTop = top;
             editingInputs = false;
+            editingBelow = false;
             shelfOrder.clear();
             if (top) {
                 shelfOrder.addAll(HomeApps.topButtonKeys());
@@ -2459,6 +2494,7 @@ public class SettingsActivity extends Activity {
 
         private void openInputsEditor() {
             editingTop = false;
+            editingBelow = false;
             editingInputs = true;
             shelfOrder.clear();
             for (HomeApps.Item it : HomeApps.orderedInputs(getContext())) shelfOrder.add(it.key);
@@ -2471,7 +2507,7 @@ public class SettingsActivity extends Activity {
         /** The order row (shelf only), then selected apps, in shelf order, then the rest in the order they came. */
         private void rebuildShelfRows(List<String[]> candidates) {
             shelfRows.clear();
-            if (!editingTop && !editingInputs) shelfRows.add(new String[] {ORDER_ROW, Ui.tr("Shelf order")});
+            if (!editingTop && !editingInputs && !editingBelow) shelfRows.add(new String[] {ORDER_ROW, Ui.tr("Shelf order")});
             for (String pkg : shelfOrder) {
                 for (String[] cand : candidates) if (cand[0].equals(pkg)) { shelfRows.add(cand); break; }
             }
@@ -2482,7 +2518,7 @@ public class SettingsActivity extends Activity {
 
         /** The shelf puts the last app opened first, so the places set here don't apply (and can't be changed). */
         private boolean shelfOrderLocked() {
-            return !editingTop && !editingInputs && Prefs.shelfRecent();
+            return !editingTop && !editingInputs && !editingBelow && Prefs.shelfRecent();
         }
 
         /** "My order" deletes the list of apps opened: nothing is kept while the shelf doesn't use it. */
@@ -2510,6 +2546,7 @@ public class SettingsActivity extends Activity {
             }
             if (editingTop) Prefs.setTopButtons(shelfOrder);
             else if (editingInputs) saveInputsOrder();
+            else if (editingBelow) Prefs.setBelowApps(shelfOrder);
             else Prefs.setShelf(shelfOrder);
         }
 
@@ -2534,7 +2571,7 @@ public class SettingsActivity extends Activity {
                 return;
             }
             if (shelfOrder.contains(pkg)) shelfOrder.remove(pkg);
-            else if (editingTop || editingInputs || shelfOrder.size() < HomeApps.maxShelf(getContext())) shelfOrder.add(pkg);
+            else if (editingTop || editingInputs || editingBelow || shelfOrder.size() < HomeApps.maxShelf(getContext())) shelfOrder.add(pkg);
             else return;
             refreshShelfRows(pkg);
         }
@@ -2557,7 +2594,7 @@ public class SettingsActivity extends Activity {
 
         private void drawShelfEditor(Canvas c) {
             Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
-            c.drawText(editingTop ? Ui.tr("Top Buttons") : editingInputs ? Ui.tr("Inputs") : Ui.tr("Shelf"),
+            c.drawText(editingTop ? Ui.tr("Top Buttons") : editingInputs ? Ui.tr("Inputs") : editingBelow ? Ui.tr("More apps") : Ui.tr("Shelf"),
                     LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
             int rows = rowCount();
             boolean locked = shelfOrderLocked();
@@ -2594,10 +2631,10 @@ public class SettingsActivity extends Activity {
             }
             Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
             float hy = (LIST_TOP + 20 + rows * (LIST_ROW_H + LIST_ROW_GAP) + 36) * k;
-            if (!editingTop && !editingInputs && HomeApps.lowRam(getContext())) {
+            if (!editingTop && !editingInputs && !editingBelow && HomeApps.lowRam(getContext())) {
                 c.drawText(Ui.tr("This TV has little memory, so the shelf holds fewer apps."), LIST_X * k + 30 * k, hy + 38 * k, hint);
             }
-            int max = HomeApps.maxShelf(getContext());
+            int max = editingBelow ? Integer.MAX_VALUE : HomeApps.maxShelf(getContext());
             c.drawText(editingTop ? Ui.tr("OK adds or removes a button. ← → change the order.")
                     : editingInputs ? Ui.tr("OK shows or hides an input. ← → change the order.")
                     : locked && max == Integer.MAX_VALUE ? Ui.tr("OK adds or removes an app. The last one opened comes first.")
@@ -2929,6 +2966,8 @@ public class SettingsActivity extends Activity {
                 toggleWatchApp();
                 invalidate();
                 return;
+            } else if (screen == HOME_SETTINGS && full(pickScroll + focus) == BELOW_ROW) {
+                openBelowEditor();
             } else if (screen == HOME_SETTINGS && full(pickScroll + focus) == WATCH_ROW) {
                 if (watchLocked()) return;
                 openWatchApps();
