@@ -504,6 +504,14 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   place: the folder's time moves, so `Photos.files()` reads it again in the screensaver's own process too (Android 11
   to 12L). A name that's no longer a file counts for nothing. The home screen shows a photo only where its top is the
   clock (*Clock*, or the picks without a TMDB key: `Photos.homeShows`), and `Photos.backdrop` drops a build that's no longer the one wanted.
+- *Import photos* (the first button of My Photos' row, `PhotoPage`): after an explanation and OK, a page on the TV for
+  the phone, behind a QR code, as `KeyPage`'s: plain HTTP on `KeyPage.lanAddress` only, a port the system picks, a random
+  token in the path, open only while the code shows (the screen's `onStop` finishes it, and `onDestroy` closes the page)
+  and 30 minutes at most. The page (in the TV's language) has the phone shrink each photo to 2400 px JPEG with a canvas
+  and POST it; the TV takes JPEG only (FF D8 first), 20 MB at most, three requests at a time, and refuses one past
+  `Photos.MAX` counting those still waiting. Each is written hidden (`.phone-….part`) into `Photos.privateInbox`, named
+  `phone-….jpg` once whole, and imported at once as `tools/photos.py`'s are (never made room for by Immich's).
+  Nothing may escape its threads (`:home`'s watchdog). It talks to nothing outside the home network.
 - Plain HTTP only to the user's own network: `build.sh` reads every server setting with `lan_server <key>` (now
   `immich_server`), which refuses an `http://` address that isn't private (10/8, 172.16/12, 192.168/16, `.local`,
   `.lan`, `.home.arpa`, a one-word name) and lists its host in the generated `network_security_config.xml`, the one

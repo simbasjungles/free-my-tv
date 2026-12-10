@@ -32,7 +32,7 @@ Open source. Built with Claude Code. One button to undo.
 - **Burn-in protection** (Google TV and Android TV). *Home Settings* → *Burn-in protection* makes the home screen's clock, cards and icons, and Free My TV's settings, shift a few pixels every minute and a half, so they don't leave a ghost on OLED and plasma TVs. The background stays. Off until you turn it on.
 - **A screensaver to match.** Full-screen photos of the picks with a big glass clock. On LG and Samsung, *Home Settings* → *Screensaver* can make it a large clock with the weather instead, drifting slowly so it doesn't burn into OLED screens. Optionally (*Watch from the screensaver*, in Home Settings), OK opens the title on screen in its app, and any other button just closes it.
 - **Dimming for a dark room** (LG and Samsung). *Home Settings* → *Dim* darkens Free My TV's own screens, not the apps you open: low, medium, high, or automatic (medium from 22:00 to 07:00). Off until you pick it.
-- **Your own photos** (Google TV and Android TV). Send them from your computer (up to 100): the screensaver shows them, and without picks one is the home screen's background each hour. *Home Settings* → *My Photos* opens them all: their order, how long each one shows, which stay out of the screensaver and which one stays behind the home screen.
+- **Your own photos** (Google TV and Android TV). Send them from your phone with a QR code, or from your computer (up to 100): the screensaver shows them, and without picks one is the home screen's background each hour. *Home Settings* → *My Photos* opens them all: their order, how long each one shows, which stay out of the screensaver and which one stays behind the home screen.
 - **Fast.** 60 fps, every frame in 16.6 ms, on the TV's own chip. The home screen uses 96 MB of memory instead of 242 MB (−60%).<br><sub>Measured on a 98″ TCL Google TV running Android 14.</sub>
 - **Set up on the TV.** Language, your city, temperature, theme, how many picks and which streaming services they come from, the weather and prices cards, the forecast's hours or days, which coins, and the apps on the shelf, in Free My TV's own settings.
 - **Safe.** No root. Nothing is uninstalled. One button brings back the factory home screen.
@@ -240,7 +240,9 @@ Then turn on *Home Settings* → *Home Assistant* on the TV: it starts off. A gr
 
 ### Your own photos (optional)
 
-On Google TV and Android TV, with the TV connected over adb (see *Install*), send photos or whole folders from your computer:
+On Google TV and Android TV, from your phone: *Home Settings* → *My Photos* → OK → *Import photos*. After OK, the TV shows a QR code; scan it with your phone's camera, choose the photos and send them. The phone has to be on the TV's Wi-Fi: the code opens a small page on the TV itself (plain HTTP on the TV's address on your home network, with a random address that only that code carries), nothing goes through the internet, and the page closes when you leave that screen, or after 30 minutes. The phone makes each photo smaller first (2400 pixels at most on its long side, as JPEG, upright, without its location and other tags) and sends them one at a time; a tick shows on each one that arrived.
+
+Or, with the TV connected over adb (see *Install*), send photos or whole folders from your computer:
 
 ```bash
 python3 tools/photos.py <TV IP> beach.jpg hills.jpg Holidays/
