@@ -27,7 +27,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * The screensaver, in the same style as the home screen:
@@ -48,8 +47,11 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     private long showMs = SHOW_MS;
     private final java.util.Random random = new java.util.Random();
     private static final float ZOOM = 0.1f;
-    /** Photos 10% larger than the screen (the zoom goes up to 1.1 without upscaling). */
-    private static final int PW = 2112, PH = 1188;
+    /**
+     * Photos 10% larger than the screen (the zoom goes up to 1.1 without upscaling), at the UI's size: a TV that draws
+     * its UI at 720p gets 1408×792, under half the memory, for the same picture.
+     */
+    private static final int PW = Backdrop.ui(2112), PH = Backdrop.ui(1188);
     private static final float MARGIN = 80, RIGHT = 1840, TITLE_W = 900, META_BASE = 1008;
     private static final float DATE_BASE = 92, CLOCK_TOP = 120, CLOCK_SIZE = 200, QUOTES_GAP = 52;
     private static final double DRIFT_PERIOD_S = 600;
@@ -115,7 +117,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF barRect = new RectF();
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private ExecutorService worker = Executors.newSingleThreadExecutor();
+    private ExecutorService worker = Background.single("screensaver");
     private final Recording content = Recording.create("clock");     // without photos: the clock over the aurora
     private final Recording chrome = Recording.create("corner");     // date, weather, prices and the clock's shadow
     private final float timeOffset = (float) (Math.random() * 300);
@@ -183,7 +185,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     void start() {
         if (running) return;
         running = true;
-        if (worker.isShutdown()) worker = Executors.newSingleThreadExecutor();
+        if (worker.isShutdown()) worker = Background.single("screensaver");
         startedAt = clock();
         lastFrame = 0;
         failed.clear();

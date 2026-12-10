@@ -69,7 +69,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
@@ -119,7 +118,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private static final float SHADOW_BLUR = 26, DEEP_BLUR = 30;
     private static final int SKY = 0, HERO = 1, STATUS = 2, PLATTER = 3, TILES = 4, DRAWER = 5, SHEET = 6, TOAST = 7, MENU = 8, RECENT = 9;
     private static final int Z_STATUS = 0, Z_HERO = 1, Z_SHELF = 2, Z_DRAWER = 3;
-    private static final ExecutorService LOADER = Executors.newSingleThreadExecutor();
+    private static final ExecutorService LOADER = Background.single("home-lists");
     // Light design (the L_ constants): title, tab bar, three recommendation cards and the shelf.
     // The tab bar is a 68 px capsule; the cards sit on the 5-column grid (the wide one spans 3).
     private static final float L_TITLE_BASE = 130, L_TABBAR_TOP = 158, L_TABBAR_H = 68, L_CARDS_TOP = 262, L_CARD_H = 442;
@@ -773,9 +772,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         updatePalette();
         // First time: right away (a cold start opens with the apps already there); missing logos come from reload().
         setShelf(HomeApps.shelf(a, false));
-        setStatusItems(statusList(a));
+        // The corner capsule isn't drawn and the drawer starts closed: both lists (the TV's inputs, read twice, 100 to
+        // 400 ms on a TV) come with the first resume's reload, off this thread. A drawer opened before that reads its
+        // own list then (drawerReady).
         HomeApps.whenCvteArrives(askReload);   // #577: the CVTE sources arrive after this first draw
-        setDrawerItems(drawerList(a));
         cvteGenDrawn = HomeApps.cvteGeneration();
     }
 
@@ -2216,7 +2216,20 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return list;
     }
 
+    /** The drawer's list has been read at least once (the first reload brings it). */
+    private boolean drawerRead;
+
+    /**
+     * Whether the drawer has anything to show: opened before the first reload brought its list (a cold start), the
+     * list is read here, on this thread, as the start used to.
+     */
+    private boolean drawerReady() {
+        if (!drawerRead) setDrawerItems(drawerList(getContext()));
+        return !drawerItems.isEmpty();
+    }
+
     private void setDrawerItems(List<HomeApps.Item> list) {
+        drawerRead = true;
         String focusKey = drawerIndex >= 0 && drawerIndex < drawerItems.size() ? drawerItems.get(drawerIndex).key : null;
         int inputs = 0;
         while (inputs < list.size() && (list.get(inputs).kind == HomeApps.INPUT || list.get(inputs).kind == HomeApps.LIVE_TV)) inputs++;
@@ -2286,7 +2299,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private void openDrawer() {
-        if (drawerItems.isEmpty()) return;
+        if (!drawerReady()) return;
         drawerOpen = true;
         drawer.target = 1;
         zone = Z_DRAWER;
@@ -3466,7 +3479,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                         return;
                     }
                 } else {
-                    if (drawerItems.isEmpty()) return;
+                    if (!drawerReady()) return;
                     openDrawer();
                 }
                 break;

@@ -20,7 +20,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Your own photos. A computer puts them in the app's external files folder (tools/photos.py: adb push to
@@ -309,7 +308,7 @@ final class Photos {
 
     // MARK: - The home screen's background
 
-    private static final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private static final ExecutorService worker = Background.single("photos");
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static File built, building;
     private static boolean builtSharp, buildingSharp;   // Background blur off when it was (Backdrop.SHARP)
@@ -350,15 +349,15 @@ final class Photos {
                 long t0 = android.os.SystemClock.uptimeMillis();
                 try {
                     try {
-                        Bitmap src = BitmapFactory.decodeFile(want.getPath());
+                        Bitmap src = Backdrop.decodeForScreen(want);
                         if (src != null) b = Backdrop.own(src, sharp);
                     } catch (OutOfMemoryError e) {   // no room for the whole photo: the soft one
                         if (!sharp) throw e;
-                        Bitmap src = BitmapFactory.decodeFile(want.getPath());
+                        Bitmap src = Backdrop.decodeForScreen(want);
                         if (src != null) b = Backdrop.own(src, false);
                     }
                     AppLog.w("photos: background " + want.getName() + " ready in " + (android.os.SystemClock.uptimeMillis() - t0) + " ms");
-                } catch (RuntimeException | OutOfMemoryError e) {
+                } catch (IOException | RuntimeException | OutOfMemoryError e) {
                     AppLog.w("photos: background from " + want.getName() + ": " + e.getMessage());
                 }
                 List<Runnable> tell;

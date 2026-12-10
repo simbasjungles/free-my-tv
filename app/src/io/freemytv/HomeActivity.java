@@ -55,6 +55,8 @@ public class HomeActivity extends Activity {
             setContentView(t);
             return;
         }
+        // Your photo behind the clock takes a moment to build: it starts now, beside the fonts and the screen's lists.
+        if (Photos.homeShows(this) && Photos.homeOn(this)) Photos.backdrop(this, null);
         Ui.init(this);
         home = new HomeView(this);
         setContentView(home);

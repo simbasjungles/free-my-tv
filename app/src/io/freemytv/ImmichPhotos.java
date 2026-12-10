@@ -19,7 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * My Photos from an Immich server (immich_server in config.properties, its key sent to each TV by tools/send_key.py
@@ -44,7 +43,7 @@ final class ImmichPhotos {
     /** Originals bigger than this (RAW, TIFF exports…) come as Immich's preview instead. */
     private static final long MAX_ORIGINAL = 25L << 20;
 
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private static final ExecutorService WORKER = Background.single("immich");
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile boolean running;
 

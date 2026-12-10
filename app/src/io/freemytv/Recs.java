@@ -35,7 +35,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Home screen picks ("This morning / afternoon / tonight"): what's trending this week plus recent releases, only from
@@ -206,7 +205,7 @@ final class Recs {
 
     private final Context context;
     private final SharedPreferences cache;
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService io = Background.single("picks");
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<Listener> listeners = new ArrayList<>();
     private final Map<String, Poster> posters = new LinkedHashMap<>();   // narrow-card portraits, same keys as images
@@ -619,7 +618,7 @@ final class Recs {
         });
     }
 
-    private final ExecutorService sharpIo = Executors.newSingleThreadExecutor();   // not behind the lists' downloads
+    private final ExecutorService sharpIo = Background.single("sharp");   // not behind the lists' downloads
     private final java.util.ArrayDeque<Backdrop> sharpened = new java.util.ArrayDeque<>();   // the newest last
     private Backdrop sharpWant;
 

@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * The apps last opened from Free My TV (the shelf, All Apps, the picks, Continue Watching, the screensaver), newest
@@ -26,7 +25,7 @@ final class Recent {
 
     private static final String FILE = "recent-apps";
     private static final int MAX = 40;
-    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor();
+    private static final ExecutorService WRITER = Background.single("recent");
     // As last read or written, under the lock; `known` is the same for the UI thread, which never waits on the file.
     private static List<String> keys;
     private static long stamp, size;   // the file's lastModified() and length() then
