@@ -572,6 +572,11 @@ final class HomeApps {
         return items;
     }
 
+    /** All HDMI ports, including disconnected ones, for settings that must remember a port. */
+    static List<Item> hdmiInputs(Context c) {
+        return inputs(c, true);
+    }
+
     /** The drawer's inputs in the person's order (Settings > Inputs): the saved order first, an input the TV no
      *  longer lists keeping its place, then the ones never ordered in the TV's order; the hidden ones stay out. */
     static List<Item> orderedInputs(Context c) {
@@ -1009,6 +1014,21 @@ final class HomeApps {
     /** Opens the item with the system zoom transition growing out of the card (the app starts opening right away). */
     static boolean open(Activity a, Item it, View from, int x, int y, int w, int h) {
         return open(a, it, ActivityOptions.makeScaleUpAnimation(from, x, y, Math.max(w, 1), Math.max(h, 1)).toBundle());
+    }
+
+    /**
+     * Opens an HDMI input from what the setting keeps (its id, and the port's number where the TV gave one), without
+     * asking TvInputManager: it takes seconds to answer while the TV is still starting, and the standard passthrough
+     * request needs nothing else. Returns false where only the list knows the way (Fire TV, Xiaomi).
+     */
+    static boolean openInput(Context c, String id, String number) {
+        if (HomeMode.AMAZON || xiaomiInputs(c)) return false;
+        Item it = new Item();
+        it.kind = INPUT;
+        it.inputId = id;
+        it.number = number.isEmpty() ? "1" : number;
+        it.label = "HDMI " + it.number;
+        return open(c, it, null);
     }
 
     /** Opens the item; `options` for the transition, or null (the screensaver has no card to grow out of). */

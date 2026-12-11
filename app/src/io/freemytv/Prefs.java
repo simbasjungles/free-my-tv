@@ -414,10 +414,30 @@ final class Prefs {
 
     static String powerOn() {
         String v = sp().getString("powerOn", "tv");
-        return v.equals("home") || v.equals("live") ? v : "tv";
+        return v.equals("home") || v.equals("live") || v.startsWith("input:") ? v : "tv";
     }
 
     static void setPowerOn(String v) { put("powerOn", v); }
+
+    static boolean powerOnWake() { return sp().getBoolean("powerOnWake", false); }
+
+    static void setPowerOnWake(boolean on) { put("powerOnWake", on); }
+
+    /** The selected HDMI in Home Settings > At power-on, or null when the choice is not an HDMI. */
+    static String powerOnInput() {
+        String v = powerOn();
+        if (!v.startsWith("input:")) return null;
+        int bar = v.indexOf('|', 6);
+        return bar < 0 ? v.substring(6) : v.substring(6, bar);
+    }
+
+    /** The selected HDMI port number, retained so opening can happen before TvInputManager is ready. */
+    static String powerOnInputNumber() {
+        String v = powerOn();
+        if (!v.startsWith("input:")) return "";
+        int bar = v.indexOf('|', 6);
+        return bar < 0 ? "" : v.substring(bar + 1);
+    }
 
     /** Home Settings > Live TV button: the TV input (its id) the Live TV button opens instead, or "" for Live TV. */
     static String liveButton() { return sp().getString("liveButton", ""); }

@@ -1,7 +1,9 @@
 package io.freemytv;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -62,10 +64,22 @@ public class HomeActivity extends Activity {
         if (wantsAllApps(getIntent())) home.showAllApps();
         else if (getIntent().getBooleanExtra(EXTRA_INPUTS, false)) home.showInputs();
         // At power-on "Live TV" (#346): the first time the home screen comes up after a full start, in Free My TV mode.
-        if (HomeMode.noteHomeShown(this) && SystemClock.elapsedRealtime() < 240_000 && "live".equals(Prefs.powerOn())) {
+        boolean firstStart = HomeMode.noteHomeShown(this) && SystemClock.elapsedRealtime() < 240_000;
+        if (firstStart && Prefs.powerOnInput() != null) {
+            org.json.JSONObject s = HomeMode.state(this);
+            powerOnInputWaits = HomeMode.FREE.equals(s.optString("mode")) && !s.optBoolean("homeReverted");
+            if (powerOnInputWaits) startPowerOnInput();
+        } else if (firstStart && "live".equals(Prefs.powerOn())) {
             org.json.JSONObject s = HomeMode.state(this);
             liveWaits = HomeMode.FREE.equals(s.optString("mode")) && !s.optBoolean("homeReverted");
             if (liveWaits) startPowerOnLive();
+        }
+        if (Prefs.powerOnWake() && Prefs.powerOnInput() != null) {
+            IntentFilter f = new IntentFilter();
+            f.addAction(Intent.ACTION_SCREEN_OFF);
+            f.addAction(Intent.ACTION_SCREEN_ON);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenCallback, f, android.content.Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(screenCallback, f);
         }
     }
 
@@ -74,7 +88,49 @@ public class HomeActivity extends Activity {
      * TV that starts in standby after a power cut, as Android's quiescent boot does, #489): the 10 s start again when
      * the screen comes on with the home screen in front. Volatile: cec_wake's thread reads them.
      */
-    private volatile boolean resumed, liveWaits, liveDark;
+    private volatile boolean resumed, liveWaits, liveDark, powerOnInputWaits;
+    private boolean screenOff;
+    private long ignoreWakeKeyUntil;
+
+    private final BroadcastReceiver screenCallback = new BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent intent) {
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                screenOff = true;
+                if (home != null) home.removeCallbacks(powerOnInput);
+            } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction()) && screenOff) {
+                screenOff = false;
+                if (resumed && home != null) {
+                    powerOnInputWaits = true;
+                    ignoreWakeKeyUntil = SystemClock.uptimeMillis() + 700;
+                    home.postDelayed(powerOnInput, 300);
+                }
+            }
+        }
+    };
+
+    /** A selected HDMI follows the same cancellable ten-second start window as Live TV. */
+    private final Runnable powerOnInput = () -> {
+        if (!powerOnInputWaits || !resumed) return;
+        powerOnInputWaits = false;
+        hideSplash();
+        String id = Prefs.powerOnInput();
+        if (id != null) {
+            AppLog.w("at power-on: HDMI " + Prefs.powerOnInputNumber());
+            if (!HomeApps.openInput(this, id, Prefs.powerOnInputNumber())) {
+                for (HomeApps.Item it : HomeApps.hdmiInputs(this)) {
+                    if (id.equals(it.inputId)) {
+                        HomeApps.open(this, it, null);
+                        break;
+                    }
+                }
+            }
+        }
+    };
+
+    private void startPowerOnInput() {
+        showSplash();
+        if (home != null) home.postDelayed(powerOnInput, 10_000);
+    }
 
     /** Live TV, unless a key came first or something else is in front by then. */
     private final Runnable powerOnLive = () -> {
@@ -133,7 +189,11 @@ public class HomeActivity extends Activity {
 
     private void showSplash() {
         if (splash != null) return;
-        HomeApps.Item target = HomeApps.liveButton(this);
+        HomeApps.Item target = Prefs.powerOnInput() != null
+                ? new HomeApps.Item() : HomeApps.liveButton(this);
+        if (Prefs.powerOnInput() != null) {
+            target.label = "HDMI " + Prefs.powerOnInputNumber();
+        }
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
@@ -189,6 +249,14 @@ public class HomeActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        if (powerOnInputWaits) {
+            PowerManager power = getSystemService(PowerManager.class);
+            if (power == null || power.isInteractive()) {
+                powerOnInputWaits = false;
+                if (home != null) home.removeCallbacks(powerOnInput);
+                hideSplash();
+            }
+        }
         if (liveWaits) {   // the screen going off, not another screen coming to the front
             PowerManager power = getSystemService(PowerManager.class);
             liveDark = power != null && !power.isInteractive();
@@ -226,8 +294,11 @@ public class HomeActivity extends Activity {
     private static final long TWICE_MS = 700;
 
     @Override protected void onDestroy() {
+        try { unregisterReceiver(screenCallback); } catch (RuntimeException ignored) {
+        }
         if (home != null) {
             home.removeCallbacks(powerOnLive);
+            home.removeCallbacks(powerOnInput);
             home.destroy();
         }
         super.onDestroy();
@@ -247,6 +318,15 @@ public class HomeActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (powerOnInputWaits && SystemClock.uptimeMillis() < ignoreWakeKeyUntil) {
+            return super.dispatchKeyEvent(event);
+        }
+        if (powerOnInputWaits) {
+            powerOnInputWaits = false;
+            if (home != null) home.removeCallbacks(powerOnInput);
+            hideSplash();
+            AppLog.w("at power-on: a key came first, no HDMI");
+        }
         if (liveWaits) {
             liveWaits = liveDark = false;
             hideSplash();

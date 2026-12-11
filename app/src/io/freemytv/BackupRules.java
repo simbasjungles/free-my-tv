@@ -17,7 +17,7 @@ final class BackupRules {
 
     static final List<String> BOOLEANS = Collections.unmodifiableList(Arrays.asList("hideAnimation", "statusicons",
             "sounds", "saverWatch", "weather", "quotes", "photos", "androidapps", "shelfRecent", "sleepShown",
-            "cornerclock", "cornerweather", "burnin", "bluetoothaudio", "appFolders"));
+            "cornerclock", "cornerweather", "burnin", "bluetoothaudio", "appFolders", "powerOnWake"));
     /** Comma lists (shelf, top buttons, inputs, services): not set in Home Settings until the person changes them. */
     static final List<String> LISTS = Collections.unmodifiableList(Arrays.asList("servicesOff", "servicesOn", "shelf",
             "topButtons", "inputsOrder", "inputsHidden"));
@@ -64,7 +64,7 @@ final class BackupRules {
             case "clock": return one(value, "auto", "24", "12");
             case "topContent": return one(value, "picks", "continue", "none");
             case "recents": return one(value, "off", "drawer", "home");
-            case "powerOn": return one(value, "tv", "home", "live");
+            case "powerOn": return powerOn(value);
             case "forecast": return one(value, "hours", "days");
             case "cards": return value instanceof Integer && (Integer) value >= 3 && (Integer) value <= maxCards;
             case "sleepPlace": return value instanceof Integer && (Integer) value >= 0 && (Integer) value < places;
@@ -74,6 +74,13 @@ final class BackupRules {
 
     private static boolean one(Object value, String... allowed) {
         return value instanceof String && Arrays.asList(allowed).contains(value);
+    }
+
+    private static boolean powerOn(Object value) {
+        if (!(value instanceof String)) return false;
+        String s = (String) value;
+        if (one(s, "tv", "home", "live")) return true;
+        return s.matches("input:[A-Za-z0-9_./:-]+\\|[1-9][0-9]*");
     }
 
     private static boolean degrees(String s, double limit) {
