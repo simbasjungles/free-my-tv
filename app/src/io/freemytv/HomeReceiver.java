@@ -24,6 +24,8 @@ public class HomeReceiver extends BroadcastReceiver {
         } else if (SleepTimer.ACTION.equals(action)) {
             long setAt = intent.getLongExtra("setAt", 0);
             later(() -> SleepTimer.fire(context, setAt));   // ADB is network
+        } else if (ProjectorIdle.ACTION.equals(action)) {
+            later(() -> ProjectorIdle.fire(context));
         }
     }
 
