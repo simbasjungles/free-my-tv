@@ -18,8 +18,9 @@ import java.util.regex.Pattern;
 final class ProjectorIdle {
     private ProjectorIdle() {}
     static final String ACTION = HomeMode.PKG + ".PROJECTOR_IDLE";
-    private static final int CHECK_MS = 30_000;
+    private static final int CHECK_MS = 5_000;
     private static final Pattern LAST_ACTIVITY = Pattern.compile("mLastUserActivityTime=(\\d+)");
+    private static final Pattern FOREGROUND = Pattern.compile("mResumedActivity:.*\\s([A-Za-z0-9_.]+)/");
 
     static boolean available(Context c) {
         String text = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL + " "
@@ -80,14 +81,19 @@ final class ProjectorIdle {
                 }
                 Matcher match = LAST_ACTIVITY.matcher(adb.shell("dumpsys power"));
                 if (match.find()) {
+                    String activity = adb.shell("dumpsys activity activities");
+                    Matcher front = FOREGROUND.matcher(activity);
+                    if (!front.find() || !HomeMode.PKG.equals(front.group(1))) {
+                        schedule(app, CHECK_MS);
+                        return;
+                    }
                     long idle = SystemClock.uptimeMillis() - Long.parseLong(match.group(1));
                     long timeout = minutes == -30 ? 30_000L : minutes * 60_000L;
                     if (idle >= timeout) {
                         adb.shell("input keyevent 223");
                         AppLog.w("Projector display: off after " + label(minutes));
-                    } else {
-                        schedule(app, timeout - idle);
                     }
+                    schedule(app, CHECK_MS);
                 } else schedule(app, CHECK_MS);
             } catch (IOException e) {
                 AppLog.w("Projector display: " + e.getMessage());
