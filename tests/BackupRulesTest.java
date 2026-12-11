@@ -31,13 +31,14 @@ public final class BackupRulesTest {
         check(!ok("shelf", new String(new char[2001]).replace((char) 0, 'a')), "a list is cut at 2000 characters");
         check(ok("topContent", "continue") && !ok("topContent", "all") && ok("forecast", "days") && !ok("forecast", "weeks"),
                 "words of top content and forecast");
-        check(ok("recents", "home") && ok("powerOn", "live") && !ok("powerOn", "off"), "words of recents and power-on");
+        check(ok("recents", "home") && ok("powerOn", "live") && ok("projectorIdle", 120)
+                && !ok("powerOn", "off") && !ok("projectorIdle", 45), "words of recents and power-on");
         for (String secret : new String[] {"tmdbKey", "watchmodeKey", "access", "refresh", "nowPlaying", "homeAssistant",
                 "liveButton", "photoSource", "photoAlbum", "sleepAt", "sleepFrom", "watchHidden", "key"}) {
             check(!ok(secret, "x") && !ok(secret, true) && !ok(secret, 1), secret + " must never be in a file");
         }
         check(BackupRules.managed().contains("shelf") && BackupRules.managed().contains("watchOff")
-                && BackupRules.managed().size() == 15 + 6 + 13 + 10 + 3 + 1, "the managed list");
+                && BackupRules.managed().size() == 15 + 6 + 14 + 10 + 3 + 1, "the managed list");
         check(ok("theme", "schedule") && ok("darkFrom", 1140) && ok("darkUntil", 0) && !ok("darkUntil", 1440)
                 && !ok("darkFrom", -30) && !ok("darkFrom", "1140"), "the Schedule theme and its two times");
         check(ok("blur", 0) && ok("blur", 2) && !ok("blur", 3) && !ok("blur", "high"), "background blur is 0, 1 or 2");

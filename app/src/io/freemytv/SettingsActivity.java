@@ -190,7 +190,7 @@ public class SettingsActivity extends Activity {
         private int pickFor, pickCurrent, pickScroll;   // pickFor: the remote button (index + 1)
         private float touchX, touchY;
         private static final int PICK_CITY = 0, PICK_LANGUAGE = -1, PICK_SLEEP = -2, PICK_PLACE = -3, PICK_PHOTOS = -4,
-                PICK_ALBUM = -5;
+                PICK_ALBUM = -5, PICK_PROJECTOR_IDLE = -6;
         /**
          * The pickers from PICK_SLEEP down (Sleep Timer's, then My Photos' with Immich): their choices as {value, name},
          * and the value now.
@@ -992,6 +992,8 @@ public class SettingsActivity extends Activity {
                                 openPhotoSources();
                             } else if (screen == PICKER && pickFor == PICK_PHOTOS) {
                                 showSettingsRow(shownRow(PHOTOS_ROW));
+                            } else if (screen == PICKER && pickFor == PICK_PROJECTOR_IDLE) {
+                                showSettingsRow(shownRow(PROJECTOR_IDLE_ROW));
                             } else if (screen == PICKER && pickFor <= PICK_SLEEP) {
                                 focus = powerFocus(pickFor == PICK_SLEEP ? P_SLEEP : P_WHERE);
                                 pickScroll = 0;   // the picker's scroll isn't this short list's
@@ -1044,8 +1046,9 @@ public class SettingsActivity extends Activity {
         private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
                 SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
                 FOLDERS_ROW = 14, STATUS_ICONS_ROW = 15, BLUETOOTH_ROW = 16, RECENTS_ROW = 17, POWER_ON_ROW = 18,
-                LIVE_BUTTON_ROW = 19, BURN_IN_ROW = 20, WEATHER_ROW = 21, CITY_ROW = 22, FORECAST_ROW = 23, PLAYING_ROW = 24,
-                HOME_ROW = Config.HOME_ASSISTANT ? 25 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 26 : 25, COIN_ROWS = QUOTES_ROW + 1;
+                LIVE_BUTTON_ROW = 19, PROJECTOR_IDLE_ROW = 20, BURN_IN_ROW = 21, WEATHER_ROW = 22, CITY_ROW = 23,
+                FORECAST_ROW = 24, PLAYING_ROW = 25, HOME_ROW = Config.HOME_ASSISTANT ? 26 : -1,
+                QUOTES_ROW = Config.HOME_ASSISTANT ? 27 : 26, COIN_ROWS = QUOTES_ROW + 1;
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1121,6 +1124,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Recent Apps"));
             l.add(Ui.tr("At power-on"));
             l.add(Ui.tr("Live TV button"));
+            l.add("Projector lamp");
             l.add(Ui.tr("Burn-in protection"));
             l.add(Ui.tr("Weather widget"));
             l.add(Ui.tr("City"));
@@ -1253,6 +1257,8 @@ public class SettingsActivity extends Activity {
             String power = Prefs.powerOn();
             v[POWER_ON_ROW] = power.equals("home") ? Ui.tr("power|Home screen") : power.equals("live") ? liveButtonValue() : Ui.tr("TV's choice");
             v[LIVE_BUTTON_ROW] = liveButtonValue();
+            int idle = Prefs.projectorIdleMinutes();
+            v[PROJECTOR_IDLE_ROW] = idle == 0 ? Ui.tr("Off") : SleepTimer.duration(idle);
             v[ANDROID_APPS_ROW] = onOff(Prefs.androidApps());
             v[FOLDERS_ROW] = onOff(Prefs.appFolders());
             v[STATUS_ICONS_ROW] = onOff(Prefs.statusIcons());
@@ -1321,6 +1327,7 @@ public class SettingsActivity extends Activity {
                             : full(pickScroll + i) == BLUETOOTH_ROW ? Capabilities.NEED_BLUETOOTH
                             : full(pickScroll + i) == POWER_ON_ROW ? Capabilities.NEED_LIVE_BUTTON
                             : full(pickScroll + i) == LIVE_BUTTON_ROW ? Capabilities.NEED_HDMI
+                            : full(pickScroll + i) == PROJECTOR_IDLE_ROW ? Capabilities.NEED_ADB
                             : full(pickScroll + i) == SAVER_ROW ? Capabilities.NEED_SCREENSAVER : null;
                 case POWER: {
                     int id = powerRows()[i];
@@ -1510,6 +1517,12 @@ public class SettingsActivity extends Activity {
         private void pickPower() {
             Context c = getContext();
             String[] choice = choices.get(pickScroll + focus);
+            if (pickFor == PICK_PROJECTOR_IDLE) {
+                Prefs.setProjectorIdleMinutes(Integer.parseInt(choice[0]));
+                ProjectorIdle.apply(c);
+                showSettingsRow(shownRow(PROJECTOR_IDLE_ROW));
+                return;
+            }
             int row = pickFor == PICK_SLEEP ? P_SLEEP : P_WHERE;
             if (pickFor == PICK_SLEEP) {
                 SleepTimer.set(c, Integer.parseInt(choice[0]));
@@ -1521,6 +1534,15 @@ public class SettingsActivity extends Activity {
             pickScroll = 0;
             screen = POWER;
             focus = powerFocus(row);
+        }
+
+        private void openProjectorIdle() {
+            List<String[]> list = new ArrayList<>();
+            list.add(new String[] {"0", Ui.tr("Off")});
+            for (int minutes : new int[] {15, 30, 60, 120}) {
+                list.add(new String[] {String.valueOf(minutes), SleepTimer.duration(minutes)});
+            }
+            openChoices(PICK_PROJECTOR_IDLE, list, String.valueOf(Prefs.projectorIdleMinutes()));
         }
 
         private String[] listLabels() {
@@ -2641,6 +2663,7 @@ public class SettingsActivity extends Activity {
             Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
             String title = pickFor == PICK_CITY ? Ui.tr("City")
                     : pickFor == PICK_LANGUAGE ? Ui.tr("Language")
+                    : pickFor == PICK_PROJECTOR_IDLE ? "Projector lamp"
                     : pickFor == PICK_SLEEP ? Ui.tr("Sleep Timer") : pickFor == PICK_PLACE ? Ui.tr("Position")
                     : pickFor == PICK_PHOTOS ? Ui.tr("My Photos") : pickFor == PICK_ALBUM ? Ui.tr("Immich albums")
                     : keyLabels()[pickFor - 1];
@@ -2986,6 +3009,8 @@ public class SettingsActivity extends Activity {
                 adjust(1);
                 invalidate();
                 return;
+            } else if (screen == HOME_SETTINGS && full(pickScroll + focus) == PROJECTOR_IDLE_ROW) {
+                openProjectorIdle();
             } else if (screen == HOME_SETTINGS) {
                 adjust(1);
                 invalidate();

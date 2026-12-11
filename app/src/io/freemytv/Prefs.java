@@ -406,6 +406,18 @@ final class Prefs {
 
     static void setRecents(String v) { put("recents", v); }
 
+    /** Projector lamp protection: 0 is off, otherwise minutes of screen inactivity. */
+    static int projectorIdleMinutes() {
+        int n = sp().getInt("projectorIdle", 0);
+        return n == 15 || n == 30 || n == 60 || n == 120 ? n : 0;
+    }
+
+    static void setProjectorIdleMinutes(int minutes) { put("projectorIdle", minutes); }
+
+    static int projectorIdlePreviousTimeout() { return sp().getInt("projectorIdlePreviousTimeout", 0); }
+
+    static void setProjectorIdlePreviousTimeout(int timeout) { put("projectorIdlePreviousTimeout", timeout); }
+
     /**
      * After the TV starts from off, never from standby (Home Settings > At power-on, #396 and #346): "tv" (the TV's
      * choice), "home" (ours, where a TV app takes the screen at boot) or "live" (Live TV, where the TV starts on ours).

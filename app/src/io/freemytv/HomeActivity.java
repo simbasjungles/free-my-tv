@@ -43,6 +43,7 @@ public class HomeActivity extends Activity {
         Watchdog.install(this);
         SleepTimer.listen(this);
         SleepTimer.check(this);
+        if (Prefs.projectorIdleMinutes() > 0) ProjectorIdle.apply(this);
         if (Watchdog.crashedTooOften(this)) {
             // Don't try to draw again: only show a notice while the main process restores the original home screen.
             HomeMode.requestRevertHome(this);
