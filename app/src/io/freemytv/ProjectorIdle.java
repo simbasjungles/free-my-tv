@@ -31,6 +31,10 @@ final class ProjectorIdle {
         return false;
     }
 
+    static String label(int value) {
+        return value == 0 ? Ui.tr("Off") : value == -30 ? Ui.tr("30 seconds") : SleepTimer.duration(value);
+    }
+
     static void apply(Context context) {
         Context app = context.getApplicationContext();
         if (!available(app)) return;
@@ -76,11 +80,12 @@ final class ProjectorIdle {
                 Matcher match = LAST_ACTIVITY.matcher(adb.shell("dumpsys power"));
                 if (match.find()) {
                     long idle = SystemClock.uptimeMillis() - Long.parseLong(match.group(1));
-                    if (idle >= minutes * 60_000L) {
+                    long timeout = minutes == -30 ? 30_000L : minutes * 60_000L;
+                    if (idle >= timeout) {
                         adb.shell("input keyevent 223");
-                        AppLog.w("Projector lamp: display off after " + minutes + " min");
+                        AppLog.w("Projector display: off after " + label(minutes));
                     } else {
-                        schedule(app, minutes * 60_000L - idle);
+                        schedule(app, timeout - idle);
                     }
                 } else schedule(app, CHECK_MS);
             } catch (IOException ignored) {

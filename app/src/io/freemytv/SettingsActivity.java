@@ -1124,7 +1124,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Recent Apps"));
             l.add(Ui.tr("At power-on"));
             l.add(Ui.tr("Live TV button"));
-            l.add(Ui.tr("Projector lamp"));
+            l.add(Ui.tr("Turn off image"));
             l.add(Ui.tr("Burn-in protection"));
             l.add(Ui.tr("Weather widget"));
             l.add(Ui.tr("City"));
@@ -1257,8 +1257,7 @@ public class SettingsActivity extends Activity {
             String power = Prefs.powerOn();
             v[POWER_ON_ROW] = power.equals("home") ? Ui.tr("power|Home screen") : power.equals("live") ? liveButtonValue() : Ui.tr("TV's choice");
             v[LIVE_BUTTON_ROW] = liveButtonValue();
-            int idle = Prefs.projectorIdleMinutes();
-            v[PROJECTOR_IDLE_ROW] = idle == 0 ? Ui.tr("Off") : SleepTimer.duration(idle);
+            v[PROJECTOR_IDLE_ROW] = ProjectorIdle.label(Prefs.projectorIdleMinutes());
             v[ANDROID_APPS_ROW] = onOff(Prefs.androidApps());
             v[FOLDERS_ROW] = onOff(Prefs.appFolders());
             v[STATUS_ICONS_ROW] = onOff(Prefs.statusIcons());
@@ -1539,9 +1538,9 @@ public class SettingsActivity extends Activity {
         private void openProjectorIdle() {
             List<String[]> list = new ArrayList<>();
             list.add(new String[] {"0", Ui.tr("Off")});
-            for (int minutes : new int[] {5, 15, 30, 60, 120}) {
+            list.add(new String[] {"-30", Ui.tr("30 seconds")});
+            for (int minutes : new int[] {5, 15, 30, 60, 120})
                 list.add(new String[] {String.valueOf(minutes), SleepTimer.duration(minutes)});
-            }
             openChoices(PICK_PROJECTOR_IDLE, list, String.valueOf(Prefs.projectorIdleMinutes()));
         }
 
@@ -2663,7 +2662,7 @@ public class SettingsActivity extends Activity {
             Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
             String title = pickFor == PICK_CITY ? Ui.tr("City")
                     : pickFor == PICK_LANGUAGE ? Ui.tr("Language")
-                    : pickFor == PICK_PROJECTOR_IDLE ? Ui.tr("Projector lamp")
+                    : pickFor == PICK_PROJECTOR_IDLE ? Ui.tr("Turn off image")
                     : pickFor == PICK_SLEEP ? Ui.tr("Sleep Timer") : pickFor == PICK_PLACE ? Ui.tr("Position")
                     : pickFor == PICK_PHOTOS ? Ui.tr("My Photos") : pickFor == PICK_ALBUM ? Ui.tr("Immich albums")
                     : keyLabels()[pickFor - 1];
