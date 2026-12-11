@@ -1,6 +1,7 @@
 package io.freemytv;
 
 import android.content.Context;
+import android.os.Build;
 
 import java.io.IOException;
 
@@ -10,6 +11,16 @@ import java.io.IOException;
  */
 final class ProjectorIdle {
     private ProjectorIdle() {}
+
+    static boolean available(Context c) {
+        String text = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL + " "
+                + Build.DEVICE + " " + Build.PRODUCT).toLowerCase(java.util.Locale.ROOT);
+        for (String word : new String[] {"projector", "hy300", "hy320", "wanbo", "xgimi", "formovie",
+                "fengmi", "jmgo", "nebula", "h713", "txhd2", "t950s"}) {
+            if (text.contains(word)) return true;
+        }
+        return false;
+    }
 
     static void apply(Context context) {
         Context app = context.getApplicationContext();
