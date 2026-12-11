@@ -66,7 +66,7 @@ final class BackupRules {
             case "recents": return one(value, "off", "drawer", "home");
             case "powerOn": return one(value, "tv", "home", "live");
             case "projectorIdle": return value instanceof Integer
-                    && ((Integer) value == 0 || (Integer) value == 15 || (Integer) value == 30
+                    && ((Integer) value == 0 || (Integer) value == 5 || (Integer) value == 15 || (Integer) value == 30
                     || (Integer) value == 60 || (Integer) value == 120);
             case "forecast": return one(value, "hours", "days");
             case "cards": return value instanceof Integer && (Integer) value >= 3 && (Integer) value <= maxCards;

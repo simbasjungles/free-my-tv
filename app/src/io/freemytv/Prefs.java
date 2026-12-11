@@ -409,7 +409,7 @@ final class Prefs {
     /** Projector lamp protection: 0 is off, otherwise minutes of screen inactivity. */
     static int projectorIdleMinutes() {
         int n = sp().getInt("projectorIdle", 0);
-        return n == 15 || n == 30 || n == 60 || n == 120 ? n : 0;
+        return n == 5 || n == 15 || n == 30 || n == 60 || n == 120 ? n : 0;
     }
 
     static void setProjectorIdleMinutes(int minutes) { put("projectorIdle", minutes); }

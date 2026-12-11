@@ -1539,7 +1539,7 @@ public class SettingsActivity extends Activity {
         private void openProjectorIdle() {
             List<String[]> list = new ArrayList<>();
             list.add(new String[] {"0", Ui.tr("Off")});
-            for (int minutes : new int[] {15, 30, 60, 120}) {
+            for (int minutes : new int[] {5, 15, 30, 60, 120}) {
                 list.add(new String[] {String.valueOf(minutes), SleepTimer.duration(minutes)});
             }
             openChoices(PICK_PROJECTOR_IDLE, list, String.valueOf(Prefs.projectorIdleMinutes()));
