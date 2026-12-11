@@ -46,6 +46,12 @@ final class ProjectorIdle {
         schedule(app, CHECK_MS);
     }
 
+    /** Disabled until the HY320 exposes a lamp-only command; KEYCODE_SLEEP also stops the projector fan. */
+    static void disable(Context context) {
+        Prefs.setProjectorIdleMinutes(0);
+        cancel(context.getApplicationContext());
+    }
+
     private static PendingIntent alarm(Context c, int flags) {
         Intent i = new Intent(ACTION).setClass(c, HomeReceiver.class);
         return PendingIntent.getBroadcast(c, 3, i, flags | PendingIntent.FLAG_IMMUTABLE);
@@ -72,33 +78,7 @@ final class ProjectorIdle {
 
     static void fire(Context context) {
         Context app = context.getApplicationContext();
-        new Thread(() -> {
-            try (Adb adb = Adb.connect(app, 10_000, null)) {
-                int minutes = Prefs.projectorIdleMinutes();
-                if (minutes == 0) {
-                    AppLog.w("Projector display: timer off");
-                    return;
-                }
-                Matcher match = LAST_ACTIVITY.matcher(adb.shell("dumpsys power"));
-                if (match.find()) {
-                    String activity = adb.shell("dumpsys activity activities");
-                    Matcher front = FOREGROUND.matcher(activity);
-                    if (!front.find() || !HomeMode.PKG.equals(front.group(1))) {
-                        schedule(app, CHECK_MS);
-                        return;
-                    }
-                    long idle = SystemClock.uptimeMillis() - Long.parseLong(match.group(1));
-                    long timeout = minutes == -30 ? 30_000L : minutes * 60_000L;
-                    if (idle >= timeout) {
-                        adb.shell("input keyevent 223");
-                        AppLog.w("Projector display: off after " + label(minutes));
-                    }
-                    schedule(app, CHECK_MS);
-                } else schedule(app, CHECK_MS);
-            } catch (IOException e) {
-                AppLog.w("Projector display: " + e.getMessage());
-                schedule(app, CHECK_MS);
-            }
-        }, "projector-idle").start();
+        disable(app);
+        AppLog.w("Projector display: lamp-only control unavailable; timer disabled");
     }
 }
