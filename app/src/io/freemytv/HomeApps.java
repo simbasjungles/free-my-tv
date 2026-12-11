@@ -74,8 +74,6 @@ final class HomeApps {
     static final int BLUETOOTH = 10;
     /** A folder in All Apps: `children` are its apps. */
     static final int FOLDER = 12;
-    /** A fixed "PlayStation" tile: it only ever switches the TV's input (HDMI-CEC), never opens an app. */
-    static final int PLAYSTATION = 11;
     /** Image size of each card (16:9; on screen it shows up to ~330 px wide). */
     static final int TILE_W = 384, TILE_H = 216;
 
@@ -462,14 +460,8 @@ final class HomeApps {
             items.add(shortcut(LIVE_TV, "live", Ui.tr("Live TV"), "tv"));
         }
         items.addAll(inputs(c));
-        items.add(playStationTile());
         items.add(shortcut(ALL_APPS, "all", Ui.tr("All Apps"), "apps"));
         return items;
-    }
-
-    /** The fixed "PlayStation" tile: a gamepad icon, always shown, and it only ever switches the TV's input. */
-    static Item playStationTile() {
-        return shortcut(PLAYSTATION, "playstation", "PlayStation", "gamepad");
     }
 
     private static Item shortcut(int kind, String key, String label, String symbol) {
@@ -1052,8 +1044,6 @@ final class HomeApps {
                     plain = new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(it.inputId));
                 }
                 break;
-            case PLAYSTATION:
-                return openPlayStation(a);
             case SETTINGS:
                 // On Fire TV the settings are reached only this way: any other launch of SettingsActivity opens Home.
                 intent = new Intent().setComponent(new ComponentName(a, SettingsActivity.class))
@@ -1092,41 +1082,6 @@ final class HomeApps {
                 return false;
             }
         }
-    }
-
-    private static final String PS_TAG = "PlayStationTile";
-
-    /**
-     * The "PlayStation" tile: switch the TV's input so the console (HDMI-CEC) comes to the front. Layered fallbacks,
-     * each guarded: nothing here may ever crash the home screen. First the standard TV input request; when nothing
-     * answers it (or starting it throws), the TV input key (KEYCODE_TV_INPUT, 178) sent through `input`, the way a
-     * remote's input button reaches the TV's firmware.
-     */
-    private static boolean openPlayStation(Context a) {
-        android.util.Log.i(PS_TAG, "PlayStation tile: switching TV input");
-        // 1) The standard "switch the TV input" request, in a fresh task (we come from a home screen).
-        try {
-            Intent tvInput = new Intent("android.intent.action.TV_INPUT").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (tvInput.resolveActivity(a.getPackageManager()) != null) {
-                a.startActivity(tvInput);
-                android.util.Log.i(PS_TAG, "TV_INPUT intent started");
-                return true;
-            }
-            android.util.Log.i(PS_TAG, "no handler for android.intent.action.TV_INPUT");
-        } catch (RuntimeException e) {
-            android.util.Log.e(PS_TAG, "TV_INPUT intent failed", e);
-        }
-        // 2) The TV input key, as the `input` tool sends it (KEYCODE_TV_INPUT = 178).
-        try {
-            android.util.Log.i(PS_TAG, "sending keyevent 178 (KEYCODE_TV_INPUT)");
-            Runtime.getRuntime().exec(new String[] {"input", "keyevent", "178"}).waitFor();
-            return true;
-        } catch (java.io.IOException | InterruptedException e) {
-            android.util.Log.e(PS_TAG, "input keyevent 178 failed", e);
-            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-        }
-        android.util.Log.e(PS_TAG, "every way to switch the input failed");
-        return false;
     }
 
     /**
