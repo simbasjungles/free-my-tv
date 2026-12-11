@@ -190,7 +190,7 @@ public class SettingsActivity extends Activity {
         private int pickFor, pickCurrent, pickScroll;   // pickFor: the remote button (index + 1)
         private float touchX, touchY;
         private static final int PICK_CITY = 0, PICK_LANGUAGE = -1, PICK_SLEEP = -2, PICK_PLACE = -3, PICK_PHOTOS = -4,
-                PICK_ALBUM = -5;
+                PICK_ALBUM = -5, PICK_POWER_ON = -6;
         /**
          * The pickers from PICK_SLEEP down (Sleep Timer's, then My Photos' with Immich): their choices as {value, name},
          * and the value now.
@@ -992,6 +992,8 @@ public class SettingsActivity extends Activity {
                                 openPhotoSources();
                             } else if (screen == PICKER && pickFor == PICK_PHOTOS) {
                                 showSettingsRow(shownRow(PHOTOS_ROW));
+                            } else if (screen == PICKER && pickFor == PICK_POWER_ON) {
+                                showSettingsRow(POWER_ON_ROW);
                             } else if (screen == PICKER && pickFor <= PICK_SLEEP) {
                                 focus = powerFocus(pickFor == PICK_SLEEP ? P_SLEEP : P_WHERE);
                                 pickScroll = 0;   // the picker's scroll isn't this short list's
@@ -1044,8 +1046,9 @@ public class SettingsActivity extends Activity {
         private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
                 SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
                 FOLDERS_ROW = 14, STATUS_ICONS_ROW = 15, BLUETOOTH_ROW = 16, RECENTS_ROW = 17, POWER_ON_ROW = 18,
-                LIVE_BUTTON_ROW = 19, BURN_IN_ROW = 20, WEATHER_ROW = 21, CITY_ROW = 22, FORECAST_ROW = 23, PLAYING_ROW = 24,
-                HOME_ROW = Config.HOME_ASSISTANT ? 25 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 26 : 25, COIN_ROWS = QUOTES_ROW + 1;
+                POWER_ON_WAKE_ROW = 19, LIVE_BUTTON_ROW = 20, BURN_IN_ROW = 21, WEATHER_ROW = 22, CITY_ROW = 23,
+                FORECAST_ROW = 24, PLAYING_ROW = 25, HOME_ROW = Config.HOME_ASSISTANT ? 26 : -1,
+                QUOTES_ROW = Config.HOME_ASSISTANT ? 27 : 26, COIN_ROWS = QUOTES_ROW + 1;
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1120,6 +1123,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Bluetooth audio"));
             l.add(Ui.tr("Recent Apps"));
             l.add(Ui.tr("At power-on"));
+            l.add("Open HDMI on wake");
             l.add(Ui.tr("Live TV button"));
             l.add(Ui.tr("Burn-in protection"));
             l.add(Ui.tr("Weather widget"));
@@ -1251,7 +1255,8 @@ public class SettingsActivity extends Activity {
             String rec = Prefs.recents();
             v[RECENTS_ROW] = rec.equals("home") ? Ui.tr("recents|Drawer and Home twice") : rec.equals("drawer") ? Ui.tr("recents|In the drawer") : Ui.tr("Off");
             String power = Prefs.powerOn();
-            v[POWER_ON_ROW] = power.equals("home") ? Ui.tr("power|Home screen") : power.equals("live") ? liveButtonValue() : Ui.tr("TV's choice");
+            v[POWER_ON_ROW] = powerOnValue();
+            v[POWER_ON_WAKE_ROW] = onOff(Prefs.powerOnWake());
             v[LIVE_BUTTON_ROW] = liveButtonValue();
             v[ANDROID_APPS_ROW] = onOff(Prefs.androidApps());
             v[FOLDERS_ROW] = onOff(Prefs.appFolders());
@@ -1295,6 +1300,33 @@ public class SettingsActivity extends Activity {
             return liveButtonText;
         }
 
+        /** The selected HDMI is named here without changing the setting if its port is temporarily unavailable. */
+        private String powerOnValue() {
+            String v = Prefs.powerOn();
+            if (v.equals("home")) return Ui.tr("power|Home screen");
+            if (v.equals("live")) return liveButtonValue();
+            String id = Prefs.powerOnInput();
+            if (id != null) {
+                for (HomeApps.Item it : HomeApps.hdmiInputs(getContext())) if (id.equals(it.inputId)) return it.label;
+            }
+            return Ui.tr("TV's choice");
+        }
+
+        private List<String[]> powerOnChoices() {
+            List<String[]> list = new ArrayList<>();
+            list.add(new String[] {"tv", Ui.tr("TV's choice")});
+            list.add(new String[] {"home", Ui.tr("power|Home screen")});
+            if (HomeApps.liveTv(getContext()) != null) list.add(new String[] {"live", Ui.tr("Live TV")});
+            for (HomeApps.Item it : HomeApps.hdmiInputs(getContext())
+                    ) list.add(new String[] {"input:" + it.inputId + "|" + it.number, it.label});
+            return list;
+        }
+
+        private void openPowerOn() {
+            List<String[]> list = powerOnChoices();
+            openChoices(PICK_POWER_ON, list, Prefs.powerOn());
+        }
+
         /** "auto", then English and every language with a catalogue. */
         private static String[] languageChoices() {
             String[] all = Ui.languages();
@@ -1319,7 +1351,7 @@ public class SettingsActivity extends Activity {
                     return full(pickScroll + i) == PLAYING_ROW ? Capabilities.NEED_LISTENER
                             : full(pickScroll + i) == HOME_ROW ? Capabilities.NEED_HOME_ASSISTANT
                             : full(pickScroll + i) == BLUETOOTH_ROW ? Capabilities.NEED_BLUETOOTH
-                            : full(pickScroll + i) == POWER_ON_ROW ? Capabilities.NEED_LIVE_BUTTON
+                            : full(pickScroll + i) == POWER_ON_WAKE_ROW ? Capabilities.NEED_HDMI
                             : full(pickScroll + i) == LIVE_BUTTON_ROW ? Capabilities.NEED_HDMI
                             : full(pickScroll + i) == SAVER_ROW ? Capabilities.NEED_SCREENSAVER : null;
                 case POWER: {
@@ -1510,6 +1542,11 @@ public class SettingsActivity extends Activity {
         private void pickPower() {
             Context c = getContext();
             String[] choice = choices.get(pickScroll + focus);
+            if (pickFor == PICK_POWER_ON) {
+                Prefs.setPowerOn(choice[0]);
+                showSettingsRow(POWER_ON_ROW);
+                return;
+            }
             int row = pickFor == PICK_SLEEP ? P_SLEEP : P_WHERE;
             if (pickFor == PICK_SLEEP) {
                 SleepTimer.set(c, Integer.parseInt(choice[0]));
@@ -1736,10 +1773,15 @@ public class SettingsActivity extends Activity {
                     break;
                 }
                 case POWER_ON_ROW: {   // read at the next full start (HomeMode.bootCheck, HomeActivity)
-                    int at = java.util.Arrays.asList(Prefs.POWER_ON).indexOf(Prefs.powerOn());
-                    Prefs.setPowerOn(Prefs.POWER_ON[(at + dir + Prefs.POWER_ON.length) % Prefs.POWER_ON.length]);
+                    List<String[]> list = powerOnChoices();
+                    int at = 0;
+                    for (int i = 0; i < list.size(); i++) if (list.get(i)[0].equals(Prefs.powerOn())) at = i;
+                    Prefs.setPowerOn(list.get((at + dir + list.size()) % list.size())[0]);
                     return;
                 }
+                case POWER_ON_WAKE_ROW:
+                    Prefs.setPowerOnWake(!Prefs.powerOnWake());
+                    return;
                 case LIVE_BUTTON_ROW: {   // Live TV, then every HDMI input the TV lists (the drawer's, dimmed ones too)
                     List<String> ids = new ArrayList<>();
                     ids.add("");
@@ -2619,7 +2661,7 @@ public class SettingsActivity extends Activity {
                     pickLabels.add(code.equals("auto") ? Ui.tr("Automatic") : Ui.languageName(code));
                 }
                 pickCurrent = java.util.Arrays.asList(choices).indexOf(Prefs.language());
-            } else if (which <= PICK_SLEEP) {
+            } else if (which <= PICK_POWER_ON) {
                 pickCurrent = -1;
                 for (int i = 0; i < choices.size(); i++) {
                     pickLabels.add(choices.get(i)[1]);
@@ -2641,6 +2683,7 @@ public class SettingsActivity extends Activity {
             Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
             String title = pickFor == PICK_CITY ? Ui.tr("City")
                     : pickFor == PICK_LANGUAGE ? Ui.tr("Language")
+                    : pickFor == PICK_POWER_ON ? Ui.tr("At power-on")
                     : pickFor == PICK_SLEEP ? Ui.tr("Sleep Timer") : pickFor == PICK_PLACE ? Ui.tr("Position")
                     : pickFor == PICK_PHOTOS ? Ui.tr("My Photos") : pickFor == PICK_ALBUM ? Ui.tr("Immich albums")
                     : keyLabels()[pickFor - 1];
@@ -2906,7 +2949,7 @@ public class SettingsActivity extends Activity {
                 showSettingsRow(shownRow(CITY_ROW));
             } else if (screen == PICKER && (pickFor == PICK_PHOTOS || pickFor == PICK_ALBUM)) {
                 pickPhotoSource();
-            } else if (screen == PICKER && pickFor <= PICK_SLEEP) {
+            } else if (screen == PICKER && pickFor <= PICK_POWER_ON) {
                 pickPower();
             } else if (screen == PICKER && pickFor == PICK_LANGUAGE) {
                 Prefs.setLanguage(languageChoices()[pickScroll + focus]);
@@ -2986,6 +3029,8 @@ public class SettingsActivity extends Activity {
                 adjust(1);
                 invalidate();
                 return;
+            } else if (screen == HOME_SETTINGS && full(pickScroll + focus) == POWER_ON_ROW) {
+                openPowerOn();
             } else if (screen == HOME_SETTINGS) {
                 adjust(1);
                 invalidate();
