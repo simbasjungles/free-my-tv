@@ -75,6 +75,7 @@ final class ProjectorIdle {
             try (Adb adb = Adb.connect(app, 10_000, null)) {
                 int minutes = Prefs.projectorIdleMinutes();
                 if (minutes == 0) {
+                    AppLog.w("Projector display: timer off");
                     return;
                 }
                 Matcher match = LAST_ACTIVITY.matcher(adb.shell("dumpsys power"));
@@ -88,7 +89,8 @@ final class ProjectorIdle {
                         schedule(app, timeout - idle);
                     }
                 } else schedule(app, CHECK_MS);
-            } catch (IOException ignored) {
+            } catch (IOException e) {
+                AppLog.w("Projector display: " + e.getMessage());
                 schedule(app, CHECK_MS);
             }
         }, "projector-idle").start();
