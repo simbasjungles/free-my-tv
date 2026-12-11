@@ -758,8 +758,9 @@ final class HomeApps {
         // 2) The TV input key, as the `input` tool sends it (KEYCODE_TV_INPUT = 178).
         try {
             android.util.Log.i(PS_TAG, "sending keyevent 178 (KEYCODE_TV_INPUT)");
-            Runtime.getRuntime().exec(new String[] {"input", "keyevent", "178"}).waitFor();
-            return true;
+            int code = Runtime.getRuntime().exec(new String[] {"input", "keyevent", "178"}).waitFor();
+            if (code == 0) return true;
+            android.util.Log.e(PS_TAG, "input keyevent 178 exited with " + code);
         } catch (java.io.IOException | InterruptedException e) {
             android.util.Log.e(PS_TAG, "input keyevent 178 failed", e);
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
