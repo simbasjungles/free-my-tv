@@ -1124,7 +1124,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Recent Apps"));
             l.add(Ui.tr("At power-on"));
             l.add(Ui.tr("Live TV button"));
-            l.add("Projector lamp");
+            l.add(Ui.tr("Projector lamp"));
             l.add(Ui.tr("Burn-in protection"));
             l.add(Ui.tr("Weather widget"));
             l.add(Ui.tr("City"));
@@ -2663,7 +2663,7 @@ public class SettingsActivity extends Activity {
             Paint heading = Ui.text(Ui.displaySemibold, 34 * k, 0xFFFFFFFF);
             String title = pickFor == PICK_CITY ? Ui.tr("City")
                     : pickFor == PICK_LANGUAGE ? Ui.tr("Language")
-                    : pickFor == PICK_PROJECTOR_IDLE ? "Projector lamp"
+                    : pickFor == PICK_PROJECTOR_IDLE ? Ui.tr("Projector lamp")
                     : pickFor == PICK_SLEEP ? Ui.tr("Sleep Timer") : pickFor == PICK_PLACE ? Ui.tr("Position")
                     : pickFor == PICK_PHOTOS ? Ui.tr("My Photos") : pickFor == PICK_ALBUM ? Ui.tr("Immich albums")
                     : keyLabels()[pickFor - 1];
