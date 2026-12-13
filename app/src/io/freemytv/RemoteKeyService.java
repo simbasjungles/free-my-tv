@@ -24,9 +24,14 @@ public class RemoteKeyService extends AccessibilityService {
     /** Right after a power-on this service may start after Amazon's launcher is already up: no window change to see. */
     private static final long BOOT_SETTLE = 180_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private PlaybackAwake playback;
 
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
+        if (RemoteKeys.HISENSE && "hengshan".equals(android.os.Build.DEVICE) && playback == null) {
+            playback = new PlaybackAwake(this);
+            playback.start();
+        }
         if (!HomeMode.AMAZON) return;
         // No remote button is ours on Fire TV, so the key filter goes: the system never waits for this service on a key
         // there, and no volume key is filtered (on TCL's Android 11 a filter alone made one press move two steps, #325).
@@ -47,6 +52,12 @@ public class RemoteKeyService extends AccessibilityService {
         handler.postDelayed(() -> {
             if (SystemClock.elapsedRealtime() < BOOT_SETTLE && HomeMode.fireHome(this)) showHome();
         }, 3000);
+    }
+
+    @Override public boolean onUnbind(Intent intent) {
+        if (playback != null) playback.stop();
+        playback = null;
+        return super.onUnbind(intent);
     }
 
     @Override protected boolean onKeyEvent(KeyEvent event) {
