@@ -1043,9 +1043,10 @@ public class SettingsActivity extends Activity {
          *  exportRow, keyRow...). */
         private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
                 SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
-                FOLDERS_ROW = 14, STATUS_ICONS_ROW = 15, BLUETOOTH_ROW = 16, RECENTS_ROW = 17, POWER_ON_ROW = 18,
-                LIVE_BUTTON_ROW = 19, BURN_IN_ROW = 20, WEATHER_ROW = 21, CITY_ROW = 22, FORECAST_ROW = 23, PLAYING_ROW = 24,
-                HOME_ROW = Config.HOME_ASSISTANT ? 25 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 26 : 25, COIN_ROWS = QUOTES_ROW + 1;
+                FOLDERS_ROW = 14, SHELF_MENU_ROW = 15, STATUS_ICONS_ROW = 16, BLUETOOTH_ROW = 17, RECENTS_ROW = 18,
+                POWER_ON_ROW = 19, LIVE_BUTTON_ROW = 20, BURN_IN_ROW = 21, WEATHER_ROW = 22, CITY_ROW = 23, FORECAST_ROW = 24,
+                PLAYING_ROW = 25, HOME_ROW = Config.HOME_ASSISTANT ? 26 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 27 : 26,
+                COIN_ROWS = QUOTES_ROW + 1;
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1116,6 +1117,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Watch from the screensaver"));
             l.add(Ui.tr("Android apps"));
             l.add(Ui.tr("Folders in All Apps"));
+            l.add(Ui.tr("Holding OK on the shelf"));
             l.add(Ui.tr("Status icons"));   // before the weather widget: City and Forecast are the widget's
             l.add(Ui.tr("Bluetooth audio"));
             l.add(Ui.tr("Recent Apps"));
@@ -1255,6 +1257,7 @@ public class SettingsActivity extends Activity {
             v[LIVE_BUTTON_ROW] = liveButtonValue();
             v[ANDROID_APPS_ROW] = onOff(Prefs.androidApps());
             v[FOLDERS_ROW] = onOff(Prefs.appFolders());
+            v[SHELF_MENU_ROW] = Prefs.shelfMenu() ? Ui.tr("hold|Opens the menu") : Ui.tr("hold|Moves the app");
             v[STATUS_ICONS_ROW] = onOff(Prefs.statusIcons());
             v[BURN_IN_ROW] = onOff(Prefs.burnIn());
             v[BLUETOOTH_ROW] = onOff(Prefs.bluetoothAudio());
@@ -1754,6 +1757,9 @@ public class SettingsActivity extends Activity {
                     return;   // nothing the weather or the prices depend on
                 case FOLDERS_ROW:   // off: the folders made are kept for when it's on again
                     Prefs.setAppFolders(!Prefs.appFolders());
+                    return;   // nothing the weather or the prices depend on
+                case SHELF_MENU_ROW:
+                    Prefs.setShelfMenu(!Prefs.shelfMenu());
                     return;   // nothing the weather or the prices depend on
                 case STATUS_ICONS_ROW: {
                     boolean on = !Prefs.statusIcons();
@@ -2756,6 +2762,8 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && full(from + focus) == POWER_ON_ROW && unavailable(focus) == null
                     ? Ui.tr("Only after a full start, not from standby.")
                     : screen == HOME_SETTINGS && full(from + focus) == FOLDERS_ROW ? Ui.tr("In All Apps, hold OK on an app or a folder.")
+                    : screen == HOME_SETTINGS && full(from + focus) == SHELF_MENU_ROW
+                    ? Ui.tr("The menu can move the app, stop it or clear its data.")
                     : screen == HOME_SETTINGS && full(from + focus) == BURN_IN_ROW
                     ? Ui.tr("For OLED TVs: the screen shifts a few pixels every 90 seconds.")
                     : screen == HOME_SETTINGS && from + focus == exportRow() ? Ui.tr("OK saves your choices to a file. No keys go in it.")

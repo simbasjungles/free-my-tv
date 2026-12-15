@@ -523,6 +523,13 @@ final class Prefs {
     static boolean appFolders() { return sp().getBoolean("appFolders", false); }
     static void setAppFolders(boolean on) { put("appFolders", on); }
 
+    /**
+     * Holding OK on a shelf app (Home Settings, off by default): off, it lifts the app to move it, as always; on, it opens
+     * the app's menu (move, take off the shelf, and the app options where the TV's ADB is allowed).
+     */
+    static boolean shelfMenu() { return sp().getBoolean("shelfMenu", false); }
+    static void setShelfMenu(boolean on) { put("shelfMenu", on); }
+
     /** All Apps' folders, in the order they were made (JSON: [{"name": …, "apps": [package…]}]); none until one is made. */
     static List<Folders.Folder> folders() {
         List<Folders.Folder> out = new ArrayList<>();
