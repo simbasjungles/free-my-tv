@@ -524,11 +524,16 @@ final class Prefs {
     static void setAppFolders(boolean on) { put("appFolders", on); }
 
     /**
-     * Holding OK on a shelf app (Home Settings, off by default): off, it lifts the app to move it, as always; on, it opens
-     * the app's menu (move, take off the shelf, and the app options where the TV's ADB is allowed).
+     * *App options* (Home Settings, off by default): holding OK on an app opens a menu with force stop, clear cache, clear
+     * data and uninstall (AppActions): "apps" in All Apps, "all" there and on the shelf, where the menu also moves the
+     * app. Off, holding OK does what it always did (All Apps: the shelf, or the folders' menu; the shelf: move).
      */
-    static boolean shelfMenu() { return sp().getBoolean("shelfMenu", false); }
-    static void setShelfMenu(boolean on) { put("shelfMenu", on); }
+    static final String[] APP_OPTIONS = {"off", "apps", "all"};
+    static String appOptions() {
+        String v = sp().getString("appOptions", "off");
+        return v.equals("apps") || v.equals("all") ? v : "off";
+    }
+    static void setAppOptions(String v) { put("appOptions", v); }
 
     /** All Apps' folders, in the order they were made (JSON: [{"name": …, "apps": [package…]}]); none until one is made. */
     static List<Folders.Folder> folders() {

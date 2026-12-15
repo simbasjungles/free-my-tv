@@ -725,10 +725,11 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `tests/FoldersTest.java`), `Prefs.folders()` keeps them as JSON, saved without a new `Prefs.version` (the home
   screen would start over), and `HomeApps.groupFolders` turns the app list into folder tiles (kind `FOLDER`) plus the
   apps in none. They exist only in All Apps; the shelf and the picks use the packages.
-- App options (`AppActions`; Google TV and Android TV, the ADB ones only where `Capabilities.adb`): holding OK on an
-  app in All Apps opens its menu (with Folders in All Apps off too), and on the shelf when *Home Settings* → *Holding OK on the shelf* says so (`Prefs.shelfMenu`, off by
-  default: off, the hold lifts the app to move). *Force stop* (`am force-stop`) and *Clear cache* (`pm clear
-  --cache-only` on Android 14+, before it `CacheTool`, run as the shell with `app_process` as `BtTool` is, calling
+- App options (`AppActions`; Google TV and Android TV, the ADB ones only where `Capabilities.adb`): *Home Settings* →
+  *App options* (`Prefs.appOptions`: `off`, the default, `apps` or `all`). Off, holding OK does what it always did; on,
+  it opens the app's menu in All Apps (with Folders in All Apps off too), and with `all` on the shelf too, where the
+  menu also has Move and Take off the shelf (else the hold lifts the app to move). *Force stop* (`am force-stop`)
+  and *Clear cache* (`pm clear --cache-only` on Android 14+, before it `CacheTool`, run as the shell with `app_process` as `BtTool` is, calling
   `deleteApplicationCacheFiles`) follow `HomeMode.mayStop`; *Clear data…* (`pm clear`) only for apps the person
   installed (never a system app or an updated one), after an in-app dialog with Cancel focused. Stop and clear data
   refuse, as Recent Apps does, an enabled accessibility service's app, the keyboard and what `neededByTv` keeps;

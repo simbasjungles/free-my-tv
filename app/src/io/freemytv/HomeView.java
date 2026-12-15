@@ -3344,7 +3344,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
                 // Opens on release, and only if the press happened here: the release of an OK pressed inside another
                 // app opens nothing.
-                // Held (~0.5 s) on a shelf app: move mode (its menu, with Holding OK on the shelf set to it); on an
+                // Held (~0.5 s) on a shelf app: move mode (its menu, with App options on the shelf too); on an
                 // app in All Apps: on or off the shelf (its menu, with Folders in All Apps on or where the app options
                 // can run, and a folder's); on a Continue Watching card: its menu. A timer, since not
                 // every remote repeats a held key, or the long-press repeat, whichever comes first; the release after
@@ -3671,12 +3671,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     /**
-     * Holding OK in All Apps opens a menu on an app (and on a folder): with only the shelf to offer, showAppMenu toggles
-     * the shelf at once instead, as before.
+     * Holding OK in All Apps opens a menu with Folders in All Apps on, or on an app with App options on (with only the
+     * shelf to offer, showAppMenu toggles it at once instead); off, the shelf at once, as always.
      */
     private boolean wantsAppMenu(int i) {
         if (Prefs.appFolders()) return true;
-        return i < others.size() && others.get(i).kind == HomeApps.APP;
+        return !Prefs.appOptions().equals("off") && i < others.size() && others.get(i).kind == HomeApps.APP;
     }
 
     // MARK: - Folders in All Apps
@@ -3810,6 +3810,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             List<Runnable> actions) {
         final Context c = getContext().getApplicationContext();
         final String pkg = it.pkg, label = it.label;
+        if (Prefs.appOptions().equals("off")) return;   // Home Settings › App options
         if (!AppActions.mayStop(c, pkg)) {
             addUninstall(pkg, label, uninstall, labels, actions);
             return;
@@ -3871,9 +3872,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }, "app-action").start();
     }
 
-    /** Holding OK on the shelf opens the app's menu (Home Settings › Holding OK on the shelf) instead of lifting it. */
+    /** Holding OK on the shelf opens the app's menu (Home Settings › App options: in All Apps and on the shelf) instead of lifting it. */
     private boolean canShelfMenu() {
-        return Prefs.shelfMenu() && !sheetOpen && !menuOpen && !reordering && !drawerOpen && zone == Z_SHELF
+        return Prefs.appOptions().equals("all") && !sheetOpen && !menuOpen && !reordering && !drawerOpen && zone == Z_SHELF
                 && shelfIndex < shelf.size() && shelfMenuFor(shelf.get(shelfIndex));
     }
 
@@ -4466,7 +4467,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                     && i >= 3 && i < 3 + lightButtons.size();
         }
         if (group == Z_SHELF) {   // TalkBack's long click lifts the app or opens its menu, as holding OK does
-            if (Prefs.shelfMenu() && !reordering && !menuOpen && !sheetOpen && i < shelf.size() && shelfMenuFor(shelf.get(i))) return true;
+            if (Prefs.appOptions().equals("all") && !reordering && !menuOpen && !sheetOpen && i < shelf.size() && shelfMenuFor(shelf.get(i))) return true;
             return !reordering && !menuOpen && !sheetOpen && shelf.size() > 1 && i < shelf.size()
                     && movable(shelf.get(i));
         }
