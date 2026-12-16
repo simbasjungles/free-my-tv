@@ -3364,7 +3364,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 // The remote's Settings button opens TV Settings; ours stay on the gear on screen. TCL's and Hisense's
                 // gear (NOTIFICATION) is a Remote Buttons choice (RemoteKeys, first): with Nothing, the key is left alone.
                 // Where the system takes the key first, it never gets here.
-                if (RemoteKeys.HISENSE || RemoteKeys.TCL) return false;
+                if (RemoteKeys.HISENSE || RemoteKeys.TCL || RemoteKeys.HAIER) return false;
                 if (down && e.getRepeatCount() == 0) HomeApps.open(activity, HomeApps.tvSettings(), this, w / 2, h / 2, 1, 1);
                 return true;
             case KeyEvent.KEYCODE_MENU:
