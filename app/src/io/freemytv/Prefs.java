@@ -32,6 +32,8 @@ final class Prefs {
     static final int KEY_NETFLIX = 4062, KEY_YOUTUBE = 190, KEY_PRIME = 4099, KEY_TCL_CHANNEL = 4020;
     /** TCL's Settings button: NOTIFICATION, which only Google TV's home app (off in our mode) answers. */
     static final int KEY_TCL_SETTINGS = KeyEvent.KEYCODE_NOTIFICATION;
+    /** Haier's gear (Google TV models): NOTIFICATION too, for the same switched-off panel. */
+    static final int KEY_HAIER_SETTINGS = KeyEvent.KEYCODE_NOTIFICATION;
     /** A TCL Settings button's value that opens our quick settings panel over what's playing. */
     static final String QUICK_PANEL = HomeMode.PKG + "#panel";
     /** The Netflix button on Vestel TVs and Formovie projectors: STEM_1, which the TV hands to its Netflix key receiver (dumpsys window policy). */
@@ -133,6 +135,7 @@ final class Prefs {
             : RemoteKeys.JVC_SKYWORTH ? new int[] {KEY_JVC_SHORTCUT, KEY_JVC_SETTINGS}
             : RemoteKeys.PHILIPS_GTV ? new int[] {KEY_PHILIPS_SETTINGS, KEY_PHILIPS_APPS, KEY_PHILIPS_GUIDE, KEY_PHILIPS_NETFLIX,
                     KEY_PHILIPS_YOUTUBE, KEY_PHILIPS_PRIME}
+            : RemoteKeys.HAIER ? new int[] {KEY_HAIER_SETTINGS}
             : RemoteKeys.HISENSE ? new int[] {KEY_HISENSE_PRIME, KEY_HISENSE_YOUTUBE, KEY_HISENSE_DISNEY,
                     KEY_HISENSE_APPS, KEY_HISENSE_SETTINGS, KEY_HISENSE_PROFILE}
             : RemoteKeys.SONY
@@ -671,6 +674,10 @@ final class Prefs {
                 case KEY_PHILIPS_SETTINGS: return "com.android.tv.settings";
                 default: return "";   // the app buttons go on working through Philips' receiver
             }
+        }
+        if (RemoteKeys.HAIER) {
+            // Google TV's panel over the input is gone in our mode: ours, whose Display tile is the TV's Picture screen.
+            return keyCode == KEY_HAIER_SETTINGS ? QUICK_PANEL : "";
         }
         if (RemoteKeys.HISENSE) {
             switch (keyCode) {
