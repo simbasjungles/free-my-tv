@@ -55,7 +55,10 @@ public final class CacheTool {
         answer.attachInterface(null, OBSERVER);   // asInterface reads the descriptor (and, finding no local owner, wraps it)
         Class<?> observerClass = Class.forName(OBSERVER);
         Object observer = Class.forName(OBSERVER + "$Stub").getMethod("asInterface", IBinder.class).invoke(null, answer);
-        Method delete = pm.getClass().getMethod("deleteApplicationCacheFiles", String.class, observerClass);
+        // From the public interface: pm is IPackageManager.Stub.Proxy, a private class, whose own Method
+        // isn't accessible from here on every runtime.
+        Method delete = Class.forName("android.content.pm.IPackageManager")
+                .getMethod("deleteApplicationCacheFiles", String.class, observerClass);
         delete.invoke(pm, pkg, observer);
         return done.await(15, TimeUnit.SECONDS) && result[0];
     }
