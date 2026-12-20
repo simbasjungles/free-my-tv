@@ -1,7 +1,7 @@
 var Jellyfin = (function () {
   'use strict';
   var KEY = 'fmtv.jellyfin', CLIENT = 'Free My TV', CLIENT_VERSION = '1', DEVICE = 'LG TV';
-  var POLL_MS = 5000, CODE_MS = 600000, TIMEOUT_MS = 15000;
+  var POLL_MS = 5000, CODE_MS = 600000, TIMEOUT_MS = 15000, CONTINUE_MAX = 12;
   var PRIVATE_SUFFIXES = ['.local', '.lan', '.home.arpa'];
   var state = {code: '', message: ''}, busy = false, attempt = 0, listeners = [];
 
@@ -135,10 +135,24 @@ var Jellyfin = (function () {
   }
 
   function library(done) {
+    items('/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProviderIds&SortBy=DateCreated&SortOrder=Descending'
+      + '&EnableTotalRecordCount=false', function (err, list) { done(err, err ? null : titles(list)); });
+  }
+
+  function continuing(done) {
+    var fields = '&Limit=' + CONTINUE_MAX + '&Fields=ProviderIds';
+    items('/UserItems/Resume?MediaTypes=Video&IncludeItemTypes=Movie,Episode' + fields, function (err, resume) {
+      if (err) { done(err); return; }
+      items('/Shows/NextUp?' + fields.slice(1), function (err2, next) {
+        if (err2) { done(err2); return; }
+        done(null, entries(resume, true).concat(entries(next, false)));
+      });
+    });
+  }
+
+  function items(path, done) {
     if (!signedIn()) { done(new Error('not signed in to Jellyfin')); return; }
-    var v = load();
-    var query = '/Items?userId=' + encodeURIComponent(v.userId) + '&Recursive=true&IncludeItemTypes=Movie,Series'
-      + '&Fields=ProviderIds&SortBy=DateCreated&SortOrder=Descending&EnableImages=false&EnableUserData=false&EnableTotalRecordCount=false';
+    var v = load(), query = path + '&userId=' + encodeURIComponent(v.userId) + '&EnableImages=false&EnableUserData=false';
     send(v.server, 'GET', query, null, v.token, function (s, json) {
       if (s === 401 && load().token === v.token) {
         forget();
@@ -147,8 +161,21 @@ var Jellyfin = (function () {
         return;
       }
       if (s !== 200 || !json || !(json.Items instanceof Array)) { done(new Error(s ? 'Jellyfin returned HTTP ' + s : 'no connection')); return; }
-      done(null, titles(json.Items));
+      done(null, json.Items);
     });
+  }
+
+  function entries(list, paused) {
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i] || {}, ids = it.ProviderIds || {}, tmdb = String(ids.Tmdb || ids.tmdb || '');
+      if (!it.Id) continue;
+      if (it.Type === 'Movie' && /^\d+$/.test(tmdb)) out.push({item: String(it.Id), movie: +tmdb, paused: paused});
+      else if (it.Type === 'Episode') {
+        out.push({item: String(it.Id), series: String(it.SeriesId), season: +it.ParentIndexNumber || 0, episode: +it.IndexNumber || 0, paused: paused});
+      }
+    }
+    return out;
   }
 
   function titles(items) {
@@ -183,6 +210,7 @@ var Jellyfin = (function () {
     signIn: signIn,
     signOut: signOut,
     library: library,
+    continuing: continuing,
     onChange: function (fn) { listeners.push(fn); }
   };
 })();

@@ -734,10 +734,12 @@ var Data = (function () {
   var cache = stored('recs') || {};
   var picks = cache.picks || [], listAt = cache.listAt || 0, period = cache.period, listLang = cache.lang || '', stamp = cache.stamp || '';
   var traktActivity = cache.traktActivity || '', traktCheckedAt = cache.traktCheckedAt || 0;
+  var serverActivity = cache.serverActivity || '', serverCheckedAt = cache.serverCheckedAt || 0;
   var fetchingRecs = false, failedAt = 0, failedFor = '', recsError = '';
 
   function saveRecs() {
-    store('recs', {picks: picks, listAt: listAt, period: period, lang: listLang, stamp: stamp, traktActivity: traktActivity, traktCheckedAt: traktCheckedAt});
+    store('recs', {picks: picks, listAt: listAt, period: period, lang: listLang, stamp: stamp, traktActivity: traktActivity, traktCheckedAt: traktCheckedAt,
+      serverActivity: serverActivity, serverCheckedAt: serverCheckedAt});
   }
 
   function hourPeriod(d) {
@@ -993,9 +995,44 @@ var Data = (function () {
     Jellyfin.library(function (err, titles) {
       if (err) { done(err); return; }
       serverItems = {};
-      for (var i = 0; i < titles.length; i++) serverItems[keyOf(titles[i])] = titles[i].item;
-      traktPicks(function (watched, ours) { fetchServer(titles, watched, ours, done); });
+      var series = {};
+      for (var i = 0; i < titles.length; i++) {
+        serverItems[keyOf(titles[i])] = titles[i].item;
+        if (titles[i].kind === 'tv') series[titles[i].item] = titles[i].id;
+      }
+      Jellyfin.continuing(function (err2, list) {
+        serverActivity = err2 ? '' : activityOf(list);
+        serverCheckedAt = Date.now();
+        continuePicks(err2 ? [] : list, series, function (going) {
+          traktPicks(function (watched, ours) {
+            var mine = {};
+            for (var g = 0; g < going.length; g++) mine[keyOf(going[g])] = true;
+            fetchServer(titles, watched, going.concat(ours.filter(function (x) { return !mine[keyOf(x)]; })), done);
+          });
+        });
+      });
     });
+  }
+
+  function activityOf(list) { return list.map(function (c) { return c.item + (c.paused ? '' : '+'); }).join(','); }
+
+  function continuePicks(list, series, done) {
+    var out = [];
+    each(list, function (c, next) {
+      var p = {id: c.movie || series[c.series], kind: c.movie ? 'movie' : 'tv', title: '', backdrop: '', poster: '', meta: '', app: null,
+        detailed: false, tag: continueTag(c), mine: 'progress', source: 'jellyfin', jellyfinId: c.item, play: true};
+      if (!p.id) { next(); return; }
+      details(p, function (e) {
+        if (!e && p.backdrop && (!KIDS || kidsOk(p))) out.push(p);
+        next();
+      });
+    }, function () { done(out); });
+  }
+
+  function continueTag(c) {
+    if (c.movie) return tr('Continue watching');
+    var at = {s: c.season, e: c.episode};
+    return c.paused ? trf('Continue: S{s} E{e}', at) : trf('Up next: S{s} E{e}', at);
   }
 
   var TRENDING_PAGES = [1, 2, 3], NEWEST_PER_KIND = 8, PICKS_MAX = 24;
@@ -1228,9 +1265,21 @@ var Data = (function () {
     }
   }
 
+  var SERVER_EVERY = 60000;
+
+  function checkActivity(t) {
+    if (!jellyfinPicks() || (t - serverCheckedAt <= SERVER_EVERY && t >= serverCheckedAt)) { checkTrakt(t); return; }
+    serverCheckedAt = t;
+    Jellyfin.continuing(function (err, list) {
+      if (!err && activityOf(list) !== serverActivity) { listAt = 0; refreshRecs(); return; }
+      saveRecs();
+      checkTrakt(t);
+    });
+  }
+
   // Signed in to Trakt: every 10 minutes one small request (last_activities) says whether the account changed
   // (marked watched, added to the watchlist); then the list comes again. Not for TVmaze's picks: Trakt's need a key.
-  function checkActivity(t) {
+  function checkTrakt(t) {
     if (!KEY || !Trakt.signedIn() || (t - traktCheckedAt <= TRAKT_EVERY && t >= traktCheckedAt)) return;
     traktCheckedAt = t;
     Trakt.activity(function (err, a) {

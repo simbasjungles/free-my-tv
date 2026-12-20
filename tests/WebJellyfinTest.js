@@ -249,10 +249,19 @@ function picksPage(options) {
   for (var k in o.prefs || {}) prefs[k] = o.prefs[k];
   var store = {'fmtv.prefs': JSON.stringify(prefs)};
   if (o.signedIn !== false) store['fmtv.jellyfin'] = SIGNED_IN;
-  var state = {server: o.server || function () { return library(o.library || []); }};
+  var state = {
+    server: o.server || function () { return library(o.library || []); },
+    resume: o.resume || function () { return {status: 200, json: {Items: []}}; },
+    nextUp: o.nextUp || function () { return {status: 200, json: {Items: []}}; }
+  };
   var p = page({tmdbKey: 'k', tmdbRegion: 'US'}, store, function (r) {
     var j = jellyfin(r);
-    if (j !== null) return j.indexOf('/Items?') === 0 ? state.server(r) : {status: 404};
+    if (j !== null) {
+      if (j.indexOf('/Items?') === 0) return state.server(r);
+      if (j.indexOf('/UserItems/Resume?') === 0) return state.resume(r);
+      if (j.indexOf('/Shows/NextUp?') === 0) return state.nextUp(r);
+      return {status: 404};
+    }
     if (r.url.indexOf('https://api.tmdb.org/3') === 0) return tmdb(r, o.trending || [], o.onNetflix || [], o.animated);
     return {status: 404};
   });
@@ -347,6 +356,58 @@ var WORLD = {
   p.state.server = function () { return null; };
   p.advance(7 * 3600000);
   expect(keys(p.load()), ['movie:2', 'movie:20', 'movie:3', 'tv:21', 'tv:4'], 'the server out of reach later: its last list stays');
+})();
+
+// MARK: - Continue watching
+
+function movieItem(tmdbId, id) { return {Type: 'Movie', Id: id, Name: 'Movie ' + tmdbId, ProviderIds: {Tmdb: String(tmdbId)}}; }
+function episodeItem(seriesId, season, episode, id) {
+  return {Type: 'Episode', Id: id, Name: 'Episode', SeriesId: seriesId, ParentIndexNumber: season, IndexNumber: episode, ProviderIds: {Tmdb: '999' + episode}};
+}
+function items(list) { return function () { return {status: 200, json: {Items: list}}; }; }
+function byKey(picks, key) { return picks.filter(function (x) { return x.kind + ':' + x.id === key; })[0] || null; }
+function progress(p) {
+  return p ? {tag: p.tag, mine: p.mine, item: p.jellyfinId, play: p.play === true} : null;
+}
+
+(function () {
+  var p = picksPage({
+    trending: WORLD.trending, onNetflix: WORLD.onNetflix, library: WORLD.library.concat([['tv', 50, 't50']]),
+    resume: items([movieItem(3, 'm3'), episodeItem('t4', 1, 3, 'e4-1-3'), episodeItem('t-gone', 2, 2, 'e-gone')]),
+    nextUp: items([episodeItem('t50', 2, 1, 'e50-2-1'), episodeItem('t4', 1, 4, 'e4-1-4')])
+  });
+  var shown = p.load();
+  expect(progress(byKey(shown, 'movie:3')), {tag: 'Continue watching', mine: 'progress', item: 'm3', play: true}, 'a movie stopped partway: picked up where it was left');
+  expect(progress(byKey(shown, 'tv:4')), {tag: 'Continue: S1 E3', mine: 'progress', item: 'e4-1-3', play: true}, 'an episode stopped partway: that episode');
+  expect(progress(byKey(shown, 'tv:50')), {tag: 'Up next: S2 E1', mine: 'progress', item: 'e50-2-1', play: true}, 'a show watched up to an episode: the next one');
+  expect(shown.filter(function (x) { return x.jellyfinId === 'e-gone'; }), [], 'an episode of a show the server no longer lists: left out');
+  expect(p.Data.picks(null).slice(0, 2).every(function (x) { return x.mine === 'progress'; }), true, 'what was stopped partway comes first');
+  var resume = p.to(SERVER + '/UserItems/Resume?')[0] || {url: '', headers: {}};
+  expect([/[?&]userId=U1(&|$)/.test(resume.url), /Token="TOKEN"$/.test(resume.headers.authorization)], [true, true], 'continue watching is read as the signed-in user');
+})();
+
+(function () {
+  var resume = [movieItem(3, 'm3')];
+  var p = picksPage({trending: WORLD.trending, onNetflix: WORLD.onNetflix, library: WORLD.library, resume: function () { return {status: 200, json: {Items: resume}}; }});
+  expect(progress(byKey(p.load(), 'movie:3')).tag, 'Continue watching', 'stopped partway: continue watching');
+  var lists = p.to(SERVER + '/Items?').length;
+  p.advance(10 * 60000);
+  p.load();
+  expect(p.to(SERVER + '/Items?').length, lists, 'nothing changed on the server: the picks aren\'t made again');
+  resume = [];
+  p.advance(60000);
+  var after = p.load();
+  expect(byKey(after, 'movie:3') && byKey(after, 'movie:3').mine, undefined, 'watched to the end: within a minute it is no longer a continue pick');
+  resume = [movieItem(20, 'm20')];
+  p.advance(60000);
+  expect(progress(byKey(p.load(), 'movie:20')).tag, 'Continue watching', 'another one started: it comes within a minute');
+})();
+
+(function () {
+  var p = picksPage({trending: WORLD.trending, onNetflix: WORLD.onNetflix, library: WORLD.library, resume: function () { return {status: 500}; }, nextUp: function () { return null; }});
+  var shown = p.load();
+  expect(keys(shown), ['movie:2', 'movie:20', 'movie:3', 'tv:21', 'tv:4'], 'continue watching out of reach: the server\'s other picks still come');
+  expect(shown.filter(function (x) { return x.mine === 'progress'; }), [], 'and none is a continue pick');
 })();
 
 if (failures) process.exit(1);
