@@ -1032,10 +1032,11 @@
         })(sv[j].key, sv[j].name);
       }
     }
-    if (nuvio()) {
-      var open = Prefs.openPicks();
-      rows.push({label: tr('Open picks in'), value: open === 'nuvio' ? 'Nuvio' : tr('Streaming apps'),
-        step: function (d) { cycle('openPicks', ['apps', 'nuvio'], open, d); }});
+    var openers = (nuvio() ? ['nuvio'] : []).concat(litefin() ? ['litefin'] : []);
+    if (openers.length) {
+      var open = openers.indexOf(Prefs.openPicks()) >= 0 ? Prefs.openPicks() : 'apps';
+      rows.push({label: tr('Open picks in'), value: open === 'nuvio' ? 'Nuvio' : open === 'litefin' ? 'Litefin' : tr('Streaming apps'),
+        step: function (d) { cycle('openPicks', ['apps'].concat(openers), open, d); }});
     }
     rows.push({label: tr('Live TV button'), value: boxLabel(),
       step: function (d) {
@@ -1652,14 +1653,26 @@
     return null;
   }
 
+  function litefin() {
+    if (TV.name !== 'webos') return null;
+    for (var i = 0; i < apps.length; i++) if (/litefin/i.test(apps[i].id) || /^litefin\b/i.test(apps[i].title)) return apps[i];
+    return null;
+  }
+
   function pickTarget(p) {
     if (!p) return null;
-    // Nuvio's links take a TMDB id: TVmaze's picks (no TMDB key) open their streaming app.
-    var via = Prefs.openPicks() === 'nuvio' && p.source !== 'tvmaze' ? nuvio() : null;
+    // Nuvio's and Litefin's links take a TMDB id: TVmaze's picks (no TMDB key) open their streaming app.
+    var choice = p.source === 'tvmaze' ? 'apps' : Prefs.openPicks();
+    var via = choice === 'nuvio' ? nuvio() : choice === 'litefin' ? litefin() : null;
     var app = via || Data.appFor(p.app);
     if (!app) return null;
+    return {app: app, params: via ? openerParams(choice, p) : null};
+  }
+
+  function openerParams(choice, p) {
+    if (choice === 'litefin') return {tmdbId: p.id, mediaType: p.kind === 'tv' ? 'tv' : 'movie', title: p.title};
     // Nuvio's own link for the title, as on Android (nuvio://tmdb/movie/603); webOS apps get links as contentTarget.
-    return {app: app, params: via ? {contentTarget: 'nuvio://tmdb/' + (p.kind === 'tv' ? 'series' : 'movie') + '/' + p.id} : null};
+    return {contentTarget: 'nuvio://tmdb/' + (p.kind === 'tv' ? 'series' : 'movie') + '/' + p.id};
   }
 
   /**

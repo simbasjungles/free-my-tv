@@ -51,6 +51,8 @@ def read_config(path):
             sys.exit('config.properties: %s must be a number (got "%s")' % (key, v))
         return v
 
+    open_picks_in = values.get('open_picks_in', '').strip().lower()
+
     return {
         'tmdbKey': values.get('tmdb_key', ''),
         'tmdbRegion': values.get('tmdb_region', 'US') or 'US',
@@ -79,7 +81,7 @@ def read_config(path):
         # Samsung: a Smart Hub button in the drawer, for TVs where Free My TV was made the Home app and the Home key
         # therefore no longer opens Smart Hub.
         'smartHub': values.get('samsung_hub_shortcut', 'false').lower() == 'true',
-        'openPicksIn': 'nuvio' if values.get('open_picks_in', '').strip().lower() == 'nuvio' else 'apps',
+        'openPicksIn': open_picks_in if open_picks_in in ('nuvio', 'litefin') else 'apps',
         # 24 or 12 forces the clock; auto follows the language's catalogue.
         'clockFormat': values.get('clock_format', '').strip() if values.get('clock_format', '').strip() in ('24', '12') else 'auto',
         # Optional: the person's RPDB key (ratingposterdb.com): the picks' posters with their IMDb, Metacritic and Rotten Tomatoes scores.
