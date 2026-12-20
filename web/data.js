@@ -1200,16 +1200,7 @@ var Data = (function () {
     var stale = st !== stamp || p !== period || t - listAt > 6 * 3600000 || t < listAt || !picks.length || listLang !== I18N.lang;
     var wanted = all(), missing = false;
     for (var i = 0; i < wanted.length; i++) missing = missing || !wanted[i].detailed;
-    // Signed in to Trakt: every 10 minutes one small request (last_activities) says whether the account changed
-    // (marked watched, added to the watchlist); then the list comes again. Not for TVmaze's picks: Trakt's need a key.
-    if (!stale && !missing && KEY && Trakt.signedIn() && (t - traktCheckedAt > TRAKT_EVERY || t < traktCheckedAt)) {
-      traktCheckedAt = t;
-      Trakt.activity(function (err, a) {
-        if (!err && a && a !== traktActivity) { listAt = 0; refreshRecs(); } else saveRecs();
-      });
-      return;
-    }
-    if (!stale && !missing) return;
+    if (!stale && !missing) { checkActivity(t); return; }
     fetchingRecs = true;
     function finish(err) {
       fetchingRecs = false;
@@ -1235,6 +1226,16 @@ var Data = (function () {
     } else {
       detailWanted();
     }
+  }
+
+  // Signed in to Trakt: every 10 minutes one small request (last_activities) says whether the account changed
+  // (marked watched, added to the watchlist); then the list comes again. Not for TVmaze's picks: Trakt's need a key.
+  function checkActivity(t) {
+    if (!KEY || !Trakt.signedIn() || (t - traktCheckedAt <= TRAKT_EVERY && t >= traktCheckedAt)) return;
+    traktCheckedAt = t;
+    Trakt.activity(function (err, a) {
+      if (!err && a && a !== traktActivity) { listAt = 0; refreshRecs(); } else saveRecs();
+    });
   }
 
   /** This hour's picks for the three tabs, without repeats (the screensaver shows them too). */
