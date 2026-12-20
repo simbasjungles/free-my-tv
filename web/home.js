@@ -1033,11 +1033,20 @@
         })(sv[j].key, sv[j].name);
       }
     }
-    var openers = (nuvio() ? ['nuvio'] : []).concat(litefin() ? ['litefin'] : []);
+    var openers = (nuvio() ? ['nuvio'] : []).concat(Data.litefin() ? ['litefin'] : []);
     if (openers.length) {
       var open = openers.indexOf(Prefs.openPicks()) >= 0 ? Prefs.openPicks() : 'apps';
       rows.push({label: tr('Open picks in'), value: open === 'nuvio' ? 'Nuvio' : open === 'litefin' ? 'Litefin' : tr('Streaming apps'),
-        step: function (d) { cycle('openPicks', ['apps'].concat(openers), open, d); }});
+        step: function (d) { cycle('openPicks', ['apps'].concat(openers), open, d); Data.jellyfinChanged(); }});
+    }
+    if (open === 'litefin') {
+      var server = Jellyfin.server();
+      rows.push({label: tr('Jellyfin server'), value: server ? server.replace(/^https?:\/\//, '') : tr('Not set'), opens: true, jellyfin: true,
+        step: function (d) { if (d >= 0) openKey('jellyfin'); }});
+      if (server) {
+        rows.push({label: 'Jellyfin', value: accountValue(Jellyfin, function () { return trf('Quick Connect code {code}', {code: Jellyfin.code}); }),
+          okOnly: true, step: function () { accountOk(Jellyfin, 'Jellyfin'); }});
+      }
     }
     rows.push({label: tr('Live TV button'), value: boxLabel(),
       step: function (d) {
@@ -1348,6 +1357,16 @@
 
   /** What the sheet says and does for keyKind (each text a literal for tools/translate.py). */
   function keyText() {
+    if (keyKind === 'jellyfin') {
+      return {
+        title: tr('Jellyfin server'), removeAsk: tr('Remove the Jellyfin server?'), checking: tr('Checking the server…'),
+        bad: tr("That doesn't look like a server address."), refused: tr("That isn't a Jellyfin server."),
+        unreachable: function (e) { return trf("Couldn't reach the server: {error}", {error: e}); }, saved: tr('Saved. Now sign in on the Jellyfin row.'),
+        placeholder: 'http://192.168.1.20:8096', pref: 'jellyfinServer', onTV: Prefs.jellyfinServerOnTV(), remove: tr('Remove the address'),
+        clean: Jellyfin.address, check: Jellyfin.checkServer, changed: Data.jellyfinChanged,
+        steps: tr("Your Jellyfin server's address, as Litefin shows it. Signed in, the picks are only titles the server has.")
+      };
+    }
     if (keyKind === 'rpdb') {
       return {
         title: tr('RPDB key'), removeAsk: tr('Remove the RPDB key?'), checking: tr('Checking the key with RPDB…'),
@@ -1405,7 +1424,7 @@
     var save = el('div', 'row', holder, tr('Save'));
     forward(el('span', 'value', save));
     hover(save, Z.KEY, 1);
-    if (kt.onTV) hover(el('div', 'row', holder, tr('Remove the key')), Z.KEY, 2);
+    if (kt.onTV) hover(el('div', 'row', holder, kt.remove || tr('Remove the key')), Z.KEY, 2);
     if (keyStatus) setClass(el('div', 'hint', box, keyStatus), 'warn', keyWarn);
     el('div', 'hint steps', box, kt.steps);
     if (inField) openField('keypick');
@@ -1413,7 +1432,7 @@
   }
 
   function openKey(kind) {
-    keyKind = kind === 'watchmode' || kind === 'rpdb' ? kind : 'tmdb';
+    keyKind = kind === 'watchmode' || kind === 'rpdb' || kind === 'jellyfin' ? kind : 'tmdb';
     setClass($('settings'), 'open', false);
     st.zone = Z.KEY;
     st.key = 0;
@@ -1443,7 +1462,7 @@
   }
 
   function saveKey() {
-    var f = fieldOf('keypick'), typed = f ? f.value : '', key = cleanKey(typed);
+    var f = fieldOf('keypick'), typed = f ? f.value : '', key = (keyText().clean || cleanKey)(typed);
     closeField('keypick');
     if (!typed.replace(/\s+/g, '')) { st.key = 0; openField('keypick'); updateFocus(); return; }
     var kt = keyText();
@@ -1665,24 +1684,22 @@
     return null;
   }
 
-  function litefin() {
-    if (TV.name !== 'webos') return null;
-    for (var i = 0; i < apps.length; i++) if (/litefin/i.test(apps[i].id) || /^litefin\b/i.test(apps[i].title)) return apps[i];
-    return null;
-  }
-
   function pickTarget(p) {
     if (!p) return null;
     // Nuvio's and Litefin's links take a TMDB id: TVmaze's picks (no TMDB key) open their streaming app.
     var choice = p.source === 'tvmaze' ? 'apps' : Prefs.openPicks();
-    var via = choice === 'nuvio' ? nuvio() : choice === 'litefin' ? litefin() : null;
+    var via = choice === 'nuvio' ? nuvio() : choice === 'litefin' ? Data.litefin() : null;
     var app = via || Data.appFor(p.app);
     if (!app) return null;
     return {app: app, params: via ? openerParams(choice, p) : null};
   }
 
   function openerParams(choice, p) {
-    if (choice === 'litefin') return {tmdbId: p.id, mediaType: p.kind === 'tv' ? 'tv' : 'movie', title: p.title};
+    if (choice === 'litefin') {
+      var params = {tmdbId: p.id, mediaType: p.kind === 'tv' ? 'tv' : 'movie', title: p.title};
+      if (p.jellyfinId) params.itemId = p.jellyfinId;
+      return params;
+    }
     // Nuvio's own link for the title, as on Android (nuvio://tmdb/movie/603); webOS apps get links as contentTarget.
     return {contentTarget: 'nuvio://tmdb/' + (p.kind === 'tv' ? 'series' : 'movie') + '/' + p.id};
   }
@@ -2208,6 +2225,7 @@
 
   // Trakt: each step of a sign-in shows in its row, and how it ended in a toast; signing in or out brings the picks again.
   watchAccount(Trakt, Data.traktChanged);
+  watchAccount(Jellyfin, Data.jellyfinChanged);
 
   window.addEventListener('resize', fit);
   document.addEventListener('webOSRelaunch', reopened);   // LG: opened again while running
