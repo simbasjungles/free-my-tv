@@ -29,24 +29,40 @@ function frame(text) {
  * asked for, the app list's unless given.
  */
 function call(uri, clientKey, done, permission) {
-  var socket = null, finished = false;
+  var finished = false;
   var timer = setTimeout(function () { finish(null); }, 90000);   // time to answer the TV's prompt
+  var link = connect(clientKey, ['READ_INSTALLED_APPS'].concat(permission || []), {
+    registered: function (key) {
+      clientKey = key;
+      link.send({type: 'request', id: 'call', uri: 'ssap://' + uri});
+    },
+    message: function (m) {
+      if (m.id === 'call' || m.type === 'error') finish(m.type === 'error' ? null : {clientKey: clientKey, payload: m.payload});
+    },
+    refused: function () { finish({refused: true}); },
+    closed: function () { finish(null); }
+  });
   function finish(result) {
     if (finished) return;
     finished = true;
     clearTimeout(timer);
-    if (socket) socket.destroy();
+    link.close();
     done(result);
   }
-  function onMessage(m, send) {
-    if (m.type === 'registered') {
-      clientKey = m.payload['client-key'];
-      send({type: 'request', id: 'call', uri: 'ssap://' + uri});
-    } else if (m.id === 'call') {
-      finish(m.type === 'error' ? null : {clientKey: clientKey, payload: m.payload});
-    } else if (m.type === 'error') {
-      finish(m.id === 'register' ? {refused: true} : null);
-    }
+}
+
+function connect(clientKey, permissions, on) {
+  var socket = null, over = false;
+  function end(handler) {
+    if (over) return;
+    over = true;
+    if (socket) socket.destroy();
+    handler();
+  }
+  function onMessage(m) {
+    if (m.type === 'registered') on.registered(m.payload['client-key']);
+    else if (m.type === 'error' && m.id === 'register') end(on.refused);
+    else on.message(m);
   }
   /** One attempt: plain 3000, or the same API over TLS 3001 where newer firmware resets plain connections. */
   function attempt(secure) {
@@ -55,14 +71,11 @@ function call(uri, clientKey, done, permission) {
         : net.connect(3000, '127.0.0.1');
     var buf = buffer([]), open = false, text = '', moved = false;
     socket = sock;
-    function send(obj) {
-      sock.write(frame(JSON.stringify(obj)));
-    }
     function next() {
-      if (finished || moved) return;
+      if (over || moved) return;
       moved = true;
       sock.destroy();
-      if (secure) finish(null);
+      if (secure) end(on.closed);
       else attempt(true);
     }
     function start() {
@@ -75,18 +88,18 @@ function call(uri, clientKey, done, permission) {
     sock.on('data', function (chunk) {
       buf = Buffer.concat([buf, chunk]);
       if (!open) {
-        var end = buf.toString('binary').indexOf('\r\n\r\n');
-        if (end < 0) return;
+        var headEnd = buf.toString('binary').indexOf('\r\n\r\n');
+        if (headEnd < 0) return;
         if (!/^HTTP\/1\.1 101/.test(buf.toString('utf8', 0, 12))) { next(); return; }
         open = true;
-        buf = buf.slice(end + 4);
+        buf = buf.slice(headEnd + 4);
         var payload = {forcePairing: false, pairingType: 'PROMPT',
-          manifest: {manifestVersion: 1, appVersion: '1.0', permissions: ['READ_INSTALLED_APPS'].concat(permission || [])}};
+          manifest: {manifestVersion: 1, appVersion: '1.0', permissions: permissions}};
         if (clientKey) payload['client-key'] = clientKey;
         send({type: 'register', id: 'register', payload: payload});
       }
       // The server's frames: unmasked, a message possibly in several (continuation frames until FIN).
-      while (buf.length >= 2) {
+      while (!over && buf.length >= 2) {
         var fin = buf[0] & 0x80, op = buf[0] & 0x0f, n = buf[1] & 0x7f, off = 2;
         if (n === 126) {
           if (buf.length < 4) return;
@@ -100,20 +113,24 @@ function call(uri, clientKey, done, permission) {
         if (buf.length < off + n) return;
         var data = buf.slice(off, off + n);
         buf = buf.slice(off + n);
-        if (op === 8) { finish(null); return; }
+        if (op === 8) { end(on.closed); return; }
         if (op !== 1 && op !== 0) continue;
         text += data.toString('utf8');
         if (!fin) continue;
         var m = null;
         try { m = JSON.parse(text); } catch (e) {}
         text = '';
-        if (m) onMessage(m, send);
+        if (m) onMessage(m);
       }
     });
-    sock.on('error', function () { if (open) finish(null); else next(); });
-    sock.on('close', function () { if (open) finish(null); else next(); });
+    sock.on('error', function () { if (open) end(on.closed); else next(); });
+    sock.on('close', function () { if (open) end(on.closed); else next(); });
+  }
+  function send(obj) {
+    if (!over) socket.write(frame(JSON.stringify(obj)));
   }
   attempt(false);
+  return {send: send, close: function () { end(function () {}); }};
 }
 
 /*
