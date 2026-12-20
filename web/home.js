@@ -979,7 +979,8 @@
       {label: tr('Cartoons and anime'), toggle: !Prefs.hideAnimation(),
         step: function () { Prefs.set('hideAnimation', !Prefs.hideAnimation()); Data.refresh(); }},
       // Trakt, with the person's own API app in config.properties: OK signs in with a code, or (twice) out.
-      Trakt.available() ? {label: 'Trakt', value: traktValue(), okOnly: true, step: traktOk} : null,
+      Trakt.available() ? {label: 'Trakt', value: accountValue(Trakt, function () { return trf('{url}, code {code}', {url: Trakt.url, code: Trakt.code}); }),
+        okOnly: true, step: function () { accountOk(Trakt, 'Trakt'); }} : null,
       {label: tr('Watch from the screensaver'), toggle: Prefs.saverWatch(),
         step: function () { Prefs.set('saverWatch', !Prefs.saverWatch()); }},
       {label: tr('Weather widget'), toggle: Prefs.weather(),
@@ -1073,41 +1074,52 @@
     Prefs.set(name, values[(i + (d || 1) + values.length) % values.length]);
   }
 
-  var rowsNow = [], traktLeaving = false, traktLeavingTimer = 0, traktSaid = '';
+  var rowsNow = [], leaving = null, leavingTimer = 0;
 
   /**
-   * The Trakt row's words: the code to type while signing in, then the account's name. How a sign-in went (declined,
+   * An account row's words (Trakt's): the code while signing in, then the account's name. How a sign-in went (declined,
    * the code expired, no connection) is a toast: those lines are wider than the row in most languages.
    */
-  function traktValue() {
-    if (Trakt.code) return trf('{url}, code {code}', {url: Trakt.url, code: Trakt.code});
-    if (Trakt.busy()) return tr('Connecting…');
-    if (Trakt.signedIn()) return traktLeaving ? tr('Sign out') : Trakt.user() || tr('Signed in');
+  function accountValue(account, codeText) {
+    if (account.code) return codeText();
+    if (account.busy()) return tr('Connecting…');
+    if (account.signedIn()) return leaving === account ? tr('Sign out') : account.user() || tr('Signed in');
     return tr('Sign in');
   }
 
+  function watchAccount(account, onChange) {
+    var said = '';
+    account.onChange(function () {
+      onChange();
+      var message = account.message();
+      if (message && message !== said) toast(message);
+      said = message;
+      if (st.zone === Z.SETTINGS) renderSettings();
+    });
+  }
+
   /** The sign-out question is over (answered, the row left, or its toast gone): the row reads the account again. */
-  function traktStays() {
-    clearTimeout(traktLeavingTimer);
-    if (!traktLeaving) return;
-    traktLeaving = false;
+  function accountStays() {
+    clearTimeout(leavingTimer);
+    if (!leaving) return;
+    leaving = null;
     setClass($('toast'), 'on', false);
     if (st.zone === Z.SETTINGS) renderSettings();
   }
 
-  /** OK on the Trakt row: a code to sign in with; signed in, a first OK asks, a second signs out. */
-  function traktOk() {
-    if (!Trakt.signedIn()) { if (!Trakt.busy()) Trakt.signIn(); return; }
-    if (!traktLeaving) {
-      traktLeaving = true;
-      toast(trf("Sign out of {name}? The picks go back to TMDB's alone.", {name: Trakt.user() || 'Trakt'}));
+  /** OK on an account row: a code to sign in with; signed in, a first OK asks, a second signs out. */
+  function accountOk(account, name) {
+    if (!account.signedIn()) { if (!account.busy()) account.signIn(); return; }
+    if (leaving !== account) {
+      accountStays();
+      leaving = account;
+      toast(trf("Sign out of {name}? The picks go back to TMDB's alone.", {name: account.user() || name}));
       // The question lasts as long as its toast: a second OK later (or a click after the pointer came back) asks again.
-      clearTimeout(traktLeavingTimer);
-      traktLeavingTimer = setTimeout(traktStays, 6000);
+      leavingTimer = setTimeout(accountStays, 6000);
       return;
     }
-    traktStays();
-    Trakt.signOut();
+    accountStays();
+    account.signOut();
   }
 
   function renderSettings() {
@@ -1863,7 +1875,7 @@
         if (g >= 0 && g < others.length && (dx === 0 || Math.floor(g / 5) === Math.floor(st.grid / 5))) st.grid = g;
         break;
       case Z.SETTINGS:
-        if (dy) { st.row = Math.max(0, Math.min(rowsNow.length - 1, st.row + dy)); traktStays(); }   // off the row: no sign-out pending
+        if (dy) { st.row = Math.max(0, Math.min(rowsNow.length - 1, st.row + dy)); accountStays(); }   // off the row: no sign-out pending
         else if (dx && rowsNow[st.row]) {
           var r = rowsNow[st.row];
           // A row that opens a list opens toward its chevron, which points left when mirrored.
@@ -1921,7 +1933,7 @@
       else if (zone === Z.SHELF) st.shelf = index;
       else if (zone === Z.DRAWER) st.drawer = index;
       else if (zone === Z.APPS) st.grid = index;
-      else if (zone === Z.SETTINGS) { if (st.row !== index) { st.row = index; traktStays(); } }
+      else if (zone === Z.SETTINGS) { if (st.row !== index) { st.row = index; accountStays(); } }
       else if (zone === Z.EDIT) st.edit = index;
       else if (zone === Z.LANG) st.lang = index;
       else if (zone === Z.CITY) st.city = index;
@@ -2195,13 +2207,7 @@
   }
 
   // Trakt: each step of a sign-in shows in its row, and how it ended in a toast; signing in or out brings the picks again.
-  Trakt.onChange(function () {
-    Data.traktChanged();
-    var said = Trakt.message();
-    if (said && said !== traktSaid) toast(said);
-    traktSaid = said;
-    if (st.zone === Z.SETTINGS) renderSettings();
-  });
+  watchAccount(Trakt, Data.traktChanged);
 
   window.addEventListener('resize', fit);
   document.addEventListener('webOSRelaunch', reopened);   // LG: opened again while running
