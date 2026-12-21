@@ -724,6 +724,12 @@ final class HomeApps {
         String tuner = tunerInput(c);
         Intent mediaTek = launchIntent(pm, "com.mediatek.wwtv.tvcenter");
         if (mediaTek != null && tuner != null) {
+            // Xiaomi's TV Center (com.mitv.livetv, MiTV-MOOQ1) can't read the passthrough URI on a tuner and falls back to
+            // the last source (HDMI); it tunes the antenna from the tuner's channel list.
+            if (mediaTek.getComponent().getClassName().startsWith("com.mitv.")) {
+                return new Intent(Intent.ACTION_VIEW, TvContract.buildChannelsUriForInput(tuner))
+                        .setComponent(mediaTek.getComponent());
+            }
             return new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(tuner))
                     .setComponent(mediaTek.getComponent());
         }
