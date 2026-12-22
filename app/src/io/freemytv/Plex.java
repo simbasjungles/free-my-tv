@@ -748,19 +748,25 @@ final class Plex {
             return n;
         }
 
+        /** A library's photos, or its top albums on a server that lists none by type=13 (pick goes on inside them). */
+        private String library(String choice) throws IOException {
+            String path = PlexPhotos.path(choice);
+            return path == null || count(path) > 0 ? path : path.substring(0, path.indexOf('?'));
+        }
+
         /**
          * The address of a photo at random from the choice ("": every library), as the server resizes it to cover w × h;
          * null when this draw gave none (one already drawn, a video, one under `minSide`). A draw that lands on an album goes on inside it: albums hold
          * albums, and a server that ignores type=13 lists a library's folders.
          */
         String pick(String choice, int minSide, int w, int h) throws IOException {
-            String path = PlexPhotos.path(choice);
+            String path = choice.startsWith("s") ? library(choice) : PlexPhotos.path(choice);
             if (choice.isEmpty()) {
                 int all = 0;
-                for (String[] l : libraries) all += count(PlexPhotos.path(l[0]));
+                for (String[] l : libraries) all += count(library(l[0]));
                 int at = all > 0 ? random.nextInt(all) : 0;
                 for (String[] l : libraries) {
-                    path = PlexPhotos.path(l[0]);
+                    path = library(l[0]);
                     if ((at -= count(path)) < 0) break;
                 }
             }
