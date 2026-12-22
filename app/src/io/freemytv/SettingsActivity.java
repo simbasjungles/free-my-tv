@@ -161,7 +161,8 @@ public class SettingsActivity extends Activity {
 
     static final class SettingsView extends View implements Choreographer.FrameCallback {
         private static final int MAIN = 0, HOME_CHOICE = 1, HOME_SETTINGS = 2, REMOTE_KEYS = 3, PICKER = 4, SHELF_EDIT = 5,
-                POWER = 6, TMDB_KEY = 7, PICKS = 8, PICK_FROM = 9, WATCH_APPS = 10, QUOTES = 11;
+                POWER = 6, TMDB_KEY = 7, PICKS = 8, PICK_FROM = 9, WATCH_APPS = 10, QUOTES = 11,
+                NOTES = 12;
         private static final float LIST_ROW_H = 68, LIST_ROW_GAP = 6;
         private static final int PICK_VISIBLE = 9;
         private static final float LIST_X = 1000, LIST_R = 1824, LIST_TOP = 186, ROW_GAP = 8, CHOICE_H = 104;
@@ -262,6 +263,7 @@ public class SettingsActivity extends Activity {
                 recs = Recs.status(getContext());
                 String updatesWas = updatesValue();
                 updates = Updates.state(getContext());
+                readNotes();
                 if (screen == HOME_SETTINGS && pickScroll + focus == updatesRow() && !updatesWas.equals(updatesValue())) {
                     spoken.focusMoved();   // TalkBack reads the Updates row's new value
                 }
@@ -295,7 +297,7 @@ public class SettingsActivity extends Activity {
                 wasBusy = nowBusy;
                 // Redrawn only when something shown changed: also My Photos' count (Immich's arrive while it shows) and
                 // the minute (the notices' "{n} min ago").
-                String stamp = state.toString() + recs.toString() + updates.toString() + ":" + sleepLeft + ":" + whyNow
+                String stamp = state.toString() + recs.toString() + updates.toString() + ":" + notesVersion + notesUnread + ":" + sleepLeft + ":" + whyNow
                         + ":" + hasKey + ":" + pendingAt + ":" + stalled + ":" + busy() + ":" + updatesValue()
                         + ":" + (Trakt.available() ? traktValue() : "") + ":" + (Plex.available() ? watchValue(Plex.PKG) : "")
                         + ":" + System.currentTimeMillis() / 60_000
@@ -318,6 +320,7 @@ public class SettingsActivity extends Activity {
             setFocusable(true);
             setContentDescription("Free My TV");
             installed = Updates.installedVersion(a);
+            readNotes();
             // TalkBack: one item per row, id = row + 1.
             spoken = new Spoken(this, new Spoken.Source() {
                 @Override public void items(List<Integer> out) { for (int i = 1; i <= rowCount(); i++) out.add(i); }
@@ -419,6 +422,7 @@ public class SettingsActivity extends Activity {
                     if (row >= keyRowIds.length) return "";
                     // TalkBack can't see the drawn text: the first row also says what the key is for and how to get one.
                     return row == 0 && keyHelp != null ? keyLabel(keyRowIds[0]) + ". " + keyHelp : keyLabel(keyRowIds[row]);
+                case NOTES: return notesSpoken();
                 default:
                     return "";
             }
@@ -426,6 +430,10 @@ public class SettingsActivity extends Activity {
 
         private RectF rowBox(int row) {
             float top, height;
+            if (screen == NOTES) {   // one item: the whole text
+                focusBox.set(LIST_X * k, LIST_TOP * k, LIST_R * k, NOTES_BOTTOM * k);
+                return focusBox;
+            }
             if (screen == MAIN) {
                 top = MAIN_TOP + row * (ROW_H + MAIN_GAP);
                 height = ROW_H;
@@ -580,6 +588,7 @@ public class SettingsActivity extends Activity {
                 case QUOTES: return quotesLabels().length;
                 case PICK_FROM: return Math.min(PICK_VISIBLE, services.size());
                 case WATCH_APPS: return Math.min(PICK_VISIBLE, listSize());
+                case NOTES: return 1;
                 default: return Prefs.KEYS.length;
             }
         }
@@ -594,6 +603,7 @@ public class SettingsActivity extends Activity {
                 pop[i].target = i == focus && i < rowCount() ? 1 : 0;
                 moving |= pop[i].step(dt);
             }
+            if (screen == NOTES) moving |= notesScroll.step(dt);
             // Frames only while something moves; whatever changes the screen calls invalidate(), which starts them again.
             if (running && moving && !framePending) {
                 framePending = true;
@@ -626,6 +636,7 @@ public class SettingsActivity extends Activity {
             else if (screen == TMDB_KEY) drawKey(c);
             else if (screen == PICK_FROM) drawServices(c);
             else if (screen == WATCH_APPS) drawWatchApps(c);
+            else if (screen == NOTES) drawNotes(c);
             else drawList(c);
             c.restoreToCount(save);
         }
@@ -654,6 +665,7 @@ public class SettingsActivity extends Activity {
                 } else if (i >= 2) {
                     float cw = Symbols.width(getContext(), "chevron_right", 22 * k);
                     Symbols.draw(getContext(), c, "chevron_right", right - cw / 2, rowRect.centerY(), 22 * k, blend(0x66FFFFFF, 0x991C1C1E, f));
+                    if (i == 2 && notesUnread) drawDot(c, right - cw - 22 * k);   // What's new is in Home Settings
                 } else if (i == 0 && working) {
                     // Switching: the current step in place of the value, with the spinning arc.
                     String text = busyText.isEmpty() ? Ui.tr("Starting…") : busyText;
@@ -928,6 +940,10 @@ public class SettingsActivity extends Activity {
         }
 
         private void wheel(int dir) {
+            if (screen == NOTES) {
+                scrollNotes(dir);
+                return;
+            }
             int before = pickScroll + focus;
             if (scrolling()) {
                 if (dir > 0 && pickScroll + rowCount() < listSize()) pickScroll++;
@@ -944,6 +960,10 @@ public class SettingsActivity extends Activity {
 
         boolean onKey(KeyEvent e) {
             boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+            if (screen == NOTES && (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP || e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN)) {
+                if (down) scrollNotes(e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1);
+                return true;
+            }
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_UP:
                     if (down && screen == HOME_SETTINGS && full(pickScroll + focus) == TOP_ROW) commitWatch();
@@ -1017,6 +1037,8 @@ public class SettingsActivity extends Activity {
                                 screen = PICKS;
                             } else if (screen == WATCH_APPS) {
                                 showSettingsRow(shownRow(WATCH_ROW));
+                            } else if (screen == NOTES) {
+                                showSettingsRow(notesRow());
                             } else {
                                 focus = screen == HOME_SETTINGS ? 2 : screen == SHELF_EDIT
                                         ? (editingTop ? 4 : editingInputs ? 5 : 3)
@@ -1043,9 +1065,9 @@ public class SettingsActivity extends Activity {
          *  Android apps, folders in All Apps, app options, status icons, Bluetooth audio, Recent Apps, at power-on, Live TV button,
          *  burn-in protection, thick focus frame, weather, city, forecast, now playing, Home Assistant (only on builds with its address),
          *  quotes (its coins are on a screen of their own, QUOTES), then the small clock, export and import settings, the
-         *  TMDB and Watchmode keys and updates (the last row). These are the full list's numbers: `full` and `shownRow`
-         *  convert from and to the rows on screen (the rows after the quotes are counted from the end of the list on
-         *  screen: smallClockRow, exportRow, keyRow...). */
+         *  TMDB and Watchmode keys, updates and, once a check has brought a release's notes, What's new (the last row).
+         *  These are the full list's numbers: `full` and `shownRow` convert from and to the rows on screen (the rows
+         *  after the quotes are counted from the end of the list on screen: smallClockRow, exportRow, keyRow...). */
         private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
                 SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
                 FOLDERS_ROW = 14, APP_OPTIONS_ROW = 15, STATUS_ICONS_ROW = 16, BLUETOOTH_ROW = 17, RECENTS_ROW = 18,
@@ -1143,12 +1165,18 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("TMDB key"));
             l.add(Ui.tr("Watchmode key"));
             l.add(Ui.tr("Updates"));
+            if (!notes.isEmpty()) l.add(Ui.tr("What's new"));
             return l.toArray(new String[0]);
         }
 
-        /** The Updates row: the last one, after the coins and the keys. */
+        /** The Updates row, after the keys: the last one until there are notes to read. */
         private int updatesRow() {
-            return settingLabels().length - 1;
+            return settingLabels().length - (notes.isEmpty() ? 1 : 2);
+        }
+
+        /** What's new, the last row; -1 while no check has brought a release's notes. */
+        private int notesRow() {
+            return notes.isEmpty() ? -1 : settingLabels().length - 1;
         }
 
         private int keyRow() {
@@ -1308,9 +1336,10 @@ public class SettingsActivity extends Activity {
                     : Prefs.cornerWeather() ? Ui.tr("On, with the weather") : Ui.tr("On");
             v[full(exportRow())] = "›";
             v[full(importRow())] = "›";
-            v[v.length - 3] = keyValue(Recs.key());
-            v[v.length - 2] = keyValue(Recs.watchmodeKey());
-            v[v.length - 1] = updatesValue();
+            v[full(keyRow())] = keyValue(Recs.key());
+            v[full(watchmodeRow())] = keyValue(Recs.watchmodeKey());
+            v[full(updatesRow())] = updatesValue();
+            if (notesRow() >= 0) v[full(notesRow())] = notesVersion;
             return shown(v);
         }
 
@@ -1905,6 +1934,110 @@ public class SettingsActivity extends Activity {
         private boolean updating() {
             return Updates.busy(updates) || System.currentTimeMillis() - Math.max(checkAskedAt, installAskedAt) < 10_000;
         }
+
+        // MARK: - What's new (the latest release's notes, #631)
+
+        private static final float NOTES_BOTTOM = 960, NOTES_STEP = 220;
+        private List<String> notes = new ArrayList<>();   // ReleaseNotes.lines: empty until a check brought them
+        private String notesVersion = "";
+        private boolean notesUnread;    // a newer version's, not opened yet: a small dot, nothing that moves
+        private long notesAt = -1;      // the file's time when it was last read
+        private StaticLayout notesLayout;
+        private final Spring notesScroll = new Spring(0.32f, 1, 0);
+
+        /** Read again only when the file changed (poll runs every 2 s). */
+        private void readNotes() {
+            Context c = getContext();
+            long at = Updates.notesFile(c).lastModified();
+            if (at == notesAt) return;
+            notesAt = at;
+            JSONObject o = Updates.notes(c);
+            List<String> lines = ReleaseNotes.lines(o.optString("body"));
+            if (lines.isEmpty() && screen == NOTES) return;   // never an empty page under the person's eyes
+            notes = lines;
+            notesVersion = o.optString("version");
+            notesUnread = !notes.isEmpty() && Updates.notesUnread(c, notesVersion, installed);
+            notesLayout = null;
+            whyRows = null;   // a row more, or less
+        }
+
+        private void openNotes() {
+            screen = NOTES;
+            focus = 0;
+            pickScroll = 0;
+            notesScroll.snap(0);
+            if (notesUnread) Updates.notesRead(getContext(), notesVersion);
+            notesUnread = false;
+        }
+
+        /** The text, built once per size and version: titles stronger, the list hanging from its dots. */
+        private StaticLayout notesLayout() {
+            int width = Math.round((LIST_R - LIST_X - 60) * k);
+            if (notesLayout != null && notesLayout.getWidth() == width) return notesLayout;
+            android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
+            for (String line : notes) {
+                char kind = line.charAt(0);
+                int from = b.length();
+                b.append(kind == '-' ? "•\t" : "").append(line, 1, line.length()).append('\n');
+                if (kind == '-') {
+                    int hang = Math.round(26 * k);
+                    b.setSpan(new android.text.style.LeadingMarginSpan.Standard(0, hang), from, b.length(), 0);
+                    b.setSpan(new android.text.style.TabStopSpan.Standard(hang), from, b.length(), 0);
+                }
+                if (kind == '#') b.setSpan(new android.text.style.ForegroundColorSpan(0xF2FFFFFF), from, b.length(), 0);
+                int gap = b.length();   // half a line between paragraphs
+                b.append('\n');
+                b.setSpan(new android.text.style.RelativeSizeSpan(kind == '#' ? 0.3f : 0.5f), gap, b.length(), 0);
+            }
+            notesLayout = StaticLayout.Builder.obtain(b, 0, b.length(), notice, width).setLineSpacing(4 * k, 1).build();
+            return notesLayout;
+        }
+
+        private float notesMax() {
+            return Math.max(0, notesLayout().getHeight() - (NOTES_BOTTOM - LIST_TOP - 20) * k);
+        }
+
+        private void scrollNotes(int dir) {
+            notesScroll.target = Math.max(0, Math.min(notesMax(), notesScroll.target + dir * NOTES_STEP * k));
+            invalidate();
+        }
+
+        private String notesSpoken() {
+            StringBuilder b = new StringBuilder(Ui.tr("What's new")).append(' ').append(notesVersion);
+            for (String line : notes) b.append(". ").append(line, 1, line.length());
+            return b.toString();
+        }
+
+        private void drawNotes(Canvas c) {
+            float x = LIST_X * k + 30 * k, top = (LIST_TOP + 20) * k, bottom = NOTES_BOTTOM * k;
+            c.drawText(Ui.tr("What's new") + "  " + notesVersion, x, (LIST_TOP - 24) * k, keyHeading);
+            StaticLayout text = notesLayout();
+            c.save();
+            c.clipRect(x, top, LIST_R * k, bottom);
+            c.translate(x, top - notesScroll.value);
+            text.draw(c);
+            c.restore();
+            float max = notesMax();
+            if (max > 0) {   // where we are in it
+                float bar = (LIST_R - 6) * k, tall = bottom - top, thumb = Math.max(60 * k, tall * tall / text.getHeight());
+                float at = top + (tall - thumb) * Ui.clamp(notesScroll.value / max);
+                white.setAlpha(38);
+                c.drawRoundRect(bar, top, bar + 5 * k, bottom, 2.5f * k, 2.5f * k, white);
+                white.setAlpha(150);
+                c.drawRoundRect(bar, at, bar + 5 * k, at + thumb, 2.5f * k, 2.5f * k, white);
+                white.setAlpha(255);
+            }
+            String hint = (max > 0 ? "▲ ▼  ·  " : "") + (Updates.ready(updates, installed)
+                    ? Ui.tr("OK installs it; Android asks first.") + "  ·  " : "") + Ui.tr("Back closes.");
+            c.drawText(hint, x, bottom + 48 * k, rowSub);
+        }
+
+        private void drawDot(Canvas c, float cx) {
+            dot.setColor(0xFF0A84FF);
+            c.drawCircle(cx, rowRect.centerY(), 7 * k, dot);
+        }
+
+        private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         // MARK: - TMDB key (from a phone through KeyPage's QR code, or typed with the remote)
 
@@ -2790,6 +2923,10 @@ public class SettingsActivity extends Activity {
                             blend(watchOff ? 0x33FFFFFF : 0x66FFFFFF, watchOff ? 0x331C1C1E : 0x991C1C1E, f));
                     right -= cw + 16 * k;
                 }
+                if (notesUnread && screen == HOME_SETTINGS && from + i == notesRow()) {
+                    drawDot(c, right - 7 * k);
+                    right -= 30 * k;
+                }
                 // A long value (an update that failed, a city) stops short of its label.
                 float room = right - rowRect.left - 70 * k - rowLabel.measureText(labels[from + i]);
                 c.drawText(TextUtils.ellipsize(values[from + i], rowValueFit, room, TextUtils.TruncateAt.END).toString(),
@@ -2818,6 +2955,7 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && (from + focus == keyRow() || from + focus == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
                     : screen == HOME_SETTINGS && from + focus == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
+                    : screen == HOME_SETTINGS && from + focus == notesRow() ? Ui.tr("OK opens it.")
                     : Ui.tr("OK or the arrows change the value.")), LIST_X * k + 30 * k, hy, hint);
             if (keys) {
                 c.drawText(RemoteKeys.KTC ? Ui.tr("Netflix, YouTube and Prime Video: the TV itself controls those buttons.")
@@ -3008,6 +3146,11 @@ public class SettingsActivity extends Activity {
                 return;
             } else if (screen == HOME_SETTINGS && pickScroll + focus == updatesRow()) {
                 updateNow();
+                return;
+            } else if (screen == HOME_SETTINGS && pickScroll + focus == notesRow()) {
+                openNotes();
+            } else if (screen == NOTES) {
+                if (Updates.ready(updates, installed)) updateNow();
                 return;
             } else if (screen == HOME_SETTINGS && (pickScroll + focus == keyRow() || pickScroll + focus == watchmodeRow())) {
                 openKeyScreen(pickScroll + focus == watchmodeRow());
