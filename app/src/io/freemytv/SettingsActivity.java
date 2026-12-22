@@ -1063,6 +1063,7 @@ public class SettingsActivity extends Activity {
         private static final String[] UNITS = {"auto", "C", "F"}, THEMES = {"auto", "light", "dark", "schedule"},
                 CLOCKS = {"auto", "24", "12"};
         /** Home Settings: language, temperature, theme, its two times (only with the Schedule theme), background blur,
+         *  wallpaper (automatic or the live sky),
          *  clock, my photos, sounds, top of the screen, picks, Continue Watching's apps, watch from the screensaver,
          *  Android apps, folders in All Apps, app options, status icons, Bluetooth audio, Recent Apps, at power-on, Live TV button,
          *  burn-in protection, thick focus frame, weather, city, forecast, now playing, Home Assistant (only on builds with its address),
@@ -1070,12 +1071,12 @@ public class SettingsActivity extends Activity {
          *  TMDB and Watchmode keys, updates and, once a check has brought a release's notes, What's new (the last row).
          *  These are the full list's numbers: `full` and `shownRow` convert from and to the rows on screen (the rows
          *  after the quotes are counted from the end of the list on screen: smallClockRow, exportRow, keyRow...). */
-        private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
-                SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
-                FOLDERS_ROW = 14, APP_OPTIONS_ROW = 15, STATUS_ICONS_ROW = 16, BLUETOOTH_ROW = 17, RECENTS_ROW = 18,
-                POWER_ON_ROW = 19, LIVE_BUTTON_ROW = 20, BURN_IN_ROW = 21, FOCUS_ROW = 22, WEATHER_ROW = 23, CITY_ROW = 24,
-                FORECAST_ROW = 25, PLAYING_ROW = 26, HOME_ROW = Config.HOME_ASSISTANT ? 27 : -1,
-                QUOTES_ROW = Config.HOME_ASSISTANT ? 28 : 27;
+        private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, WALLPAPER_ROW = 6, CLOCK_ROW = 7, PHOTOS_ROW = 8,
+                SOUNDS_ROW = 9, TOP_ROW = 10, PICKS_ROW = 11, WATCH_ROW = 12, SAVER_ROW = 13, ANDROID_APPS_ROW = 14,
+                FOLDERS_ROW = 15, APP_OPTIONS_ROW = 16, STATUS_ICONS_ROW = 17, BLUETOOTH_ROW = 18, RECENTS_ROW = 19,
+                POWER_ON_ROW = 20, LIVE_BUTTON_ROW = 21, BURN_IN_ROW = 22, FOCUS_ROW = 23, WEATHER_ROW = 24, CITY_ROW = 25,
+                FORECAST_ROW = 26, PLAYING_ROW = 27, HOME_ROW = Config.HOME_ASSISTANT ? 28 : -1,
+                QUOTES_ROW = Config.HOME_ASSISTANT ? 29 : 28;
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1138,6 +1139,7 @@ public class SettingsActivity extends Activity {
                 l.add(Ui.tr("Dark until"));
             }
             l.add(Ui.tr("Background blur"));
+            l.add(Ui.tr("Wallpaper"));
             l.add(Ui.tr("Clock"));
             l.add(Ui.tr("My Photos"));
             l.add(Ui.tr("Navigation sounds"));
@@ -1299,6 +1301,7 @@ public class SettingsActivity extends Activity {
             }
             int blur = Prefs.blur();
             v[BLUR_ROW] = blur == 0 ? Ui.tr("blur|Low") : blur == 2 ? Ui.tr("blur|High") : blur == Backdrop.SHARP ? Ui.tr("Off") : Ui.tr("blur|Medium");
+            v[WALLPAPER_ROW] = Prefs.wallpaper().equals("sky") ? Ui.tr("Live sky") : Ui.tr("Automatic");
             int photos = Photos.files(getContext()).size();
             v[PHOTOS_ROW] = photos == 0 ? Ui.tr("photos|None")
                     : Prefs.photos() ? Ui.plural("plural|one:{n} photo|other:{n} photos", photos) : Ui.tr("Off");
@@ -1833,6 +1836,7 @@ public class SettingsActivity extends Activity {
                     SleepOverlay.update(getContext());
                     break;
                 case BLUR_ROW: Prefs.setBlur((Prefs.blur() + dir + 4) % 4); break;
+                case WALLPAPER_ROW: Prefs.setWallpaper(Prefs.wallpaper().equals("sky") ? "auto" : "sky"); break;
                 case CLOCK_ROW: {
                     int at = java.util.Arrays.asList(CLOCKS).indexOf(Prefs.clockFormat());
                     Prefs.setClockFormat(CLOCKS[(at + dir + CLOCKS.length) % CLOCKS.length]);
