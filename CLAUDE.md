@@ -342,7 +342,8 @@ Then, in the code:
   Android's own pieces (`CORE`: with the permission controller or package installer off, a TV may not start again) and
   factory menus (`FACTORY`), and `neededByTv` keeps on, on the TV itself, anything that asks for `TV_INPUT_HARDWARE`
   (the layer under HDMI and the tuner: off, inputs show "No signal") or receives the remote's Input key
-  (`fusion.android.tv.demo` does on several MediaTek boards).
+  (`fusion.android.tv.demo` does on several MediaTek boards and a Philips, #611; it stays on everywhere, since on a JVC
+  it holds the Bluetooth pairing screen and nothing in its dump says so, #615).
 - `HomeApps.SHELF`, `LIVE_TV_APPS` and `HIDDEN`: the shelf apps, the brand's live TV app, apps to hide from All Apps.
 - Build, install, have them switch on the TV, read `adb logcat -s FreeMyTV`, then have them switch back to
   *Original* once and confirm everything returned.

@@ -170,6 +170,8 @@ final class HomeMode {
      */
     static final String JM_LAUNCHER = "com.jm.jmlauncher", JM_HOME = "persist.sys.home.selectpkg";
     static final String HTC_HOME = "com.htc.htclauncherhighenglishd08";
+    /** Called a store demo, but on several MediaTek boards it answers the remote's Input key and pairs Bluetooth. */
+    private static final String PAIRING_DEMO = "fusion.android.tv.demo";
 
     /**
      * Turned off in Free My TV mode, when the TV has them. Google extras first, then TV-maker extras (TCL here; add
@@ -184,7 +186,7 @@ final class HomeMode {
         "com.tcl.repairguide", "com.tcl.ocean.instructions", "com.tcl.logkit",        // repair guide, manual, logs
         // Multilaser (Expressluck / CVTE board)
         "tv.anoki.acr.anokiacroptin",                                                 // Anoki ACR: watches what's on screen
-        "fusion.android.tv.demo", "com.expressluck.tvhelpmanual",                     // store demo (also Xiaomi projectors), manual
+        PAIRING_DEMO, "com.expressluck.tvhelpmanual",                                 // kept on by neededByTv (#615); manual
         // Philco (Homwee/Changhong)
         "com.homwee.aipont",                                                          // AI PONT: promo channels, app downloads
         "com.homwee.help",                                                            // user manual
@@ -352,6 +354,8 @@ final class HomeMode {
      * Of these, the ones the TV still needs, whatever they look like: the software under its inputs (they ask for
      * TV_INPUT_HARDWARE; off, HDMI shows "No signal" and only a full restore brought it back, CleanYourTV #321), and
      * the receiver of the remote's Input key and Bluetooth pairing (fusion.android.tv.demo on several MediaTek boards).
+     * That one always counts, whatever its dump says: a JVC's Settings opens its pairing screen by name, with no intent
+     * filter that shows it (#615). It stays in the list so a TV where it went off gets it back at the boot check.
      * null when the check didn't finish: then none of them goes off this time.
      */
     static Set<String> neededByTv(Adb adb, Set<String> pkgs) throws IOException {
@@ -369,6 +373,7 @@ final class HomeMode {
         if (!out.contains("checked") || out.contains("unknown ")) return null;
         Matcher m = Pattern.compile("keep ([\\w.]+)").matcher(out);
         while (m.find()) keep.add(m.group(1));
+        if (pkgs.contains(PAIRING_DEMO)) keep.add(PAIRING_DEMO);
         if (!keep.isEmpty()) AppLog.w("kept on, the TV's inputs or remote need them: " + String.join(", ", sorted(keep)));
         return keep;
     }
