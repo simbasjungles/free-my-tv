@@ -196,15 +196,23 @@ public class HomeActivity extends Activity {
             return;
         }
         if (home != null) home.resume();
-        if (powerOnWakePending && Prefs.powerOnWake() && Prefs.powerOnOpens() && home != null) {
+        if (powerOnWakePending) {
+            boolean openOnWake = Prefs.powerOnWake() && Prefs.powerOnOpens() && home != null;
             powerOnWakePending = false;
-            liveWaits = true;
-            startPowerOnLive();
+            if (openOnWake) {
+                liveWaits = true;
+                startPowerOnLive();
+            }
         }
         if (liveDark && home != null) {   // the screen came on with the home screen in front
             liveDark = false;
             home.removeCallbacks(powerOnLive);
-            startPowerOnLive();
+            if (Prefs.powerOnWake() && Prefs.powerOnOpens()) startPowerOnLive();
+            else {
+                liveWaits = false;
+                hideSplash();
+                AppLog.w("at power-on: the screen woke, but opening on wake is off");
+            }
         }
         Updates.tellOnce(this);   // an update the week's check got ready: said once
     }
