@@ -1073,9 +1073,9 @@ public class SettingsActivity extends Activity {
         private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
                 SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
                 FOLDERS_ROW = 14, APP_OPTIONS_ROW = 15, STATUS_ICONS_ROW = 16, BLUETOOTH_ROW = 17, RECENTS_ROW = 18,
-                POWER_ON_ROW = 19, LIVE_BUTTON_ROW = 20, BURN_IN_ROW = 21, FOCUS_ROW = 22, WEATHER_ROW = 23, CITY_ROW = 24,
-                FORECAST_ROW = 25, PLAYING_ROW = 26, HOME_ROW = Config.HOME_ASSISTANT ? 27 : -1,
-                QUOTES_ROW = Config.HOME_ASSISTANT ? 28 : 27;
+                POWER_ON_ROW = 19, POWER_ON_DELAY_ROW = 20, LIVE_BUTTON_ROW = 21, BURN_IN_ROW = 22, FOCUS_ROW = 23,
+                WEATHER_ROW = 24, CITY_ROW = 25, FORECAST_ROW = 26, PLAYING_ROW = 27,
+                HOME_ROW = Config.HOME_ASSISTANT ? 28 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 29 : 28;
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1152,6 +1152,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Bluetooth audio"));
             l.add(Ui.tr("Recent Apps"));
             l.add(Ui.tr("At power-on"));
+            l.add(Ui.tr("Power-on delay"));
             l.add(Ui.tr("Live TV button"));
             l.add(Ui.tr("Burn-in protection"));
             l.add(Ui.tr("Thick focus frame"));
@@ -1318,6 +1319,8 @@ public class SettingsActivity extends Activity {
             String power = Prefs.powerOn();
             v[POWER_ON_ROW] = power.equals("home") ? Ui.tr("power|Home screen") : power.equals("live") ? liveButtonValue()
                     : power.equals("input") ? powerOnValue() : Ui.tr("TV's choice");
+            int delay = Prefs.powerOnDelay();
+            v[POWER_ON_DELAY_ROW] = delay == 0 ? Ui.tr("Immediately") : Ui.trf("{n} seconds", "n", delay);
             v[LIVE_BUTTON_ROW] = liveButtonValue();
             v[ANDROID_APPS_ROW] = onOff(Prefs.androidApps());
             v[FOLDERS_ROW] = onOff(Prefs.appFolders());
@@ -1420,6 +1423,7 @@ public class SettingsActivity extends Activity {
                             : full(pickScroll + i) == HOME_ROW ? Capabilities.NEED_HOME_ASSISTANT
                             : full(pickScroll + i) == BLUETOOTH_ROW ? Capabilities.NEED_BLUETOOTH
                             : full(pickScroll + i) == POWER_ON_ROW ? Capabilities.NEED_POWER_ON
+                            : full(pickScroll + i) == POWER_ON_DELAY_ROW ? Capabilities.NEED_POWER_ON
                             : full(pickScroll + i) == LIVE_BUTTON_ROW ? Capabilities.NEED_HDMI
                             : full(pickScroll + i) == SAVER_ROW ? Capabilities.NEED_SCREENSAVER : null;
                 case POWER: {
@@ -1859,6 +1863,13 @@ public class SettingsActivity extends Activity {
                 case POWER_ON_ROW:   // read at the next full start (HomeMode.bootCheck, HomeActivity)
                     stepPowerOn(dir);
                     return;
+                case POWER_ON_DELAY_ROW: {
+                    int[] delays = {0, 5, 10};
+                    int at = 0;
+                    for (int i = 0; i < delays.length; i++) if (delays[i] == Prefs.powerOnDelay()) at = i;
+                    Prefs.setPowerOnDelay(delays[(at + dir + delays.length) % delays.length]);
+                    return;
+                }
                 case LIVE_BUTTON_ROW: {   // Live TV, then every HDMI input the TV lists (the drawer's, dimmed ones too)
                     List<String> ids = new ArrayList<>();
                     ids.add("");

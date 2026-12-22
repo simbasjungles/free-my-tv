@@ -22,7 +22,7 @@ final class BackupRules {
     static final List<String> LISTS = Collections.unmodifiableList(Arrays.asList("servicesOff", "servicesOn", "shelf",
             "topButtons", "inputsOrder", "inputsHidden"));
     static final List<String> CHOICES = Collections.unmodifiableList(Arrays.asList("language", "temperature", "theme",
-            "clock", "topContent", "recents", "powerOn", "forecast", "cards", "sleepPlace", "darkFrom", "darkUntil",
+            "clock", "topContent", "recents", "powerOn", "powerOnDelay", "forecast", "cards", "sleepPlace", "darkFrom", "darkUntil",
             "blur", "appOptions"));
     static final int COINS = 10;
     /** A coin row in dollars (#486): only Bitcoin, Ethereum and Solana have one; "" is the TV's currency. */
@@ -66,6 +66,8 @@ final class BackupRules {
             case "recents": return one(value, "off", "drawer", "home");
             case "appOptions": return one(value, "off", "apps", "all");
             case "powerOn": return one(value, "tv", "home", "live");
+            case "powerOnDelay": return value instanceof Integer
+                    && ((Integer) value == 0 || (Integer) value == 5 || (Integer) value == 10);
             case "forecast": return one(value, "hours", "days");
             case "cards": return value instanceof Integer && (Integer) value >= 3 && (Integer) value <= maxCards;
             case "sleepPlace": return value instanceof Integer && (Integer) value >= 0 && (Integer) value < places;

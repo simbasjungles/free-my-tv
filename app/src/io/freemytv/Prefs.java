@@ -438,6 +438,14 @@ final class Prefs {
         version++;
     }
 
+    /** Delay before opening the selected input: 0 immediately, or 5/10 seconds. */
+    static int powerOnDelay() {
+        int v = sp().getInt("powerOnDelay", 10);
+        return v == 0 || v == 5 || v == 10 ? v : 10;
+    }
+
+    static void setPowerOnDelay(int seconds) { put("powerOnDelay", seconds); }
+
     /** Home Settings > Live TV button: the TV input (its id) the Live TV button opens instead, or "" for Live TV. */
     static String liveButton() { return sp().getString("liveButton", ""); }
 

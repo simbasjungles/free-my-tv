@@ -102,6 +102,10 @@ public class HomeActivity extends Activity {
         if (home != null) home.postDelayed(this::hideSplash, 2_000);   // gone behind the input, not flashed before it
     };
 
+    private long powerOnDelayMs() {
+        return Prefs.powerOnDelay() * 1_000L;
+    }
+
     /**
      * At power-on "Live TV" (or an HDMI input): 10 s after the home screen comes up, unless a key comes first. With cec_wake (their own
      * build), the box behind the input is woken at once instead, a "Turning on…" screen stays over the home screen
@@ -111,7 +115,7 @@ public class HomeActivity extends Activity {
     private void startPowerOnLive() {
         if (HomeMode.cecWakeFrame() == null) {
             AppLog.w("at power-on: Live TV in 10 s, unless a key comes first");
-            home.postDelayed(powerOnLive, 10_000);
+            home.postDelayed(powerOnLive, powerOnDelayMs());
             return;
         }
         PowerManager power = getSystemService(PowerManager.class);
@@ -129,7 +133,7 @@ public class HomeActivity extends Activity {
             if (!liveWaits || liveDark || run != wakeRun) return;   // a key (said there), or the screen went off
             AppLog.w(up ? "at power-on: the box answered on CEC" : "at power-on: the box didn't answer in 30 s, Live TV anyway");
             HomeView h = home;
-            if (h != null) h.post(powerOnLive);
+            if (h != null) h.postDelayed(powerOnLive, powerOnDelayMs());
         }, "power-on-wake").start();
     }
 
