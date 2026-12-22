@@ -1357,7 +1357,8 @@ public class SettingsActivity extends Activity {
                     if (editingInputs || !editingTop || shelfOrder.contains(key)) return null;
                     return HomeApps.TOP_LIVE.equals(key) ? Capabilities.NEED_LIVE_BUTTON
                             : HomeApps.TOP_STORE.equals(key) ? Capabilities.NEED_APP_STORE
-                            : HomeApps.TOP_BLUETOOTH.equals(key) ? Capabilities.NEED_BLUETOOTH_SCREEN : null;
+                            : HomeApps.TOP_BLUETOOTH.equals(key) ? Capabilities.NEED_BLUETOOTH_SCREEN
+                            : HomeApps.TOP_VOICE.equals(key) ? Capabilities.NEED_VOICE : null;
                 }
                 default:
                     return null;
@@ -1657,6 +1658,12 @@ public class SettingsActivity extends Activity {
             // Not a brand's button: any of them can step the sleep timer (SleepSteps: 5 to 90 minutes, then off).
             appPkgs.add(Prefs.SLEEP_TIMER);
             appLabels.add(Ui.tr("Sleep Timer"));
+            // Any brand, where the TV has a recognizer: a button that opens the home screen's voice search, also from
+            // inside an app (a remote whose mic goes straight to the assistant gets voice search on an app button).
+            if (HomeApps.speechRecognizer(getContext()) != null) {
+                appPkgs.add(Prefs.VOICE);
+                appLabels.add(Ui.tr("Voice Search"));
+            }
             for (String[] f : found) {
                 appPkgs.add(f[0]);
                 appLabels.add(f[1]);
