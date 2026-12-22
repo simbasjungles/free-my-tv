@@ -42,7 +42,10 @@ before you do it, and let them do the taps on the TV.
   (`adbAuthorized`), the switch turns the service on and *Original* also runs its usual steps (the screensaver only
   if it is ours). No remote button is ours there, so the service drops its key filter when it connects (no key waits
   on it). TV Settings is the launcher's own window: opening it from our screens holds the takeover for 6 s
-  (`HomeMode.holdHome`).
+  (`HomeMode.holdHome`), and so does the Amazon Appstore, which hands off to a page of the launcher
+  (`HomeActivity_vNext`, `NAVIGATE_TO_GAMES`; AFTKRT, Fire OS 8.1.8.6, #628). A second Home press within a second and
+  Home inside TV Settings show no window change of the launcher's: its `com.amazon.tv.launcher.HOME_PRESSED` broadcast,
+  sent at every press, brings us back there (#616, tested on an AFTKM), hold or no hold.
   `FireHomeActivity` answers HOME there and is off everywhere else (in the manifest; `App.fireHome` turns it on only on
   Fire OS), so no other TV has two home activities (#467).
 - Never turn off an app that saved a Wi-Fi network: Android deletes its networks and Original can't bring them
@@ -802,6 +805,9 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   Samsung `placeButtons` in home.js does the same, and again once the font is in. On Google TV and Android TV the row
   has a second value, *On, with the weather* (`Prefs.cornerWeather()`, #605): the condition's symbol and the degrees
   before the time, measured with it (`smallClockWidth`), only while the weather widget is on and has data.
+- The *Bluetooth* top button (`HomeApps.bluetoothScreens`) opens the first of the TV's own screens that answers. The
+  last one, Android TV's `AddAccessoryActivity` (`CONNECT_INPUT`), only pairs a new device: the HY320 (Allwinner H713,
+  Android 11, #643) answers nothing else. A new action there also goes in the manifest's `<queries>`.
 - *Bluetooth audio* (Home Settings, off by default, #448): the paired speakers and headphones as a group of drawer
   tiles (`BluetoothAudio`, `HomeApps.BLUETOOTH`); OK connects or disconnects one. Connecting is a hidden call that needs
   `BLUETOOTH_PRIVILEGED`, which the shell has and the app doesn't, so `BtTool` (a `main()` in our own dex, nothing else
@@ -1000,8 +1006,13 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   from a computer (`POST`, 201; without a body it wants `Content-Length: 0`, else 411), but answers 401 to the page
   (origin `file://`, on 127.0.0.1 and on the TV's own address, GET and POST alike); the remote control WebSocket
   (`ws://127.0.0.1:8001/api/v2/channels/samsung.remote.control`, `ed.apps.launch` with the Smart Hub number) gives
-  `ms.channel.timeOut` with no Allow prompt. Untried: a service inside the package talking to the TV's own SDB port,
-  as TizenBrew's does: a new piece of the app, so the owner's call.
+  `ms.channel.timeOut` with no Allow prompt. What works (Vetro found it; tried on a QE55S95F, iPlayer and Channel 4):
+  these packages are a doorway whose metadata names the service's address (`http://samsung.com/tv/metadata/hbbtv.link`),
+  and handing only that address to the TV's viewer (`org.tizen.hbbtv`, data `hbbtv`) opens it (`hbbtvLink`,
+  `samsungHbbtv`). `getAppMetaData` needs the `application.info` privilege, a line in the manifest every TV reads, so
+  it's in their own build only (`samsung_hbbtv=true`, `manifest_for` in `tizen/build.py`), never in the release until
+  older TVs have installed and updated such a build. `tests/WebHbbtvTest.js` runs it on a stand-in TV; with *Home
+  button* on, whether the TV's server knows that viewer (and Home then brings Free My TV back) isn't known.
   `web/tv.js` is the TV's side: on LG, Luna (`listLaunchPoints`, `launch`, the inputs; where webOS 6 and newer deny `listLaunchPoints`
   to Developer Mode apps, the list comes from the TV's remote control API on `ws://127.0.0.1:3000` once the TV has
   allowed it (it asks once; a "no" isn't asked again; firmware that gives the page its own origin,

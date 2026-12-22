@@ -107,6 +107,8 @@ For the picks, add your TMDB key in *Home Settings* → *TMDB key* (below).
 
    On some TCL TVs (Android 11, Realtek), a second background killer, TGuard, can stop the switch while it measures the original home screen: the settings screen closes and the TV's own home screen stays. Android runs the switch again by itself within a minute or two; then press Home: Free My TV opening means it went through.
 
+   On one TCL (Android 11, MediaTek MT9221, firmware V8-T221T01), turning the TV off with the remote froze it in Free My TV mode while the TV's *Quick Start* (*Iniciar Rápido*) was on; with *Quick Start* off in the TV's settings, power works normally (#637).
+
 ## LG TVs (webOS)
 
 The same home screen as an LG app: the picks, the glass shelf with your apps, the drawer with inputs, weather and prices, day and night, Home Settings and the shelf editor. It installs through LG's own Developer Mode, with nothing rooted or changed on the TV. LG's home screen stays where it is, and Free My TV is one press of a number key away (or in LG's app list, on remotes without them).
@@ -123,6 +125,8 @@ You need an LG TV (webOS 3 or newer) and a computer on the same Wi-Fi, with Pyth
    ```bash
    python3 webos/install.py 192.168.1.50
    ```
+   If the passphrase won't go through (a Windows console, for one, hides what you type and takes no paste), add `--show`.
+
    `Couldn't copy it: … port 9922: Connection refused` with Dev Mode Status on? Some webOS 25 firmware (10.1.7 and 10.1.8) fetches the key but never opens the port the install goes through (#612, and LG's developer forum has the same reports with no fix yet): nothing installs through Developer Mode there until LG's firmware opens it.
 4. **On the TV**, while Free My TV is open, hold a number key on the remote. From then on, that key opens it from anywhere. On a remote without number keys, open it from LG's app list on the home screen, like any other app.
 
@@ -188,6 +192,7 @@ The first values come from `config.properties`, created by the first build (Goog
 | `shelf_apps` | The shelf's apps in this order, by id or name (part of it), comma separated; changing it wins once over the shelf picked on the TV. On Samsung, a whole app id also brings an app the TV leaves out of its list, like one installed in Developer Mode. LG and Samsung only | empty |
 | `drawer_first` | `true` opens the home screen with the drawer already out (apps in the middle, inputs, weather and prices below), so nothing has to be scrolled to reach the inputs; Back closes it to the full page. For a TV whose streaming apps live on a box, where the picks stay empty. LG and Samsung only | `false` |
 | `samsung_home_button` | `true` brings Free My TV back when you press Home in an app you opened from it: Smart Hub shows for a moment, then Free My TV (Home in Free My TV itself still opens Smart Hub). Free My TV then keeps running behind that app and asks the TV, about once a second and only on the TV itself, whether it still shows and whether Smart Hub came up; anything else that takes the screen from it (another input, an app opened by voice or from your phone) brings Free My TV back too. *Home Settings* → *Home button* turns it off on the TV. Your own Samsung build only, Tizen 3 and newer (tried on a 2023 TV and two 2024 ones, and on a 2018 Tizen 4 one leaving YouTube with Back; installed on a 2020 Tizen 5.5 one, where it kept running in the background through standby instead of loading again): it changes the app's manifest, so the release doesn't carry it yet | `false` |
+| `samsung_hbbtv` | `true` opens the apps that are only a doorway to a broadcaster's HbbTV service (BBC iPlayer, Channel 4, SVT Play), which from Free My TV show a loading wheel or land on Smart Hub, in the TV's own HbbTV viewer, as Samsung's home screen does. Your own Samsung build only (tried on one 2025 S95F, Tizen 9): it adds a privilege to the app's manifest, so the release doesn't carry it yet | `false` |
 | `samsung_hub_shortcut` | `true` adds a **Smart Hub** button at the end of the drawer's shortcuts: it opens Samsung's own home screen. For TVs where another tool (Vetro, for one) made Free My TV the Home app: there the Home key opens Free My TV, and Smart Hub is otherwise out of reach from the remote. On any other Samsung the Home key already does this, so leave it off. Your own Samsung build only (the same button was tried on one 2023 CU7000, Tizen 9; a TV that has no such app says it couldn't open it) | `false` |
 | `immich_server` | Optional: your [Immich](https://immich.app) server: [your own photos](#from-an-immich-server) come from it, on each TV you send its key to (with `tools/send_key.py`, never here). Google TV only | empty |
 | `open_picks_in` | Where a pick opens: `apps` (the streaming app that has it), `nuvio` (its page in Nuvio, when the TV has it) or `litefin` (its page on your Jellyfin server in [Litefin](https://github.com/MoazSalem/litefin), or Seerr's page when the server doesn't have it); Home Settings changes it on the TV. LG only (Samsung passes no link yet) | `apps` |
@@ -278,6 +283,15 @@ The TV talks to your server directly on your network. If the server can't be rea
 On the TV: *Free My TV* → *Home Screen* → *Original*. The factory home screen, screensaver and every app come back exactly as they were. If the new home screen ever crashes three times in five minutes, it switches back by itself.
 
 To remove it for good, switch to *Original* first, then uninstall *Free My TV* (Settings → Apps). Uninstalled it while it was on? Install it again and pick *Original*: the list of what it turned off is kept in the TV's settings, so everything comes back.
+
+If neither Home nor *Free My TV* opens any more (something turned the app off, say), a computer brings the TV's own home screen back. The first command lists what is off; turn on the ones it shows, the setup app (`setupwraith`) last:
+```bash
+adb shell pm list packages -d
+adb shell pm enable com.google.android.apps.tv.launcherx
+adb shell pm enable com.google.android.tvlauncher
+adb shell pm enable com.google.android.tungsten.setupwraith
+adb shell pm enable io.freemytv
+```
 
 ## What it changes
 
