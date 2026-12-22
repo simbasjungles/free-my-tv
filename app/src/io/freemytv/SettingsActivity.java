@@ -18,6 +18,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
+import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -225,6 +226,8 @@ public class SettingsActivity extends Activity {
         private StaticLayout errorLayout;   // the last error, wrapped (rebuilt only when it changes)
         private StaticLayout fireLayout;    // Fire TV: where to turn the service on (rebuilt with the size or language)
         private String fireShown;
+        private StaticLayout creditLayout;  // TMDB's credit, on two lines where one is too wide (English, Polish...)
+        private String creditShown;
         private Toast whyToast;   // why the focused option is unavailable
         private String[] whyRows;  // each row's reason, worked out once per screen (null: again on the next frame)
         private int whyScreen = -1, whyScroll = -1;
@@ -723,13 +726,29 @@ public class SettingsActivity extends Activity {
             else if (count > 0) line = Ui.trf("On · {n} titles from the TV's apps, new ones every hour.", "n", count);
             else line = Ui.tr("Fetching titles…");
             c.drawText(TextUtils.ellipsize(line, notice, 790 * k, TextUtils.TruncateAt.END).toString(), x, y + 42 * k, notice);
-            version.setTextAlign(Paint.Align.LEFT);
-            c.drawText(Ui.tr("This product uses the TMDB API but is not endorsed or certified by TMDB."), x, y + 78 * k, version);
-            if (!Recs.watchmodeKey().isEmpty()) {
-                c.drawText(Ui.tr("Links to the titles by Watchmode."), x, y + 108 * k, version);
+            // TMDB asks for this credit in full: wrapped to the list's width, never cut at the screen's edge.
+            String credit = Ui.tr("This product uses the TMDB API but is not endorsed or certified by TMDB.");
+            int width = Math.round((LIST_R - LIST_X - 60) * k);
+            if (creditLayout == null || !credit.equals(creditShown) || creditLayout.getWidth() != width) {
+                creditShown = credit;
+                TextPaint paint = new TextPaint(version);
+                paint.setTextAlign(Paint.Align.LEFT);
+                creditLayout = StaticLayout.Builder.obtain(credit, 0, credit.length(), paint, width)
+                        .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED).setMaxLines(3).build();
             }
-            version.setTextAlign(Paint.Align.CENTER);
-            return y + (Recs.watchmodeKey().isEmpty() ? 78 : 108) * k;
+            float base = y + 78 * k;
+            c.save();
+            c.translate(x, base - creditLayout.getLineBaseline(0));
+            creditLayout.draw(c);
+            c.restore();
+            base += creditLayout.getLineBaseline(creditLayout.getLineCount() - 1) - creditLayout.getLineBaseline(0);
+            if (!Recs.watchmodeKey().isEmpty()) {
+                base += 30 * k;
+                version.setTextAlign(Paint.Align.LEFT);
+                c.drawText(Ui.tr("Links to the titles by Watchmode."), x, base, version);
+                version.setTextAlign(Paint.Align.CENTER);
+            }
+            return base;
         }
 
         /** List row: no background; focused, white with a shadow (the Apple TV focus). Returns how focused it is. */
