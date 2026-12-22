@@ -137,6 +137,8 @@ var Prefs = (function () {
       if (off) list.push(key);
       this.set('servicesOff', list);
     },
+    jellyfinServer: function () { return String(pick('jellyfinServer', CONFIG.jellyfinServer || '')).trim(); },
+    jellyfinServerOnTV: function () { return v.jellyfinServer !== undefined; },
     openPicks: function () { return pick('openPicks', ['nuvio', 'litefin'].indexOf(CONFIG.openPicksIn) >= 0 ? CONFIG.openPicksIn : 'apps'); },
     /** The input the first top button opens, picked on the TV (Home Settings > Live TV button): 'live' (Live TV),
      * 'hdmi1'..'hdmi4' or, on Samsung, 'tvplus' (Samsung TV Plus). */
@@ -506,6 +508,14 @@ var Data = (function () {
   /** A service whose app is on the TV and that the person hasn't switched off in Home Settings (Picks from). */
   function usable(key) { return !!appFor(key) && !Prefs.serviceOff(key); }
 
+  function litefin() {
+    if (TV.name !== 'webos') return null;
+    for (var i = 0; i < installed.length; i++) if (/litefin/i.test(installed[i].id) || /^litefin\b/i.test(installed[i].title)) return installed[i];
+    return null;
+  }
+
+  function jellyfinPicks() { return !!KEY && Prefs.openPicks() === 'litefin' && !!litefin() && Jellyfin.signedIn(); }
+
   /** The streaming services whose app is on this TV, as {key, name}, for Home Settings. */
   function services() {
     var out = [];
@@ -740,7 +750,7 @@ var Data = (function () {
   function sourceStamp() {
     // Trakt's part only when signed in: without it the stamp is what it was, so an update fetches nothing again.
     var s = KEY.length + ':' + KEY.slice(-6) + ':' + REGION + (Prefs.hideAnimation() ? ':no-animation' : '') + (KIDS ? ':kids' : '')
-        + (Trakt.stamp() ? ':' + Trakt.stamp() : '');
+        + (Trakt.stamp() ? ':' + Trakt.stamp() : '') + (jellyfinPicks() ? ':' + Jellyfin.stamp() : '');
     for (var i = 0; i < SERVICES.length; i++) s += usable(SERVICES[i][1]) ? '1' : '0';
     return s;
   }
@@ -758,14 +768,15 @@ var Data = (function () {
    * set each hour, never two from the same franchise.
    */
   function now(kind) {
-    var progress = [], liked = [], list = [], keyless = !KEY;
+    var progress = [], liked = [], list = [], keyless = !KEY, server = jellyfinPicks();
     if (keyless && (KIDS || !Prefs.keylessPicks())) return list;
     for (var i = 0; i < picks.length; i++) {
       var p = picks[i];
       // The other source's list (a key typed or removed a moment ago) isn't shown while this one's is on its way.
       if ((p.source === 'tvmaze') !== keyless) continue;
+      if ((p.source === 'jellyfin') !== server) continue;
       if (KIDS && !kidsOk(p)) continue;
-      if ((kind === null || kind === p.kind) && (!p.detailed || (p.app && usable(p.app)))) {
+      if ((kind === null || kind === p.kind) && (!p.detailed || server || (p.app && usable(p.app)))) {
         (p.mine === 'progress' ? progress : p.mine === 'liked' ? liked : list).push(p);
       }
     }
@@ -843,13 +854,18 @@ var Data = (function () {
       } else if (p.kind === 'tv' && o.number_of_seasons > 0) {
         parts.push(plural('plural|one:{n} season|other:{n} seasons', o.number_of_seasons));
       }
-      var wp = o['watch/providers'], here = wp && wp.results && wp.results[REGION], flat = here && here.flatrate;
+      p.animated = animated({genre_ids: (o.genres || []).map(function (g) { return g.id; })});
       p.app = null;
-      for (var i = 0; flat && i < flat.length && !p.app; i++) {
-        var s = service(flat[i].provider_name, flat[i].provider_id);
-        if (s && usable(s[1])) { p.app = s[1]; p.service = s[4]; }
+      if (p.source === 'jellyfin') {
+        parts.push(I18N.name('Jellyfin'));
+      } else {
+        var wp = o['watch/providers'], here = wp && wp.results && wp.results[REGION], flat = here && here.flatrate;
+        for (var i = 0; flat && i < flat.length && !p.app; i++) {
+          var s = service(flat[i].provider_name, flat[i].provider_id);
+          if (s && usable(s[1])) { p.app = s[1]; p.service = s[4]; }
+        }
+        if (p.service && p.app) parts.push(I18N.name(p.service));
       }
-      if (p.service && p.app) parts.push(I18N.name(p.service));
       if (p.tag) parts.unshift(p.tag);   // Trakt's ("Up next: S2 E5", "On your watchlist"), first, as on Android
       p.meta = parts.join(' · ');
       title(p, o, function () {
@@ -886,8 +902,18 @@ var Data = (function () {
     if (!o.backdrop_path) return;
     if (Prefs.hideAnimation() && animated(o)) return;
     if (KIDS && (o.adult || badGenre(o.genre_ids))) return;
-    list.push({id: o.id, kind: kind, title: kind === 'movie' ? o.title : o.name, backdrop: o.backdrop_path, poster: o.poster_path || '', meta: '', app: null, detailed: false});
+    list.push(onServer({id: o.id, kind: kind, title: kind === 'movie' ? o.title : o.name, backdrop: o.backdrop_path, poster: o.poster_path || '', meta: '', app: null, detailed: false}));
   }
+
+  var serverItems = null;
+
+  function onServer(p) {
+    var item = serverItems && serverItems[keyOf(p)];
+    if (item) { p.source = 'jellyfin'; p.jellyfinId = item; }
+    return p;
+  }
+
+  function wanted(p) { return serverItems ? p.source === 'jellyfin' : !!p.app; }
 
   function keyOf(p) { return p.kind + ':' + p.id; }
 
@@ -944,9 +970,10 @@ var Data = (function () {
       }
       each(todo, function (t, next) {
         if (full(t)) { next(); return; }
-        var k = t.key.split(':'), p = {id: +k[1], kind: k[0], title: '', backdrop: '', poster: '', meta: '', app: null, detailed: false, tag: t.tag, mine: t.mine};
+        var k = t.key.split(':'), p = onServer({id: +k[1], kind: k[0], title: '', backdrop: '', poster: '', meta: '', app: null, detailed: false, tag: t.tag, mine: t.mine});
+        if (serverItems && !wanted(p)) { next(); return; }
         details(p, function (e) {
-          if (!e && p.app && p.backdrop && !full(t)) { t.into.push(p); if (t.mine === 'progress') got[p.kind]++; }
+          if (!e && wanted(p) && p.backdrop && !full(t)) { t.into.push(p); if (t.mine === 'progress') got[p.kind]++; }
           next();
         });
       }, function () {
@@ -960,7 +987,58 @@ var Data = (function () {
   }
 
   function fetchList(done) {
-    traktPicks(function (watched, ours) { fetchTmdb(watched, ours, done); });
+    if (!jellyfinPicks()) {
+      serverItems = null;
+      traktPicks(function (watched, ours) { fetchTmdb(watched, ours, done); });
+      return;
+    }
+    Jellyfin.library(function (err, titles) {
+      if (err) { done(err); return; }
+      serverItems = {};
+      for (var i = 0; i < titles.length; i++) serverItems[keyOf(titles[i])] = titles[i].item;
+      traktPicks(function (watched, ours) { fetchServer(titles, watched, ours, done); });
+    });
+  }
+
+  var TRENDING_PAGES = [1, 2, 3], NEWEST_PER_KIND = 8, PICKS_MAX = 24;
+
+  function fetchServer(titles, watched, ours, done) {
+    var hot = {movie: [], tv: []}, newest = {movie: [], tv: []};
+    function keepDetailed(p, into, next) {
+      details(p, function (e) {
+        if (!e && p.backdrop && (!KIDS || kidsOk(p)) && !(Prefs.hideAnimation() && p.animated)) into.push(p);
+        next();
+      });
+    }
+    each(['movie', 'tv'], function (kind, next) {
+      var found = [];
+      each(TRENDING_PAGES, function (page, n) {
+        tmdb('/trending/' + kind + '/week?language=' + lang() + '&page=' + page, function (e, r) {
+          for (var j = 0; !e && j < r.results.length; j++) if (!watched[kind + ':' + r.results[j].id]) addPick(found, r.results[j], kind);
+          n();
+        });
+      }, function () {
+        each(found.filter(wanted), function (p, n) { keepDetailed(p, hot[kind], n); }, next);
+      });
+    }, function () {
+      var seen = {}, fill = [], counts = {movie: 0, tv: 0};
+      ours.concat(hot.movie, hot.tv).forEach(function (p) { seen[keyOf(p)] = true; });
+      for (var k = 0; k < titles.length; k++) {
+        var x = titles[k], key = keyOf(x);
+        if (seen[key] || watched[key] || counts[x.kind] >= NEWEST_PER_KIND) continue;
+        counts[x.kind]++;
+        fill.push(onServer({id: x.id, kind: x.kind, title: '', backdrop: '', poster: '', meta: '', app: null, detailed: false}));
+      }
+      each(fill, function (p, n) { keepDetailed(p, newest[p.kind], n); }, function () {
+        var list = ours.slice(), taken = {};
+        for (var o = 0; o < list.length; o++) taken[keyOf(list[o])] = true;
+        alternate(list, taken, hot.movie, hot.tv, ours.length + PICKS_MAX);
+        alternate(list, taken, newest.movie, newest.tv, ours.length + PICKS_MAX);
+        if (!list.length) { done(new Error('none of the Jellyfin server\'s titles are on TMDB')); return; }
+        picks = list;
+        done(null);
+      });
+    });
   }
 
   function fetchTmdb(watched, ours, done) {
@@ -1195,6 +1273,8 @@ var Data = (function () {
     refresh: function () { refreshWeather(); refreshAir(); refreshPrices(); refreshRecs(); },
     /** Signed in or out of Trakt (or a code to show): the picks come again with it, or without. */
     traktChanged: function () { refreshRecs(); changed(); },
+    jellyfinChanged: function () { refreshRecs(); changed(); },
+    litefin: litefin,
     settingsChanged: function () { pricesAt = 0; refreshPrices(); changed(); },
     findCity: findCity,
     /** Another city picked: its weather now (none shown until it comes). */

@@ -7,6 +7,7 @@ node tests/WebServicesTest.js
 node tests/WebPrimeTest.js
 node tests/WebTvPlusTest.js
 node tests/WebTraktTest.js
+node tests/WebJellyfinTest.js
 node tests/WebosAppListTest.js
 node tests/WebInputsTest.js
 node tests/WebKidsTest.js

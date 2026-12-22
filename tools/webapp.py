@@ -91,6 +91,7 @@ def read_config(path):
         'rpdbKey': values.get('rpdb_key', '').strip(),
         # Trakt (Home Settings > Trakt): only the Client ID of the person's own API app; no secret (device code with PKCE).
         'traktClientId': values.get('trakt_client_id', '').strip(),
+        'jellyfinServer': values.get('jellyfin_server', '').strip(),
     }
 
 

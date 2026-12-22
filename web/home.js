@@ -1033,7 +1033,8 @@
       {label: tr('Cartoons and anime'), toggle: !Prefs.hideAnimation(),
         step: function () { Prefs.set('hideAnimation', !Prefs.hideAnimation()); Data.refresh(); }},
       // Trakt, with the person's own API app in config.properties: OK signs in with a code, or (twice) out.
-      Trakt.available() ? {label: 'Trakt', value: traktValue(), okOnly: true, step: traktOk} : null,
+      Trakt.available() ? {label: 'Trakt', value: accountValue(Trakt, function () { return trf('{url}, code {code}', {url: Trakt.url, code: Trakt.code}); }),
+        okOnly: true, step: function () { accountOk(Trakt, 'Trakt'); }} : null,
       {label: tr('Watch from the screensaver'), toggle: Prefs.saverWatch(),
         step: function () { Prefs.set('saverWatch', !Prefs.saverWatch()); }},
       {label: tr('Weather widget'), toggle: Prefs.weather(),
@@ -1079,11 +1080,20 @@
         })(sv[j].key, sv[j].name);
       }
     }
-    var openers = (nuvio() ? ['nuvio'] : []).concat(litefin() ? ['litefin'] : []);
+    var openers = (nuvio() ? ['nuvio'] : []).concat(Data.litefin() ? ['litefin'] : []);
     if (openers.length) {
       var open = openers.indexOf(Prefs.openPicks()) >= 0 ? Prefs.openPicks() : 'apps';
       rows.push({label: tr('Open picks in'), value: open === 'nuvio' ? 'Nuvio' : open === 'litefin' ? 'Litefin' : tr('Streaming apps'),
-        step: function (d) { cycle('openPicks', ['apps'].concat(openers), open, d); }});
+        step: function (d) { cycle('openPicks', ['apps'].concat(openers), open, d); Data.jellyfinChanged(); }});
+    }
+    if (open === 'litefin') {
+      var server = Jellyfin.server();
+      rows.push({label: tr('Jellyfin server'), value: server ? server.replace(/^https?:\/\//, '') : tr('Not set'), opens: true, jellyfin: true,
+        step: function (d) { if (d >= 0) openKey('jellyfin'); }});
+      if (server) {
+        rows.push({label: 'Jellyfin', value: accountValue(Jellyfin, function () { return trf('Quick Connect code {code}', {code: Jellyfin.code}); }),
+          okOnly: true, step: function () { accountOk(Jellyfin, 'Jellyfin'); }});
+      }
     }
     rows.push({label: tr('Live TV button'), value: boxLabel(),
       step: function (d) {
@@ -1120,41 +1130,52 @@
     Prefs.set(name, values[(i + (d || 1) + values.length) % values.length]);
   }
 
-  var rowsNow = [], traktLeaving = false, traktLeavingTimer = 0, traktSaid = '';
+  var rowsNow = [], leaving = null, leavingTimer = 0;
 
   /**
-   * The Trakt row's words: the code to type while signing in, then the account's name. How a sign-in went (declined,
+   * An account row's words (Trakt's): the code while signing in, then the account's name. How a sign-in went (declined,
    * the code expired, no connection) is a toast: those lines are wider than the row in most languages.
    */
-  function traktValue() {
-    if (Trakt.code) return trf('{url}, code {code}', {url: Trakt.url, code: Trakt.code});
-    if (Trakt.busy()) return tr('Connecting…');
-    if (Trakt.signedIn()) return traktLeaving ? tr('Sign out') : Trakt.user() || tr('Signed in');
+  function accountValue(account, codeText) {
+    if (account.code) return codeText();
+    if (account.busy()) return tr('Connecting…');
+    if (account.signedIn()) return leaving === account ? tr('Sign out') : account.user() || tr('Signed in');
     return tr('Sign in');
   }
 
+  function watchAccount(account, onChange) {
+    var said = '';
+    account.onChange(function () {
+      onChange();
+      var message = account.message();
+      if (message && message !== said) toast(message);
+      said = message;
+      if (st.zone === Z.SETTINGS) renderSettings();
+    });
+  }
+
   /** The sign-out question is over (answered, the row left, or its toast gone): the row reads the account again. */
-  function traktStays() {
-    clearTimeout(traktLeavingTimer);
-    if (!traktLeaving) return;
-    traktLeaving = false;
+  function accountStays() {
+    clearTimeout(leavingTimer);
+    if (!leaving) return;
+    leaving = null;
     setClass($('toast'), 'on', false);
     if (st.zone === Z.SETTINGS) renderSettings();
   }
 
-  /** OK on the Trakt row: a code to sign in with; signed in, a first OK asks, a second signs out. */
-  function traktOk() {
-    if (!Trakt.signedIn()) { if (!Trakt.busy()) Trakt.signIn(); return; }
-    if (!traktLeaving) {
-      traktLeaving = true;
-      toast(trf("Sign out of {name}? The picks go back to TMDB's alone.", {name: Trakt.user() || 'Trakt'}));
+  /** OK on an account row: a code to sign in with; signed in, a first OK asks, a second signs out. */
+  function accountOk(account, name) {
+    if (!account.signedIn()) { if (!account.busy()) account.signIn(); return; }
+    if (leaving !== account) {
+      accountStays();
+      leaving = account;
+      toast(trf("Sign out of {name}? The picks go back to TMDB's alone.", {name: account.user() || name}));
       // The question lasts as long as its toast: a second OK later (or a click after the pointer came back) asks again.
-      clearTimeout(traktLeavingTimer);
-      traktLeavingTimer = setTimeout(traktStays, 6000);
+      leavingTimer = setTimeout(accountStays, 6000);
       return;
     }
-    traktStays();
-    Trakt.signOut();
+    accountStays();
+    account.signOut();
   }
 
   function renderSettings() {
@@ -1384,6 +1405,16 @@
 
   /** What the sheet says and does for keyKind (each text a literal for tools/translate.py). */
   function keyText() {
+    if (keyKind === 'jellyfin') {
+      return {
+        title: tr('Jellyfin server'), removeAsk: tr('Remove the Jellyfin server?'), checking: tr('Checking the server…'),
+        bad: tr("That doesn't look like a server address."), refused: tr("That isn't a Jellyfin server."),
+        unreachable: function (e) { return trf("Couldn't reach the server: {error}", {error: e}); }, saved: tr('Saved. Now sign in on the Jellyfin row.'),
+        placeholder: 'http://192.168.1.20:8096', pref: 'jellyfinServer', onTV: Prefs.jellyfinServerOnTV(), remove: tr('Remove the address'),
+        clean: Jellyfin.address, check: Jellyfin.checkServer, changed: Data.jellyfinChanged,
+        steps: tr("Your Jellyfin server's address, as Litefin shows it. Signed in, the picks are only titles the server has.")
+      };
+    }
     if (keyKind === 'rpdb') {
       return {
         title: tr('RPDB key'), removeAsk: tr('Remove the RPDB key?'), checking: tr('Checking the key with RPDB…'),
@@ -1441,7 +1472,7 @@
     var save = el('div', 'row', holder, tr('Save'));
     forward(el('span', 'value', save));
     hover(save, Z.KEY, 1);
-    if (kt.onTV) hover(el('div', 'row', holder, tr('Remove the key')), Z.KEY, 2);
+    if (kt.onTV) hover(el('div', 'row', holder, kt.remove || tr('Remove the key')), Z.KEY, 2);
     if (keyStatus) setClass(el('div', 'hint', box, keyStatus), 'warn', keyWarn);
     el('div', 'hint steps', box, kt.steps);
     if (inField) openField('keypick');
@@ -1449,7 +1480,7 @@
   }
 
   function openKey(kind) {
-    keyKind = kind === 'watchmode' || kind === 'rpdb' ? kind : 'tmdb';
+    keyKind = kind === 'watchmode' || kind === 'rpdb' || kind === 'jellyfin' ? kind : 'tmdb';
     setClass($('settings'), 'open', false);
     st.zone = Z.KEY;
     st.key = 0;
@@ -1479,7 +1510,7 @@
   }
 
   function saveKey() {
-    var f = fieldOf('keypick'), typed = f ? f.value : '', key = cleanKey(typed);
+    var f = fieldOf('keypick'), typed = f ? f.value : '', key = (keyText().clean || cleanKey)(typed);
     closeField('keypick');
     if (!typed.replace(/\s+/g, '')) { st.key = 0; openField('keypick'); updateFocus(); return; }
     var kt = keyText();
@@ -1701,24 +1732,22 @@
     return null;
   }
 
-  function litefin() {
-    if (TV.name !== 'webos') return null;
-    for (var i = 0; i < apps.length; i++) if (/litefin/i.test(apps[i].id) || /^litefin\b/i.test(apps[i].title)) return apps[i];
-    return null;
-  }
-
   function pickTarget(p) {
     if (!p) return null;
     // Nuvio's and Litefin's links take a TMDB id: TVmaze's picks (no TMDB key) open their streaming app.
     var choice = p.source === 'tvmaze' ? 'apps' : Prefs.openPicks();
-    var via = choice === 'nuvio' ? nuvio() : choice === 'litefin' ? litefin() : null;
+    var via = choice === 'nuvio' ? nuvio() : choice === 'litefin' ? Data.litefin() : null;
     var app = via || Data.appFor(p.app);
     if (!app) return null;
     return {app: app, params: via ? openerParams(choice, p) : null};
   }
 
   function openerParams(choice, p) {
-    if (choice === 'litefin') return {tmdbId: p.id, mediaType: p.kind === 'tv' ? 'tv' : 'movie', title: p.title};
+    if (choice === 'litefin') {
+      var params = {tmdbId: p.id, mediaType: p.kind === 'tv' ? 'tv' : 'movie', title: p.title};
+      if (p.jellyfinId) params.itemId = p.jellyfinId;
+      return params;
+    }
     // Nuvio's own link for the title, as on Android (nuvio://tmdb/movie/603); webOS apps get links as contentTarget.
     return {contentTarget: 'nuvio://tmdb/' + (p.kind === 'tv' ? 'series' : 'movie') + '/' + p.id};
   }
@@ -1911,7 +1940,7 @@
         if (g >= 0 && g < others.length && (dx === 0 || Math.floor(g / 5) === Math.floor(st.grid / 5))) st.grid = g;
         break;
       case Z.SETTINGS:
-        if (dy) { st.row = Math.max(0, Math.min(rowsNow.length - 1, st.row + dy)); traktStays(); }   // off the row: no sign-out pending
+        if (dy) { st.row = Math.max(0, Math.min(rowsNow.length - 1, st.row + dy)); accountStays(); }   // off the row: no sign-out pending
         else if (dx && rowsNow[st.row]) {
           var r = rowsNow[st.row];
           // A row that opens a list opens toward its chevron, which points left when mirrored.
@@ -1970,7 +1999,7 @@
       else if (zone === Z.SHELF) st.shelf = index;
       else if (zone === Z.DRAWER) st.drawer = index;
       else if (zone === Z.APPS) st.grid = index;
-      else if (zone === Z.SETTINGS) { if (st.row !== index) { st.row = index; traktStays(); } }
+      else if (zone === Z.SETTINGS) { if (st.row !== index) { st.row = index; accountStays(); } }
       else if (zone === Z.EDIT) st.edit = index;
       else if (zone === Z.LANG) st.lang = index;
       else if (zone === Z.CITY) st.city = index;
@@ -2247,13 +2276,8 @@
   }
 
   // Trakt: each step of a sign-in shows in its row, and how it ended in a toast; signing in or out brings the picks again.
-  Trakt.onChange(function () {
-    Data.traktChanged();
-    var said = Trakt.message();
-    if (said && said !== traktSaid) toast(said);
-    traktSaid = said;
-    if (st.zone === Z.SETTINGS) renderSettings();
-  });
+  watchAccount(Trakt, Data.traktChanged);
+  watchAccount(Jellyfin, Data.jellyfinChanged);
 
   window.addEventListener('resize', fit);
   document.addEventListener('webOSRelaunch', reopened);   // LG: opened again while running
