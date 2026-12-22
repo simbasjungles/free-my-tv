@@ -336,6 +336,7 @@ final class HomeApps {
 
     // MARK: - Top buttons (the round ones at the top right)
 
+    private static final String STORE_AMAZON = "com.amazon.venezia";
     static final String TOP_LIVE = "live", TOP_INPUTS = "inputs", TOP_SETTINGS = "settings", TOP_RECENTS = "recents", TOP_STORE = "store",
             TOP_BLUETOOTH = "bluetooth";
     static final List<String> TOP_DEFAULT = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS));
@@ -401,8 +402,8 @@ final class HomeApps {
     /** Only native stores with a launcher entry; no browser fallback or package installation. */
     static String storePackage(Context c) {
         PackageManager pm = c.getPackageManager();
-        String first = HomeMode.AMAZON ? "com.amazon.venezia" : "com.android.vending";
-        String second = HomeMode.AMAZON ? "com.android.vending" : "com.amazon.venezia";
+        String first = HomeMode.AMAZON ? STORE_AMAZON : "com.android.vending";
+        String second = HomeMode.AMAZON ? "com.android.vending" : STORE_AMAZON;
         if (launchIntent(pm, first) != null) return first;
         if (launchIntent(pm, second) != null) return second;
         for (String pkg : OTHER_STORES) if (launchIntent(pm, pkg) != null) return pkg;
@@ -415,7 +416,9 @@ final class HomeApps {
             new Intent("com.android.tv.settings.DEVICES").setPackage("com.android.tv.settings"),
             new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
             // The 2023 onn (Amlogic, Google TV 14) answers neither: its Remotes & Accessories screen.
-            new Intent("com.android.tv.settings.CONNECTED_DEVICES")};
+            new Intent("com.android.tv.settings.CONNECTED_DEVICES"),
+            // Last, since it only pairs a new device: the HY320 (Android 11) answers none of the others (#643).
+            new Intent("com.google.android.intent.action.CONNECT_INPUT").setPackage("com.android.tv.settings")};
     }
 
     /** The TV's own Bluetooth screen, by name, or null: only a system app's, so no other app can answer the button. */
@@ -1017,6 +1020,8 @@ final class HomeApps {
         Intent intent, plain = null;
         switch (it.kind) {
             case APP:
+                // Fire TV: Amazon's store hands off to a page of Amazon's launcher, whose window reads as a Home press (#628)
+                if (STORE_AMAZON.equals(it.pkg)) HomeMode.holdHome(a, 6_000);
                 intent = launchIntent(a.getPackageManager(), it.pkg);
                 plain = intent;
                 if (plain != null) plain.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);

@@ -114,6 +114,9 @@
         <intent>
             <action android:name="com.android.tv.settings.CONNECTED_DEVICES" />
         </intent>
+        <intent>
+            <action android:name="com.google.android.intent.action.CONNECT_INPUT" />
+        </intent>
         <!-- Yandex TV: its live app opens the HDMI ports and plays the channels -->
         <package android:name="com.yandex.tv.live" />
         <intent>
