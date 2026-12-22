@@ -162,7 +162,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         @Override public void click(int id) { if (recentsOpen()) recents.openFocused(); else activate(); }
         @Override public boolean clickable(int id) { int g = (id - 1) / 1000; return g != WIDGETS && g != WATCH_NOTE; }
         @Override public boolean holdable(int id) { return a11yHolds(id); }
-        @Override public void hold(int id) { if (recentsOpen()) recents.closeFocused(); else if (sheetOpen) a11yHold(); else if (canReorder()) startReorder(); else showMenu(); }
+        @Override public void hold(int id) {
+            if (recentsOpen()) recents.closeFocused();
+            else if (sheetOpen) a11yHold();
+            else if (canShelfMenu()) showShelfMenu();
+            else if (canReorder()) startReorder();
+            else showMenu();
+        }
     });
     private final RectF a11yRect = new RectF();
     private final Layer sky, heroLayer, status, platter, tiles, drawerLayer, sheetLayer, toastLayer, menuLayer, recentLayer;
@@ -374,6 +380,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Paint imageFill = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private boolean thickFocus;   // Home Settings > Thick focus frame, read at each reload (not while drawing)
     private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint veil = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1155,6 +1163,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         halo.setMaskFilter(new BlurMaskFilter(22 * k, BlurMaskFilter.Blur.NORMAL));
         border.setStyle(Paint.Style.STROKE);
         border.setStrokeWidth(2 * k);
+        ring.setStyle(Paint.Style.STROKE);
         rim.setStyle(Paint.Style.STROKE);
         rim.setStrokeWidth(2.5f * k);
         onPlaying();   // the line fits the new size; a title that came before the first layout bounces and is said now
@@ -1423,10 +1432,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         pickIndex = next;
         heroSlide = dir;
         refreshHero(true);
-        Backdrop b = recs.backdrop(currentPick());
+        Backdrop b = pickBackdrop(currentPick());
         if (b != null) showBackdrop(b);
         spoken.focusMoved();
         return true;
+    }
+
+    /** The pick's backdrop, ready to go behind the screen; null while it's being made (onRecs comes back then). */
+    private Backdrop pickBackdrop(Recs.Pick p) {
+        Backdrop b = recs.backdrop(p);
+        return b == null || !recs.sharpReady(p, b) ? null : b;
     }
 
     /** Swaps the background with a cross-fade (from one image to another, from the gradient to an image, or back). */
@@ -2150,6 +2165,25 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         } else {
             if (it.tile != null) roundImage(c, it.tile, it.tileShader, cell, r);
         }
+        if (thickFocus) focusFrame(c, cell, r, f);
+    }
+
+    /**
+     * Home Settings > Thick focus frame, for eyes that miss the grown tile (#630): white, a little out from the focused
+     * app, edged in black so it shows on the light sky and on the dark one.
+     */
+    private void focusFrame(Canvas c, RectF cell, float r, float f) {
+        float a = Ui.clamp(f);
+        if (a < 0.02f) return;
+        float stroke = 7 * k, out = 6 * k + stroke / 2;
+        tmp.set(cell);
+        tmp.inset(-out, -out);
+        ring.setStrokeWidth(stroke + 5 * k);
+        ring.setColor(Ui.alpha(0xFF000000, 0.6f * a));
+        c.drawRoundRect(tmp, r + out, r + out, ring);
+        ring.setStrokeWidth(stroke);
+        ring.setColor(Ui.alpha(0xFFFFFFFF, a));
+        c.drawRoundRect(tmp, r + out, r + out, ring);
     }
 
     /**
@@ -2868,6 +2902,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             gridCell.set(x, y, x + GRID_W * k, y + GRID_H * k);
             float f = gridFocus[i].value;
             drawCard(c, others.get(i), gridCell, GRID_RADIUS * k, f, 0.08f);
+            if (thickFocus) focusFrame(c, cell, GRID_RADIUS * k * (1 + 0.08f * f), f);
             if (sheetOpen && i == gridIndex) focusedCell.set(cell);
             gridLabel.setColor(blend(0x99FFFFFF, 0xFFFFFFFF, Ui.clamp(f)));
             c.drawText(gridLabels[i], gridCell.centerX(), gridCell.bottom + (40 + 6 * f) * k, gridLabel);
@@ -3063,6 +3098,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 else if (s == null && recent != null && shelf == from && !keepOrder) showRecent(recent);
                 if (s != null && keepOrder) appsStale = true;
                 setStatusItems(st);
+                if (thickFocus != Prefs.thickFocus()) {
+                    thickFocus = !thickFocus;
+                    tilesDirty = gridDirty = true;
+                }
                 setDrawerItems(d);
                 if (!(cvteNew && keepOrder)) cvteGenDrawn = cvteGen;   // built from these rows (the buttons too)
                 if (o != null && !sheetOpen) setOthers(o);
@@ -3431,8 +3470,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
                 // Opens on release, and only if the press happened here: the release of an OK pressed inside another
                 // app opens nothing.
-                // Held (~0.5 s) on a shelf app: move mode; on an app in All Apps: on or off the shelf (with Folders in
-                // All Apps on, its menu, and a folder's); on a Continue Watching card: its menu. A timer, since not
+                // Held (~0.5 s) on a shelf app: move mode (its menu, with App options on the shelf too); on an
+                // app in All Apps: on or off the shelf (its menu, with Folders in All Apps on or where the app options
+                // can run, and a folder's); on a Continue Watching card: its menu. A timer, since not
                 // every remote repeats a held key, or the long-press repeat, whichever comes first; the release after
                 // a hold opens nothing.
                 if (down) {
@@ -3440,7 +3480,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                         okDown = true;
                         okHeld = false;
                         handler.removeCallbacks(holdStart);
-                        holdArmed = sheetOpen ? canHold(gridIndex) : canReorder() || canHold();
+                        holdArmed = sheetOpen ? canHold(gridIndex) : canShelfMenu() || canReorder() || canHold();
                         if (holdArmed) handler.postDelayed(holdStart, HOLD_MS);
                     } else if (okDown && holdArmed && e.isLongPress()) {
                         hold();
@@ -3457,7 +3497,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 // The remote's Settings button opens TV Settings; ours stay on the gear on screen. TCL's and Hisense's
                 // gear (NOTIFICATION) is a Remote Buttons choice (RemoteKeys, first): with Nothing, the key is left alone.
                 // Where the system takes the key first, it never gets here.
-                if (RemoteKeys.HISENSE || RemoteKeys.TCL) return false;
+                if (RemoteKeys.HISENSE || RemoteKeys.TCL || RemoteKeys.HAIER) return false;
                 if (down && e.getRepeatCount() == 0) HomeApps.open(activity, HomeApps.tvSettings(), this, w / 2, h / 2, 1, 1);
                 return true;
             case KeyEvent.KEYCODE_MENU:
@@ -3738,8 +3778,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void hold() {
         if (sheetOpen) {
-            if (Prefs.appFolders()) showAppMenu();
+            if (wantsAppMenu(gridIndex)) showAppMenu();
             else toggleShelf();
+        } else if (canShelfMenu()) {
+            showShelfMenu();
         } else if (canReorder()) {
             startReorder();
         } else if (canHold()) {
@@ -3754,8 +3796,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void a11yHold() {
         if (SystemClock.uptimeMillis() - toggledAt < 1000) return;
         if (okDown) okHeld = true;     // the remote's release must not open the app
-        if (Prefs.appFolders()) showAppMenu();
+        if (wantsAppMenu(gridIndex)) showAppMenu();
         else toggleShelf();
+    }
+
+    /**
+     * Holding OK in All Apps opens a menu with Folders in All Apps on, or on an app with App options on (with only the
+     * shelf to offer, showAppMenu toggles it at once instead); off, the shelf at once, as always.
+     */
+    private boolean wantsAppMenu(int i) {
+        if (Prefs.appFolders()) return true;
+        return !Prefs.appOptions().equals("off") && i < others.size() && others.get(i).kind == HomeApps.APP;
     }
 
     // MARK: - Folders in All Apps
@@ -3802,7 +3853,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     /**
-     * Holding OK in All Apps with Folders in All Apps on: the shelf, and the folders (new, into, out of; rename and
+     * Holding OK in All Apps with Folders in All Apps on, or on an app the options below can act on: the shelf, the
+     * folders (while they're on), and force stop, clear cache and clear data (AppActions). The folders (new, into, out of; rename and
      * delete on a folder). Android's own dialogs, as in Settings: a name is typed with the TV's keyboard.
      */
     private void showAppMenu() {
@@ -3837,15 +3889,24 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         final Context c = getContext().getApplicationContext();
         final String pkg = it.pkg;
+        final boolean withFolders = Prefs.appFolders();
         LOADER.execute(() -> {
             final boolean onShelf = HomeApps.onShelf(c, pkg);   // asks the package manager: not on the UI thread
-            final List<Folders.Folder> folders = Prefs.folders();
+            final boolean clearData = AppActions.mayClearData(c, pkg);
+            final boolean uninstall = AppActions.mayUninstall(c, pkg);
+            final List<Folders.Folder> folders = withFolders ? Prefs.folders() : new ArrayList<>();
             handler.post(() -> {
                 if (!focusedIs(it)) return;   // the focus moved on, or All Apps closed, meanwhile
                 List<String> labels = new ArrayList<>();
                 List<Runnable> actions = new ArrayList<>();
                 labels.add(onShelf ? Ui.tr("Take off the shelf") : Ui.tr("Put on the shelf"));
                 actions.add(() -> { if (focusedIs(it)) toggleShelf(); });
+                if (!withFolders) {
+                    addAppActions(it, clearData, uninstall, labels, actions);
+                    if (labels.size() == 1) toggleShelf();   // nothing else to offer: on or off the shelf at once
+                    else showAppMenu(it.label, labels, actions);
+                    return;
+                }
                 final String in = Folders.folderOf(folders, pkg);
                 if (in != null) {
                     labels.add(Ui.tr("Take out of the folder"));
@@ -3863,7 +3924,140 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 }
                 labels.add(Ui.tr("New folder…"));
                 actions.add(() -> askFolderName("", name -> moveToFolder(pkg, name)));
+                addAppActions(it, clearData, uninstall, labels, actions);
                 showAppMenu(it.label, labels, actions);
+            });
+        });
+    }
+
+    // MARK: - The app options (force stop, clear cache, clear data), in All Apps' menu and the shelf's
+
+    /**
+     * The options this app may have here (AppActions: through the TV's ADB, but Uninstall, which Android's own screen
+     * confirms); clearData and uninstall were read off the UI thread.
+     */
+    private void addAppActions(HomeApps.Item it, boolean clearData, boolean uninstall, List<String> labels,
+            List<Runnable> actions) {
+        final Context c = getContext().getApplicationContext();
+        final String pkg = it.pkg, label = it.label;
+        if (Prefs.appOptions().equals("off")) return;   // Home Settings › App options
+        if (!AppActions.mayStop(c, pkg)) {
+            addUninstall(pkg, label, uninstall, labels, actions);
+            return;
+        }
+        labels.add(Ui.tr("Force stop"));
+        actions.add(() -> runAppAction(() -> AppActions.forceStop(c, pkg, label)));
+        if (AppActions.mayClearCache(c, pkg)) {
+            labels.add(Ui.tr("Clear cache"));
+            actions.add(() -> runAppAction(() -> AppActions.clearCache(c, pkg, label)));
+        }
+        if (clearData) {
+            labels.add(Ui.tr("Clear data…"));
+            actions.add(() -> confirmClearData(pkg, label));
+        }
+        addUninstall(pkg, label, uninstall, labels, actions);
+    }
+
+    private void addUninstall(String pkg, String label, boolean uninstall, List<String> labels, List<Runnable> actions) {
+        if (!uninstall) return;
+        labels.add(Ui.tr("Uninstall…"));
+        actions.add(() -> {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + pkg)));
+            } catch (RuntimeException e) {   // no uninstall screen on this TV
+                AppLog.w("uninstall: " + e);
+                showToast(Ui.trf("Couldn't uninstall {app}.", "app", label));
+            }
+        });
+    }
+
+    /** Asks first, with Cancel focused: the app's sign-ins and settings go, and nothing brings them back. */
+    private void confirmClearData(String pkg, String label) {
+        final Context c = getContext().getApplicationContext();
+        AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(Ui.trf("Clear the data of {app}?", "app", label))
+                .setMessage(Ui.tr("This signs you out of it and deletes its settings and downloads, as if it was just installed. This can't be undone."))
+                .setPositiveButton(Ui.tr("Clear data"), (d, which) -> runAppAction(() -> AppActions.clearData(c, pkg, label)))
+                .setNegativeButton(Ui.tr("Cancel"), null)
+                .create();
+        showDialog(dialog);
+        if (appMenu == dialog) {
+            android.widget.Button cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (cancel != null) cancel.requestFocus();
+        }
+    }
+
+    /** On a thread of its own (an ADB call can take seconds); its answer is a toast. Nothing may escape (the watchdog counts it). */
+    private void runAppAction(java.util.function.Supplier<String> action) {
+        new Thread(() -> {
+            String text;
+            try {
+                text = action.get();
+            } catch (RuntimeException e) {
+                AppLog.w("app action: " + e);
+                text = null;
+            }
+            final String shown = text;
+            if (shown != null) handler.post(() -> showToast(shown));
+        }, "app-action").start();
+    }
+
+    /** Holding OK on the shelf opens the app's menu (Home Settings › App options: in All Apps and on the shelf) instead of lifting it. */
+    private boolean canShelfMenu() {
+        return Prefs.appOptions().equals("all") && !sheetOpen && !menuOpen && !reordering && !drawerOpen && zone == Z_SHELF
+                && shelfIndex < shelf.size() && shelfMenuFor(shelf.get(shelfIndex));
+    }
+
+    /** An app has a menu on the shelf; an input or Live TV still lifts to move. */
+    private static boolean shelfMenuFor(HomeApps.Item it) {
+        return it.kind == HomeApps.APP && it.pkg != null;
+    }
+
+    private boolean shelfFocusedIs(HomeApps.Item it) {
+        return !sheetOpen && zone == Z_SHELF && shelfIndex < shelf.size() && shelf.get(shelfIndex) == it;
+    }
+
+    private void showShelfMenu() {
+        handler.removeCallbacks(holdStart);
+        holdArmed = false;
+        if (!canShelfMenu() || appMenu != null && appMenu.isShowing()) return;
+        okHeld = true;
+        final HomeApps.Item it = shelf.get(shelfIndex);
+        final boolean move = canReorder();
+        final Context c = getContext().getApplicationContext();
+        click.open();
+        LOADER.execute(() -> {
+            final boolean clearData = AppActions.mayClearData(c, it.pkg);   // asks the package manager
+            final boolean uninstall = AppActions.mayUninstall(c, it.pkg);
+            handler.post(() -> {
+                if (!shelfFocusedIs(it)) return;   // the focus moved on meanwhile
+                List<String> labels = new ArrayList<>();
+                List<Runnable> actions = new ArrayList<>();
+                if (move) {
+                    labels.add(Ui.tr("Move"));
+                    actions.add(() -> { if (shelfFocusedIs(it)) startReorder(); });
+                }
+                if (!Prefs.shelfRecent()) {   // "Last opened first" fills the shelf itself
+                    labels.add(Ui.tr("Take off the shelf"));
+                    actions.add(() -> takeOffShelf(it));
+                }
+                addAppActions(it, clearData, uninstall, labels, actions);
+                if (labels.isEmpty()) return;
+                showAppMenu(it.label, labels, actions);
+            });
+        });
+    }
+
+    private void takeOffShelf(HomeApps.Item it) {
+        final Context c = getContext().getApplicationContext();
+        LOADER.execute(() -> {
+            List<String> list = new ArrayList<>(HomeApps.shelfPackages(c));
+            if (!list.remove(it.pkg)) return;
+            Prefs.setShelf(list);
+            handler.post(() -> {
+                shelfEdited = true;
+                showToast(Ui.trf("Removed from the shelf: {app}", "app", it.label));
+                reload();
             });
         });
     }
@@ -4402,7 +4596,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return !reordering && !menuOpen && !sheetOpen && lightButtons.size() > 1
                     && i >= 3 && i < 3 + lightButtons.size();
         }
-        if (group == Z_SHELF) {   // TalkBack's long click lifts the app, as holding OK does
+        if (group == Z_SHELF) {   // TalkBack's long click lifts the app or opens its menu, as holding OK does
+            if (Prefs.appOptions().equals("all") && !reordering && !menuOpen && !sheetOpen && i < shelf.size() && shelfMenuFor(shelf.get(i))) return true;
             return !reordering && !menuOpen && !sheetOpen && shelf.size() > 1 && i < shelf.size()
                     && movable(shelf.get(i));
         }
@@ -4440,7 +4635,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Runnable bgFollow = new Runnable() {
         @Override public void run() {
             if (!running || !picksMode() || cards.isEmpty()) return;
-            Backdrop b = recs.backdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
+            Backdrop b = pickBackdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
             // Not built yet (updateCards shows it when it is), or already there: nothing to fade, no frame to draw
             if (b == null || b == bgTo) return;
             showBackdrop(b);
@@ -4659,7 +4854,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // Picks bring their own background; without them (no TMDB key), your photo if there is one.
         boolean own = !picksOn() && Photos.homeOn(getContext());
         Backdrop b = own ? Photos.backdrop(getContext(), ownReady)
-                : cards.isEmpty() ? null : recs.backdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
+                : cards.isEmpty() ? null : pickBackdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
         if (b != null || (cards.isEmpty() && !own)) showBackdrop(b);
         heroDirty = true;
         spoken.focusMoved();    // new picks under the focused card
@@ -5265,7 +5460,49 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         glassEasing = true;
     }
 
+    private final Paint sharpVeil = new Paint(Paint.DITHER_FLAG);
+    private Shader ownDay, ownNight;   // your photo's veils: less toward the right (built with the size)
+
+    /**
+     * Background blur off: the photo itself, then white (by day) or near-black (at night) over it, as much as the soft
+     * background has mixed in, so the text over it keeps its contrast. The drawer's filter applies to both alike.
+     */
+    private void drawSharp(Canvas c, Bitmap sharp, boolean own, float alpha) {
+        drawImage(c, sharp, alpha);
+        sharpVeil.setColorFilter(imagePaint.getColorFilter());
+        if (own && ownDay == null) {
+            ownDay = ownVeil(0xFFFFFF, Backdrop.DAY, Backdrop.OWN_DAY);
+            ownNight = ownVeil(0x0B0B0D, Backdrop.NIGHT, Backdrop.OWN_NIGHT);
+        }
+        if (night < 0.999f) drawVeil(c, own ? ownDay : null, 0xFFFFFF, own ? 1 : Backdrop.DAY, alpha * (1 - night));
+        if (night > 0.001f) drawVeil(c, own ? ownNight : null, 0x0B0B0D, own ? 1 : Backdrop.NIGHT, alpha * night);
+        sharpVeil.setColorFilter(null);
+        sharpVeil.setShader(null);
+    }
+
+    private void drawVeil(Canvas c, Shader shader, int rgb, float amount, float alpha) {
+        sharpVeil.setShader(shader);
+        sharpVeil.setColor(rgb | Math.round(255 * Ui.clamp(amount * alpha)) << 24);
+        c.drawRect(screen, sharpVeil);
+    }
+
+    private Shader ownVeil(int rgb, float left, float right) {
+        int n = 9;
+        int[] colors = new int[n];
+        float[] at = new float[n];
+        for (int i = 0; i < n; i++) {
+            at[i] = Backdrop.EASE_FROM + (Backdrop.EASE_TO - Backdrop.EASE_FROM) * i / (n - 1);
+            colors[i] = rgb | Math.round(255 * Backdrop.ease(at[i], left, right)) << 24;
+        }
+        return new LinearGradient(0, 0, w, 0, colors, at, Shader.TileMode.CLAMP);
+    }
+
     private void drawLightImage(Canvas c, Backdrop b, float alpha) {
+        Bitmap sharp = b.sharp;
+        if (sharp != null) {
+            drawSharp(c, sharp, b.own, alpha);
+            return;
+        }
         if (night < 0.999f || b.nightImage == null) drawImage(c, b.lightImage, alpha);
         if (night > 0.001f) drawImage(c, b.nightImage, alpha * night);
     }

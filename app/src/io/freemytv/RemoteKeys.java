@@ -36,6 +36,9 @@ import android.view.KeyEvent;
  * gretzky), which stay on.
  * On the JVC G24 (Skyworth Android 11), the input shortcut's vendor receiver crashes without Google TV's content
  * provider, and Quick Settings targets its disabled notification panel. Open the native TV menus directly.
+ * On Haier's Google TV models (MatrixTV EE, MediaTek merak, Google TV 14 tested), the gear sends NOTIFICATION (HID usage
+ * 0x0c009f) for Google TV's quick settings panel (launcherx), which Free My TV turns off: on an HDMI input nothing
+ * answered it, and the picture settings were out of reach. It opens our Quick Settings panel over what's playing.
  */
 final class RemoteKeys {
     private RemoteKeys() {}
@@ -55,7 +58,7 @@ final class RemoteKeys {
      * Vestel builds TVs sold under other brands (F&U...), so BRAND varies: check the maker too.
      */
     static final boolean TCL = is("TCL"), VESTEL = is("Vestel"), KTC = is("KTC"), SONY = is("Sony"), FORMOVIE = is("Formovie"),
-            HISENSE = is("Hisense");
+            HISENSE = is("Hisense"), HAIER = is("Haier");
     static final boolean CHROMECAST_SABRINA = SabrinaRemote.supported(Build.DEVICE, Build.MODEL);
     static final boolean GOOGLE_STREAMER = is("Google") && Build.MODEL.equals("Google TV Streamer");
     /**
@@ -110,7 +113,7 @@ final class RemoteKeys {
 
     static boolean supported() {
         return TCL || STEM_NETFLIX || KTC || SONY || XIAOMI || XIAOMI_AFKR0 || HISENSE || CHROMECAST_SABRINA
-                || GOOGLE_STREAMER || ONN || JVC_SKYWORTH || PHILIPS_GTV;
+                || GOOGLE_STREAMER || ONN || JVC_SKYWORTH || PHILIPS_GTV || HAIER;
     }
 
     /**
@@ -203,9 +206,9 @@ final class RemoteKeys {
                     : JVC_SKYWORTH && pkg.equals(Prefs.TV_SHORTCUTS)
                     ? new Intent(Intent.ACTION_MAIN).setClassName("com.smartdevice.dailyshortcut",
                             "com.smartdevice.dailyshortcut.ui.MainActivity")
-                    : (TCL || PHILIPS_GTV) && pkg.equals(Prefs.QUICK_PANEL)
+                    : (TCL || PHILIPS_GTV || HAIER) && pkg.equals(Prefs.QUICK_PANEL)
                     ? new Intent(c, QuickPanelActivity.class)
-                    : (JVC_SKYWORTH || TCL || PHILIPS_GTV || SONY) && pkg.equals("com.android.tv.settings")
+                    : (JVC_SKYWORTH || TCL || PHILIPS_GTV || SONY || HAIER) && pkg.equals("com.android.tv.settings")
                     ? new Intent(android.provider.Settings.ACTION_SETTINGS).setPackage(pkg)
                     : launchIntent(c.getPackageManager(), pkg);
             if (pkg.equals(Prefs.ALL_APPS)) intent.putExtra(HomeActivity.EXTRA_ALL_APPS, true);

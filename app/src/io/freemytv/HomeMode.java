@@ -66,6 +66,17 @@ final class HomeMode {
     static final boolean XGIMI = "XGIMI".equalsIgnoreCase(Build.MANUFACTURER) || "XGIMI".equalsIgnoreCase(Build.BRAND);
 
     /**
+     * Yandex TV (YNDX-00092, Android 11): its device owner, com.yandex.tv.services.platform, pins its home screen when
+     * Yandex's config says pinHomeLauncher (on where the config doesn't say; seen from December 2026): it turns
+     * com.yandex.tv.home back on 0.4 s after it goes off ("Home was disabled while pinned, enabled back") and makes
+     * its HomeActivity the persistent HOME, which no shell command clears. An accessibility service can't help: the same
+     * app takes any service its config doesn't list out of the enabled ones at once. So there a loop in adb's shell
+     * (homeWatch) opens our home screen when HOME starts that activity; the switch still turns the package off, in
+     * case a config without the pin comes back.
+     */
+    static final boolean YANDEX = "Yandex".equalsIgnoreCase(Build.MANUFACTURER) || "Yandex".equalsIgnoreCase(Build.BRAND);
+
+    /**
      * Where switching the home screen kept a TV from starting again, so the switch refuses Free My TV mode and a TV
      * already in it goes back to Original. Kalley 43G200 turns Google TV's setup app back on at every start: without its
      * home screen the next start looped at the logo, and that TV only came back with a USB reflash (CleanYourTV,
@@ -159,6 +170,8 @@ final class HomeMode {
      */
     static final String JM_LAUNCHER = "com.jm.jmlauncher", JM_HOME = "persist.sys.home.selectpkg";
     static final String HTC_HOME = "com.htc.htclauncherhighenglishd08";
+    /** Called a store demo, but on several MediaTek boards it answers the remote's Input key and pairs Bluetooth. */
+    private static final String PAIRING_DEMO = "fusion.android.tv.demo";
 
     /**
      * Turned off in Free My TV mode, when the TV has them. Google extras first, then TV-maker extras (TCL here; add
@@ -173,7 +186,7 @@ final class HomeMode {
         "com.tcl.repairguide", "com.tcl.ocean.instructions", "com.tcl.logkit",        // repair guide, manual, logs
         // Multilaser (Expressluck / CVTE board)
         "tv.anoki.acr.anokiacroptin",                                                 // Anoki ACR: watches what's on screen
-        "fusion.android.tv.demo", "com.expressluck.tvhelpmanual",                     // store demo (also Xiaomi projectors), manual
+        PAIRING_DEMO, "com.expressluck.tvhelpmanual",                                 // kept on by neededByTv (#615); manual
         // Philco (Homwee/Changhong)
         "com.homwee.aipont",                                                          // AI PONT: promo channels, app downloads
         "com.homwee.help",                                                            // user manual
@@ -341,6 +354,8 @@ final class HomeMode {
      * Of these, the ones the TV still needs, whatever they look like: the software under its inputs (they ask for
      * TV_INPUT_HARDWARE; off, HDMI shows "No signal" and only a full restore brought it back, CleanYourTV #321), and
      * the receiver of the remote's Input key and Bluetooth pairing (fusion.android.tv.demo on several MediaTek boards).
+     * That one always counts, whatever its dump says: a JVC's Settings opens its pairing screen by name, with no intent
+     * filter that shows it (#615). It stays in the list so a TV where it went off gets it back at the boot check.
      * null when the check didn't finish: then none of them goes off this time.
      */
     static Set<String> neededByTv(Adb adb, Set<String> pkgs) throws IOException {
@@ -358,6 +373,7 @@ final class HomeMode {
         if (!out.contains("checked") || out.contains("unknown ")) return null;
         Matcher m = Pattern.compile("keep ([\\w.]+)").matcher(out);
         while (m.find()) keep.add(m.group(1));
+        if (pkgs.contains(PAIRING_DEMO)) keep.add(PAIRING_DEMO);
         if (!keep.isEmpty()) AppLog.w("kept on, the TV's inputs or remote need them: " + String.join(", ", sorted(keep)));
         return keep;
     }
@@ -748,9 +764,17 @@ final class HomeMode {
     }
 
     static void ensureRemoteServiceNow(Context app) {
-        if (!RemoteKeys.supported() || !FREE.equals(state(app).optString("mode"))) return;
+        synchronized (RUN) {   // never in the middle of a switch or a revert: a loop started after Original would stay
+            ensureRemoteServiceLocked(app);
+        }
+    }
+
+    private static void ensureRemoteServiceLocked(Context app) {
+        JSONObject s = state(app);
+        if (!RemoteKeys.supported() || !FREE.equals(s.optString("mode"))) return;
         try (Adb adb = Adb.connect(app, 10_000, null)) {
             remoteService(app, adb, RemoteKeys.serviceWanted());
+            volumeWatch(adb, !s.optBoolean("homeReverted") && volumeWatchWanted(adb));   // the revert stopped it
         } catch (IOException e) {
             AppLog.w("remote buttons service: " + e.getMessage());
         }
@@ -1016,6 +1040,7 @@ final class HomeMode {
                 }
             }
             wakeWatch(adb, true);
+            volumeWatch(adb, volumeWatchWanted(adb));
             regrantWatch(c, adb);
             notice(c, Capabilities.screensaver(c)
                     ? Ui.trf("Free My TV is on: new home screen and screensaver, {n} apps turned off.", "n", disabled.size())
@@ -1095,6 +1120,7 @@ final class HomeMode {
                 AppLog.w("remote buttons service: " + e.getMessage());
             }
             wakeWatch(adb, false);
+            volumeWatch(adb, false);
             SleepTimer.stop(c);
             adb.shell("appops set " + PKG + " SYSTEM_ALERT_WINDOW default");   // SleepOverlay's, if it was allowed
             Capabilities.forget(c, Capabilities.OVERLAY);                       // asked again next time
@@ -1253,6 +1279,7 @@ final class HomeMode {
                 // The screensaver first: if that fails, the revert isn't marked done and the next try does it again.
                 restoreScreensaver(adb, s);
                 wakeWatch(adb, false);
+                volumeWatch(adb, false);
                 SleepTimer.stop(app);   // its row shows Unavailable from now on
                 try {
                     nowPlaying(app, adb, false);   // and so does Now Playing's
@@ -1431,6 +1458,7 @@ final class HomeMode {
                     fixed.add(Ui.tr("the home screen"));
                 }
                 wakeWatch(adb, !reverted);   // again after a restart, which ends it (running already: left alone)
+                volumeWatch(adb, !reverted && volumeWatchWanted(adb));
                 // Whole component names: ".ScreensaverAlone" (Android 11 to 12L) contains ".Screensaver" (the others).
                 List<String> savers = Arrays.asList(adb.shell("settings get secure screensaver_components").trim().split(","));
                 String theirSaver = Config.SCREENSAVER && !reverted ? TheirChoice.saver(savers, PKG, chosen) : null;
@@ -1554,6 +1582,7 @@ final class HomeMode {
 
     /** Starts the loop on a Hikeen board, once, or stops it. Only logs: what called it goes on either way. */
     private static void wakeWatch(Adb adb, boolean on) {
+        homeWatch(adb, on);
         try {
             if (!on) {
                 if (!wakeRunning(adb)) return;
@@ -1573,7 +1602,91 @@ final class HomeMode {
 
     /** Only process numbers count: a TV without pgrep answers with an error. */
     private static boolean wakeRunning(Adb adb) throws IOException {
-        return adb.shell("pgrep -f " + WAKE_MATCH).trim().matches("\\d+(\\s+\\d+)*");
+        return running(adb, WAKE_MATCH);
+    }
+
+    private static boolean running(Adb adb, String match) throws IOException {
+        return adb.shell("pgrep -f " + match).trim().matches("\\d+(\\s+\\d+)*");
+    }
+
+    // MARK: - Yandex TV: its pinned home screen
+
+    /**
+     * Yandex TV (YANDEX): Home starts Yandex's pinned HomeActivity whatever the default home is. This loop, in adb's
+     * shell like the wake watch, reads ActivityTaskManager's start lines and opens our home screen when HOME was sent to
+     * that activity: only HOME, so Yandex's other screens in that package (its player, its pages) stay. Started and
+     * stopped where the wake watch is (the switch, the boot check, Original, the watchdog's revert).
+     */
+    private static final String HOME_WATCH = "freemytv-home";
+    private static final String HOME_WATCH_MATCH = "'freemytv-hom[e]'";
+    private static final String HOME_WATCH_LOOP = "trap \"\" HUP; logcat -T 1 -s ActivityTaskManager:I " + HOME_WATCH + ":S"
+            + " | while read -r line; do case \"$line\" in *\"START u0 \"*\"category.HOME\"*\"cmp=com.yandex.tv.home/.HomeActivity\"*)"
+            + " am start -n " + HOME_ACTIVITY + " >/dev/null 2>&1;; esac; done";
+
+    private static void homeWatch(Adb adb, boolean on) {
+        if (!YANDEX) return;
+        try {
+            if (!on) {
+                if (!running(adb, HOME_WATCH_MATCH)) return;
+                adb.shell("pkill -f " + HOME_WATCH_MATCH);
+                AppLog.w("home watch off");
+                return;
+            }
+            if (running(adb, HOME_WATCH_MATCH)) return;
+            adb.shell("trap \"\" HUP; setsid sh -c '" + HOME_WATCH_LOOP + "' " + HOME_WATCH + " </dev/null >/dev/null 2>&1 &");
+            AppLog.w(running(adb, HOME_WATCH_MATCH) ? "home watch on: Home opens Free My TV over Yandex's pinned home screen"
+                    : "home watch didn't start");
+        } catch (IOException e) {
+            AppLog.w("home watch: " + e.getMessage());
+        }
+    }
+
+    // MARK: - TCL: a held Volume key (#543)
+
+    /** Where VolumeWatch's loop runs: TCL's Android 14 and newer, where it was measured (a 55C805; #543's 85C8K). */
+    private static final boolean VOLUME_TV = RemoteKeys.TCL && Build.VERSION.SDK_INT >= 34;
+
+    /**
+     * Starts VolumeWatch's loop in adb's shell once, or stops it; started with Free My TV mode (and by the boot check,
+     * an update and a change in Remote Buttons), ended by Original and the watchdog's revert. The loop is its own
+     * session, so stopping kills its group, getevent included. Only logs: what called it goes on either way.
+     */
+    private static void volumeWatch(Adb adb, boolean on) {
+        if (!VOLUME_TV) return;   // never started anywhere else
+        try {
+            String running = adb.shell("pgrep -f " + VolumeWatch.MATCH).trim();
+            boolean there = running.matches("\\d+(\\s+\\d+)*");
+            if (!on) {
+                if (!there) return;
+                for (String pid : running.split("\\s+")) adb.shell("kill -- -" + pid);
+                adb.shell("pkill -f " + VolumeWatch.MATCH);   // a subshell left without its group's leader
+                adb.shell("rm -f " + VolumeWatch.FLAGS + ".*");
+                boolean gone = !adb.shell("pgrep -f " + VolumeWatch.MATCH).trim().matches("\\d+(\\s+\\d+)*");
+                AppLog.w(gone ? "volume watch off" : "volume watch didn't stop");
+                return;
+            }
+            if (there) return;
+            // HUP ignored from the start, as for wakeWatch.
+            adb.shell("trap \"\" HUP; setsid sh -c '" + VolumeWatch.loop(REMOTE_SERVICE) + "' " + VolumeWatch.NAME
+                    + " </dev/null >/dev/null 2>&1 &");
+            boolean up = adb.shell("pgrep -f " + VolumeWatch.MATCH).trim().matches("\\d+(\\s+\\d+)*");
+            AppLog.w(up ? "volume watch on: a held Volume key repeats (#543)" : "volume watch didn't start");
+        } catch (IOException e) {
+            AppLog.w("volume watch: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Whether the loop is wanted: with the key service wanted and really enabled. Without the filter the system
+     * repeats the key itself, and two repeats would double it (the loop checks that again at every hold).
+     */
+    private static boolean volumeWatchWanted(Adb adb) {
+        if (!VOLUME_TV || !RemoteKeys.serviceWanted()) return false;
+        try {
+            return adb.shell("settings get secure enabled_accessibility_services").contains(REMOTE_SERVICE);
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     // MARK: - Continue Watching's permission
@@ -1643,7 +1756,7 @@ final class HomeMode {
      * Apps that saved a Wi-Fi network ("cname" in the Wi-Fi service's list of saved networks), or null when the Wi-Fi
      * service didn't answer (some firmware turns its dumps off): then nobody can tell.
      */
-    private static Set<String> wifiOwners(Adb adb) throws IOException {
+    static Set<String> wifiOwners(Adb adb) throws IOException {
         String out = adb.shell("dumpsys wifi | grep -o -E 'cname=[^ ]*|^Wi-Fi is [a-z]+'");
         if (!out.contains("cname=") && !out.contains("Wi-Fi is")) return null;
         Set<String> owners = new HashSet<>();

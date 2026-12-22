@@ -32,6 +32,8 @@ final class Prefs {
     static final int KEY_NETFLIX = 4062, KEY_YOUTUBE = 190, KEY_PRIME = 4099, KEY_TCL_CHANNEL = 4020;
     /** TCL's Settings button: NOTIFICATION, which only Google TV's home app (off in our mode) answers. */
     static final int KEY_TCL_SETTINGS = KeyEvent.KEYCODE_NOTIFICATION;
+    /** Haier's gear (Google TV models): NOTIFICATION too, for the same switched-off panel. */
+    static final int KEY_HAIER_SETTINGS = KeyEvent.KEYCODE_NOTIFICATION;
     /** A TCL Settings button's value that opens our quick settings panel over what's playing. */
     static final String QUICK_PANEL = HomeMode.PKG + "#panel";
     /** The Netflix button on Vestel TVs and Formovie projectors: STEM_1, which the TV hands to its Netflix key receiver (dumpsys window policy). */
@@ -133,6 +135,7 @@ final class Prefs {
             : RemoteKeys.JVC_SKYWORTH ? new int[] {KEY_JVC_SHORTCUT, KEY_JVC_SETTINGS}
             : RemoteKeys.PHILIPS_GTV ? new int[] {KEY_PHILIPS_SETTINGS, KEY_PHILIPS_APPS, KEY_PHILIPS_GUIDE, KEY_PHILIPS_NETFLIX,
                     KEY_PHILIPS_YOUTUBE, KEY_PHILIPS_PRIME}
+            : RemoteKeys.HAIER ? new int[] {KEY_HAIER_SETTINGS}
             : RemoteKeys.HISENSE ? new int[] {KEY_HISENSE_PRIME, KEY_HISENSE_YOUTUBE, KEY_HISENSE_DISNEY,
                     KEY_HISENSE_APPS, KEY_HISENSE_SETTINGS, KEY_HISENSE_PROFILE}
             : RemoteKeys.SONY
@@ -348,12 +351,16 @@ final class Prefs {
     static boolean burnIn() { return sp().getBoolean("burnin", false); }
     static void setBurnIn(boolean on) { put("burnin", on); }
 
+    /** Home Settings > Thick focus frame: a white frame around the focused app, on the shelf and in All Apps (#630). */
+    static boolean thickFocus() { return sp().getBoolean("thickFocus", false); }
+    static void setThickFocus(boolean on) { put("thickFocus", on); }
+
     /** The drawer's Bluetooth audio group: paired speakers and headphones, connected or not (off by default). */
     static boolean bluetoothAudio() { return sp().getBoolean("bluetoothaudio", false); }
     static void setBluetoothAudio(boolean on) { put("bluetoothaudio", on); }
 
-    /** Background blur: 0 low, 1 medium (how it always was), 2 high. */
-    static int blur() { return Math.max(0, Math.min(2, sp().getInt("blur", 1))); }
+    /** Background blur: 0 low, 1 medium (how it always was), 2 high, 3 off (Backdrop.SHARP; your photo too). */
+    static int blur() { return Math.max(0, Math.min(3, sp().getInt("blur", 1))); }
 
     static void setBlur(int v) { put("blur", v); }
 
@@ -408,16 +415,28 @@ final class Prefs {
 
     /**
      * After the TV starts from off, never from standby (Home Settings > At power-on, #396 and #346): "tv" (the TV's
-     * choice), "home" (ours, where a TV app takes the screen at boot) or "live" (Live TV, where the TV starts on ours).
+     * choice), "home" (ours, where a TV app takes the screen at boot), "live" (what the Live TV button opens, where the TV
+     * starts on ours) or "input" (an HDMI input of its own, powerOnInput, #598).
      */
-    static final String[] POWER_ON = {"tv", "home", "live"};
-
     static String powerOn() {
         String v = sp().getString("powerOn", "tv");
-        return v.equals("home") || v.equals("live") ? v : "tv";
+        return v.equals("home") || v.equals("live") || v.equals("input") && !powerOnInput().isEmpty() ? v : "tv";
     }
 
-    static void setPowerOn(String v) { put("powerOn", v); }
+    /** At power-on opens something 10 s after the home screen comes up (HomeApps.powerOnItem). */
+    static boolean powerOnOpens() {
+        String v = powerOn();
+        return v.equals("live") || v.equals("input");
+    }
+
+    /** The TV input (its id) that "input" opens. */
+    static String powerOnInput() { return sp().getString("powerOnInput", ""); }
+
+    /** `inputId` only with "input". */
+    static void setPowerOn(String v, String inputId) {
+        sp().edit().putString("powerOn", v).putString("powerOnInput", inputId).apply();
+        version++;
+    }
 
     /** Home Settings > Live TV button: the TV input (its id) the Live TV button opens instead, or "" for Live TV. */
     static String liveButton() { return sp().getString("liveButton", ""); }
@@ -522,6 +541,18 @@ final class Prefs {
     /** *Folders in All Apps* (Home Settings, off by default): there, holding OK opens a menu instead of going straight to the shelf. */
     static boolean appFolders() { return sp().getBoolean("appFolders", false); }
     static void setAppFolders(boolean on) { put("appFolders", on); }
+
+    /**
+     * *App options* (Home Settings, off by default): holding OK on an app opens a menu with force stop, clear cache, clear
+     * data and uninstall (AppActions): "apps" in All Apps, "all" there and on the shelf, where the menu also moves the
+     * app. Off, holding OK does what it always did (All Apps: the shelf, or the folders' menu; the shelf: move).
+     */
+    static final String[] APP_OPTIONS = {"off", "apps", "all"};
+    static String appOptions() {
+        String v = sp().getString("appOptions", "off");
+        return v.equals("apps") || v.equals("all") ? v : "off";
+    }
+    static void setAppOptions(String v) { put("appOptions", v); }
 
     /** All Apps' folders, in the order they were made (JSON: [{"name": …, "apps": [package…]}]); none until one is made. */
     static List<Folders.Folder> folders() {
@@ -671,6 +702,10 @@ final class Prefs {
                 case KEY_PHILIPS_SETTINGS: return "com.android.tv.settings";
                 default: return "";   // the app buttons go on working through Philips' receiver
             }
+        }
+        if (RemoteKeys.HAIER) {
+            // Google TV's panel over the input is gone in our mode: ours, whose Display tile is the TV's Picture screen.
+            return keyCode == KEY_HAIER_SETTINGS ? QUICK_PANEL : "";
         }
         if (RemoteKeys.HISENSE) {
             switch (keyCode) {

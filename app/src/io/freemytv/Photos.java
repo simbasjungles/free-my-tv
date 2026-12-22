@@ -312,6 +312,7 @@ final class Photos {
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static File built, building;
+    private static boolean builtSharp, buildingSharp;   // Background blur off when it was (Backdrop.SHARP)
     /** Who asked while it was being built: all are told once it's ready (the home screen redraws then). */
     private static final java.util.Set<Runnable> readyWaiters = new java.util.LinkedHashSet<>();
     private static Backdrop backdrop;
@@ -337,28 +338,38 @@ final class Photos {
             built = null;
             return null;
         }
-        if (ready != null && !want.equals(built)) readyWaiters.add(ready);   // told when it's done, even if built for another
-        if (!want.equals(built) && !want.equals(building)) {
+        boolean sharp = Prefs.blur() == Backdrop.SHARP;
+        boolean have = want.equals(built) && sharp == builtSharp;
+        if (ready != null && !have) readyWaiters.add(ready);   // told when it's done, even if built for another
+        if (!have && !(want.equals(building) && sharp == buildingSharp)) {
             building = want;
+            buildingSharp = sharp;
             Context app = c.getApplicationContext();
             worker.execute(() -> {
                 Backdrop b = null;
                 long t0 = android.os.SystemClock.uptimeMillis();
                 try {
-                    Bitmap src = BitmapFactory.decodeFile(want.getPath());
-                    if (src != null) b = Backdrop.make(src, true, true);
+                    try {
+                        Bitmap src = BitmapFactory.decodeFile(want.getPath());
+                        if (src != null) b = Backdrop.own(src, sharp);
+                    } catch (OutOfMemoryError e) {   // no room for the whole photo: the soft one
+                        if (!sharp) throw e;
+                        Bitmap src = BitmapFactory.decodeFile(want.getPath());
+                        if (src != null) b = Backdrop.own(src, false);
+                    }
                     AppLog.w("photos: background " + want.getName() + " ready in " + (android.os.SystemClock.uptimeMillis() - t0) + " ms");
                 } catch (RuntimeException | OutOfMemoryError e) {
                     AppLog.w("photos: background from " + want.getName() + ": " + e.getMessage());
                 }
                 List<Runnable> tell;
                 synchronized (Photos.class) {
-                    if (want.equals(building)) building = null;
+                    if (want.equals(building) && sharp == buildingSharp) building = null;
                     // Another one was picked while this was being built (My Photos, in quick turns): dropped, so an
                     // older choice never lands over a newer one; the newer one's own build tells who waits.
-                    if (b == null || !want.equals(wanted(app))) return;
+                    if (b == null || !want.equals(wanted(app)) || sharp != (Prefs.blur() == Backdrop.SHARP)) return;
                     backdrop = b;
                     built = want;
+                    builtSharp = sharp;
                     tell = new ArrayList<>(readyWaiters);
                     readyWaiters.clear();
                 }
@@ -372,6 +383,7 @@ final class Photos {
 
     private static boolean importing;
     private static final List<Runnable> waiting = new ArrayList<>();
+    private static boolean again;   // asked for while one was under way: it looks at the inbox once more
 
     /**
      * Imports what tools/photos.py put in the inbox, in the background, one photo at a time; `done` runs (on the main
@@ -382,23 +394,34 @@ final class Photos {
         Context app = c.getApplicationContext();
         synchronized (Photos.class) {
             if (done != null) waiting.add(done);
-            if (importing) return;
+            if (importing) {
+                again = true;
+                return;
+            }
             importing = true;
         }
         worker.execute(() -> {
-            int n = 0;
-            try {
-                n = importNow(app);
-            } catch (RuntimeException e) {
-                AppLog.w("photos: import failed: " + e.getMessage());
+            int imported = 0;
+            List<Runnable> tell = null;
+            while (tell == null) {
+                try {
+                    imported += importNow(app);
+                } catch (RuntimeException e) {
+                    AppLog.w("photos: import failed: " + e.getMessage());
+                }
+                synchronized (Photos.class) {
+                    if (again) {   // a phone's last photo came while the one before it was being read
+                        again = false;
+                        continue;
+                    }
+                    importing = false;
+                    tell = new ArrayList<>(waiting);
+                    waiting.clear();
+                }
             }
-            List<Runnable> tell;
-            synchronized (Photos.class) {
-                importing = false;
-                tell = new ArrayList<>(waiting);
-                waiting.clear();
-            }
-            if (n > 0) main.post(() -> { for (Runnable r : tell) r.run(); });
+            int n = imported;
+            List<Runnable> all = tell;
+            if (n > 0) main.post(() -> { for (Runnable r : all) r.run(); });
         });
     }
 
@@ -477,6 +500,11 @@ final class Photos {
             src.delete();
         }
         AppLog.w("photos: imported " + count + ", " + (have + count) + " in all");
+        if (count > 0) {
+            synchronized (Photos.class) {
+                listedStamp = -1;   // two imports in one second leave the folder's time as it was
+            }
+        }
         if (count > 0) Prefs.setPhotos(true);   // new photos show, even if they had been turned off
         return count;
     }

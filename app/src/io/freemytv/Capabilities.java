@@ -24,7 +24,7 @@ final class Capabilities {
     static final String NEED_ADB = "adb", NEED_REMOTE_BUTTONS = "remote-buttons", NEED_OVERLAY = OVERLAY,
             NEED_LIVE_TV = "live-tv", NEED_LISTENER = LISTENER, NEED_SWITCH = "switch",
             NEED_HOME_ASSISTANT = "home-assistant", NEED_APP_STORE = "app-store", NEED_SCREENSAVER = "screensaver",
-            NEED_INPUTS = "inputs", NEED_HDMI = "hdmi", NEED_LIVE_BUTTON = "live-button", NEED_BLUETOOTH = "bluetooth",
+            NEED_INPUTS = "inputs", NEED_HDMI = "hdmi", NEED_LIVE_BUTTON = "live-button", NEED_POWER_ON = "power-on", NEED_BLUETOOTH = "bluetooth",
             NEED_BLUETOOTH_SCREEN = "bluetooth-screen";
 
     /** null where this TV has what `need` names; else why not, and what would change it, for the person to read. */
@@ -50,6 +50,8 @@ final class Capabilities {
                         : !HomeAssistant.hasToken(c) ? Ui.tr("Send Home Assistant's token from a computer (see the README).") : null;
             case NEED_LIVE_TV:
                 return HomeApps.liveTv(c) != null ? null : Ui.tr("This TV has no live TV (antenna or cable) to open.");
+            case NEED_POWER_ON:   // At power-on: something to open, Live TV or any HDMI input
+                return missing(c, NEED_HDMI) == null ? null : missing(c, NEED_LIVE_BUTTON);
             case NEED_LIVE_BUTTON:   // the Live TV top button and At power-on's "Live TV": Live TV, or the button's HDMI input
                 return HomeApps.liveTv(c) != null || HomeApps.liveButtonInput(c) != null ? null
                         : Ui.tr("This TV has no live TV (antenna or cable) to open.");
@@ -61,9 +63,14 @@ final class Capabilities {
             case NEED_APP_STORE:
                 return HomeApps.storePackage(c) != null ? null : Ui.tr("This TV has no supported app store to open.");
             case NEED_BLUETOOTH_SCREEN:
-                return HomeApps.bluetoothScreen(c) != null ? null : Ui.tr("This TV has no Bluetooth settings to open.");
+                return HomeApps.bluetoothScreen(c) != null || BluetoothPanelActivity.available(c)
+                        ? null : Ui.tr("This TV has no Bluetooth settings to open.");
             case NEED_SCREENSAVER:
-                return screensaver(c) ? null : Ui.tr("This TV stays awake, so no screensaver starts.");
+                switch (screensaverState(c)) {
+                    case SaverRule.STAY_AWAKE: return Ui.tr("This TV stays awake, so no screensaver starts.");
+                    case SaverRule.FIRMWARE: return Ui.tr("This TV's firmware doesn't run screensavers, so none starts.");
+                    default: return null;
+                }
             case NEED_SWITCH:   // where the switch must not run; a TV already in Free My TV mode can still go back
                 return HomeMode.phone(c) ? HomeMode.phoneText() : HomeMode.BRICKS && !adb(c) ? HomeMode.bricksText() : null;
             default:
@@ -102,19 +109,48 @@ final class Capabilities {
         return RemoteKeys.supported();
     }
 
-    private static Boolean screensaverNow;
+    private static Integer saverStateNow;
 
     /**
-     * Android can start our screensaver here. A TV kept awake (stay_on_while_plugged_in) never idles, so none starts:
-     * a Philips TPM171E (Android 8) is set so, and runs its own from its system UI (#451). Read once, as the settings
-     * ask on every frame.
+     * Android can start our screensaver here (SaverRule says why not). A TV kept awake (stay_on_while_plugged_in) never
+     * idles, so none starts: a Philips TPM171E (Android 8) is set so, and runs its own from its system UI (#451). Some
+     * firmwares turn dreams off for the whole system (#588, a CVTE): then no app's screensaver starts. Read once, as the
+     * settings ask on every frame.
      */
-    static synchronized boolean screensaver(Context c) {
-        if (screensaverNow == null) {
-            screensaverNow = Config.SCREENSAVER && android.provider.Settings.Global.getInt(c.getContentResolver(),
-                    android.provider.Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0) == 0;
+    static synchronized int screensaverState(Context c) {
+        if (saverStateNow == null) {
+            boolean stayAwake = android.provider.Settings.Global.getInt(c.getContentResolver(),
+                    android.provider.Settings.Global.STAY_ON_WHILE_PLUGGED_IN, 0) != 0;
+            saverStateNow = SaverRule.state(Config.SCREENSAVER, stayAwake, dreamsSupported(c));
         }
-        return screensaverNow;
+        return saverStateNow;
+    }
+
+    static boolean screensaver(Context c) {
+        return screensaverState(c) == SaverRule.OK;
+    }
+
+    private static Boolean dreamsNow;
+
+    /**
+     * The framework's config_dreamsSupported, read once, through the app's own resources: like the system's, they carry
+     * every overlay that is on (Resources.getSystem() has only the ones built in). A name that doesn't resolve, or a
+     * read that throws, counts as supported: an unknown framework must not make the settings claim the screensaver is
+     * unavailable.
+     */
+    static synchronized boolean dreamsSupported(Context c) {
+        if (dreamsNow == null) {
+            boolean supported = true;
+            try {
+                android.content.res.Resources r = c.getResources();
+                int id = r.getIdentifier("config_dreamsSupported", "bool", "android");
+                if (id != 0) supported = r.getBoolean(id);
+            } catch (RuntimeException e) {
+                AppLog.w("Capability screensaver: " + e.getMessage());
+            }
+            dreamsNow = supported;
+        }
+        return dreamsNow;
     }
 
     /** Over other apps: allowed, or ADB can allow it and hasn't been refused on this TV. */

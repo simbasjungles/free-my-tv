@@ -336,6 +336,7 @@ final class HomeApps {
 
     // MARK: - Top buttons (the round ones at the top right)
 
+    private static final String STORE_AMAZON = "com.amazon.venezia";
     static final String TOP_LIVE = "live", TOP_INPUTS = "inputs", TOP_SETTINGS = "settings", TOP_RECENTS = "recents", TOP_STORE = "store",
             TOP_BLUETOOTH = "bluetooth";
     static final List<String> TOP_DEFAULT = Collections.unmodifiableList(java.util.Arrays.asList(TOP_LIVE, TOP_INPUTS, TOP_SETTINGS));
@@ -367,6 +368,10 @@ final class HomeApps {
             }
             if (TOP_BLUETOOTH.equals(key)) {
                 item.intent = c == null ? null : bluetoothScreen(c);
+                // Where the TV has no such screen (Android TV 9), our own list of paired headphones.
+                if (item.intent == null && c != null && BluetoothPanelActivity.available(c)) {
+                    item.intent = new Intent(c, BluetoothPanelActivity.class);
+                }
                 if (item.intent == null) continue;   // the same: no button where the TV has no such screen
             }
             items.add(item);
@@ -386,7 +391,15 @@ final class HomeApps {
 
     /** Home Settings > Live TV button: the input it opens instead of Live TV, while the TV still lists it; else null. */
     static Item liveButtonInput(Context c) {
-        String id = Prefs.liveButton();
+        return inputById(c, Prefs.liveButton());
+    }
+
+    /** What At power-on opens: the Live TV button's, or the HDMI input picked there; null while the TV doesn't list it. */
+    static Item powerOnItem(Context c) {
+        return Prefs.powerOn().equals("input") ? inputById(c, Prefs.powerOnInput()) : liveButton(c);
+    }
+
+    private static Item inputById(Context c, String id) {
         if (id.isEmpty()) return null;
         for (Item it : allInputs(c)) if (id.equals(it.inputId)) return it;
         return null;
@@ -401,8 +414,8 @@ final class HomeApps {
     /** Only native stores with a launcher entry; no browser fallback or package installation. */
     static String storePackage(Context c) {
         PackageManager pm = c.getPackageManager();
-        String first = HomeMode.AMAZON ? "com.amazon.venezia" : "com.android.vending";
-        String second = HomeMode.AMAZON ? "com.android.vending" : "com.amazon.venezia";
+        String first = HomeMode.AMAZON ? STORE_AMAZON : "com.android.vending";
+        String second = HomeMode.AMAZON ? "com.android.vending" : STORE_AMAZON;
         if (launchIntent(pm, first) != null) return first;
         if (launchIntent(pm, second) != null) return second;
         for (String pkg : OTHER_STORES) if (launchIntent(pm, pkg) != null) return pkg;
@@ -415,7 +428,9 @@ final class HomeApps {
             new Intent("com.android.tv.settings.DEVICES").setPackage("com.android.tv.settings"),
             new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
             // The 2023 onn (Amlogic, Google TV 14) answers neither: its Remotes & Accessories screen.
-            new Intent("com.android.tv.settings.CONNECTED_DEVICES")};
+            new Intent("com.android.tv.settings.CONNECTED_DEVICES"),
+            // Last, since it only pairs a new device: the HY320 (Android 11) answers none of the others (#643).
+            new Intent("com.google.android.intent.action.CONNECT_INPUT").setPackage("com.android.tv.settings")};
     }
 
     /** The TV's own Bluetooth screen, by name, or null: only a system app's, so no other app can answer the button. */
@@ -1023,6 +1038,8 @@ final class HomeApps {
         Intent intent, plain = null;
         switch (it.kind) {
             case APP:
+                // Fire TV: Amazon's store hands off to a page of Amazon's launcher, whose window reads as a Home press (#628)
+                if (STORE_AMAZON.equals(it.pkg)) HomeMode.holdHome(a, 6_000);
                 intent = launchIntent(a.getPackageManager(), it.pkg);
                 plain = intent;
                 if (plain != null) plain.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
@@ -1153,6 +1170,12 @@ final class HomeApps {
         String tuner = tunerInput(c);
         Intent mediaTek = launchIntent(pm, "com.mediatek.wwtv.tvcenter");
         if (mediaTek != null && tuner != null) {
+            // Xiaomi's TV Center (com.mitv.livetv, MiTV-MOOQ1) can't read the passthrough URI on a tuner and falls back to
+            // the last source (HDMI); it tunes the antenna from the tuner's channel list.
+            if (mediaTek.getComponent().getClassName().startsWith("com.mitv.")) {
+                return new Intent(Intent.ACTION_VIEW, TvContract.buildChannelsUriForInput(tuner))
+                        .setComponent(mediaTek.getComponent());
+            }
             return new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(tuner))
                     .setComponent(mediaTek.getComponent());
         }
