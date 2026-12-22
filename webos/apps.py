@@ -187,13 +187,18 @@ def main():
     except OSError as e:
         sys.exit('Couldn\'t reach the TV at %s:3000 or 3001 (%s).' % (ip, e))
 
+    # A site pinned to the home screen is a launch point of the browser, under the browser's id (#534): one per id,
+    # the app's own launch point (<id>_default) in its place.
+    one = {}
+    for p in points:
+        if p.get('id') and (p['id'] not in one or p.get('launchPointId') == p['id'] + '_default'):
+            one[p['id']] = p
+
     # The icons go to a new folder that replaces the old one only once the list is complete.
     folder = tempfile.mkdtemp(prefix='webos-icons-', dir=ROOT)
     try:
         apps = []
-        for p in points:
-            if not p.get('id'):
-                continue
+        for p in one.values():
             icon = fetch_icon(ip, p.get('largeIcon') or p.get('icon'), folder, p['id'])
             apps.append({'id': p['id'], 'title': p.get('title') or p['id'], 'icon': 'appicons/' + icon if icon else '',
                          'color': p.get('bgColor') or p.get('iconColor') or ''})
