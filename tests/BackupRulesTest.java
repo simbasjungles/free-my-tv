@@ -32,6 +32,8 @@ public final class BackupRulesTest {
         check(ok("topContent", "continue") && !ok("topContent", "all") && ok("forecast", "days") && !ok("forecast", "weeks"),
                 "words of top content and forecast");
         check(ok("recents", "home") && ok("powerOn", "live") && !ok("powerOn", "off") && !ok("powerOn", "input"), "words of recents and power-on");
+        check(ok("powerOnDelay", 0) && ok("powerOnDelay", 5) && ok("powerOnDelay", 10)
+                && !ok("powerOnDelay", 1) && !ok("powerOnDelay", "10"), "power-on delay is 0, 5 or 10 seconds");
         check(ok("appOptions", "off") && ok("appOptions", "all") && !ok("appOptions", true) && !ok("appOptions", "shelf"),
                 "App options is off, apps or all");
         for (String secret : new String[] {"tmdbKey", "watchmodeKey", "access", "refresh", "nowPlaying", "homeAssistant",
@@ -39,7 +41,7 @@ public final class BackupRulesTest {
             check(!ok(secret, "x") && !ok(secret, true) && !ok(secret, 1), secret + " must never be in a file");
         }
         check(BackupRules.managed().contains("shelf") && BackupRules.managed().contains("watchOff")
-                && BackupRules.managed().size() == 16 + 6 + 14 + 10 + 3 + 1, "the managed list");
+                && BackupRules.managed().size() == 16 + 6 + 14 + 10 + 3 + 2, "the managed list");
         check(ok("theme", "schedule") && ok("darkFrom", 1140) && ok("darkUntil", 0) && !ok("darkUntil", 1440)
                 && !ok("darkFrom", -30) && !ok("darkFrom", "1140"), "the Schedule theme and its two times");
         check(ok("blur", 0) && ok("blur", 3) && !ok("blur", 4) && !ok("blur", "high"), "background blur is 0 to 3");
