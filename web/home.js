@@ -1011,6 +1011,8 @@
         }},
       {label: tr('Small clock'), toggle: Prefs.cornerClock(),
         step: function () { Prefs.set('cornerClock', !Prefs.cornerClock()); placeButtons(); }},
+      {label: tr('Thick focus frame'), toggle: Prefs.thickFocus(),
+        step: function () { Prefs.set('thickFocus', !Prefs.thickFocus()); applyFrame(); }},
       {label: tr('Dim'), value: dimName(),
         step: function (d) { cycle('dim', ['off', 'low', 'medium', 'high', 'auto'], Prefs.dim(), d); applyDim(); }},
       {label: tr('Screensaver'), value: saverMode() === 'clock' ? tr('Clock') : tr('Photos'),
@@ -2009,6 +2011,9 @@
     return v === 'low' ? 1 : v === 'medium' ? 2 : v === 'high' ? 3 : 0;
   }
 
+  /** Home Settings > Thick focus frame, as a class on the body (home.css). */
+  function applyFrame() { setClass(body, 'thick', Prefs.thickFocus()); }
+
   /** The panel's brightness is a private API: this is a black layer over the picture instead. */
   function applyDim() {
     var level = dimLevel();
@@ -2263,6 +2268,7 @@
   fit();
   renderTop();
   applyDim();
+  applyFrame();
   tickClock();
   // Until Inter is in, the small clock has the fallback font's width: measured again then (and on every minute anyway).
   window.addEventListener('load', placeButtons);

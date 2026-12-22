@@ -396,6 +396,7 @@
  "Theme": "थीम",
  "There is already a folder with that name.": "इस नाम का फ़ोल्डर पहले से है।",
  "There is no settings file. Export first, or send one with tools/settings.py.": "कोई सेटिंग्स फ़ाइल नहीं है। पहले एक्सपोर्ट करें, या tools/settings.py से भेजें।",
+ "Thick focus frame": "मोटा चयन फ़्रेम",
  "This TV doesn't let apps see what's playing.": "यह टीवी ऐप्स को यह देखने नहीं देता कि क्या चल रहा है।",
  "This TV doesn't let apps show over other apps: the time left shows on the home screen.": "यह टीवी ऐप्स को दूसरे ऐप्स के ऊपर दिखने नहीं देता: बचा समय होम स्क्रीन पर दिखता है।",
  "This TV doesn't open its Developer options.": "यह टीवी अपनी डेवलपर के लिए सेटिंग नहीं खोलता।",

@@ -396,6 +396,7 @@
  "Theme": "Tema",
  "There is already a folder with that name.": "Bu adda bir klasör zaten var.",
  "There is no settings file. Export first, or send one with tools/settings.py.": "Ayar dosyası yok. Önce dışa aktarın veya tools/settings.py ile bir dosya gönderin.",
+ "Thick focus frame": "Kalın seçim çerçevesi",
  "This TV doesn't let apps see what's playing.": "Bu TV, uygulamaların neyin çaldığını görmesine izin vermiyor.",
  "This TV doesn't let apps show over other apps: the time left shows on the home screen.": "Bu TV, uygulamaların diğerlerinin üstünde görünmesine izin vermiyor: kalan süre ana ekranda görünür.",
  "This TV doesn't open its Developer options.": "Bu televizyon Geliştirici seçeneklerini açmıyor.",

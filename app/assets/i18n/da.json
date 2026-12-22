@@ -396,6 +396,7 @@
  "Theme": "Tema",
  "There is already a folder with that name.": "Der er allerede en mappe med det navn.",
  "There is no settings file. Export first, or send one with tools/settings.py.": "Der er ingen indstillingsfil. Eksportér først, eller send en med tools/settings.py.",
+ "Thick focus frame": "Tyk fokusramme",
  "This TV doesn't let apps see what's playing.": "Dette tv lader ikke apps se, hvad der afspilles.",
  "This TV doesn't let apps show over other apps: the time left shows on the home screen.": "Dette tv lader ikke apps vises oven på andre apps: den resterende tid vises på startskærmen.",
  "This TV doesn't open its Developer options.": "Dette tv åbner ikke sine Udviklerindstillinger.",

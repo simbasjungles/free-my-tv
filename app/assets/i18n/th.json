@@ -396,6 +396,7 @@
  "Theme": "ธีม",
  "There is already a folder with that name.": "มีโฟลเดอร์ชื่อนี้อยู่แล้ว",
  "There is no settings file. Export first, or send one with tools/settings.py.": "ไม่มีไฟล์การตั้งค่า ส่งออกก่อน หรือส่งไฟล์ด้วย tools/settings.py",
+ "Thick focus frame": "กรอบเลือกแบบหนา",
  "This TV doesn't let apps see what's playing.": "ทีวีนี้ไม่อนุญาตให้แอปดูว่ากำลังเล่นอะไรอยู่",
  "This TV doesn't let apps show over other apps: the time left shows on the home screen.": "ทีวีนี้ไม่อนุญาตให้แอปแสดงทับแอปอื่น: เวลาที่เหลือจะแสดงบนหน้าจอหลัก",
  "This TV doesn't open its Developer options.": "ทีวีเครื่องนี้ไม่เปิดตัวเลือกสำหรับนักพัฒนาซอฟต์แวร์",

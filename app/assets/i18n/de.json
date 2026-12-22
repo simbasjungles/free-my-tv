@@ -396,6 +396,7 @@
  "Theme": "Design",
  "There is already a folder with that name.": "Es gibt schon einen Ordner mit diesem Namen.",
  "There is no settings file. Export first, or send one with tools/settings.py.": "Es gibt keine Einstellungsdatei. Exportiere zuerst oder sende eine mit tools/settings.py.",
+ "Thick focus frame": "Dicker Fokusrahmen",
  "This TV doesn't let apps see what's playing.": "Dieser Fernseher lässt Apps nicht sehen, was gerade läuft.",
  "This TV doesn't let apps show over other apps: the time left shows on the home screen.": "Dieser Fernseher lässt Apps nicht über anderen Apps erscheinen: Die Restzeit steht auf dem Startbildschirm.",
  "This TV doesn't open its Developer options.": "Dieser Fernseher öffnet seine Entwickleroptionen nicht.",

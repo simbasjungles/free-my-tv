@@ -396,6 +396,7 @@
  "Theme": "Giao diện",
  "There is already a folder with that name.": "Đã có thư mục tên này.",
  "There is no settings file. Export first, or send one with tools/settings.py.": "Chưa có tệp cài đặt. Hãy xuất trước, hoặc gửi một tệp bằng tools/settings.py.",
+ "Thick focus frame": "Khung chọn dày",
  "This TV doesn't let apps see what's playing.": "TV này không cho ứng dụng xem nội dung đang phát.",
  "This TV doesn't let apps show over other apps: the time left shows on the home screen.": "TV này không cho ứng dụng hiện trên ứng dụng khác: thời gian còn lại hiện ở màn hình chính.",
  "This TV doesn't open its Developer options.": "TV này không mở Tùy chọn cho nhà phát triển.",

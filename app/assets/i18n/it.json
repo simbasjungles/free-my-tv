@@ -396,6 +396,7 @@
  "Theme": "Tema",
  "There is already a folder with that name.": "Esiste già una cartella con questo nome.",
  "There is no settings file. Export first, or send one with tools/settings.py.": "Non c'è nessun file di impostazioni. Esporta prima, oppure invia un file con tools/settings.py.",
+ "Thick focus frame": "Cornice di selezione spessa",
  "This TV doesn't let apps see what's playing.": "Questo TV non lascia che le app vedano cosa è in riproduzione.",
  "This TV doesn't let apps show over other apps: the time left shows on the home screen.": "Questo TV non lascia che le app compaiano sopra altre app: il tempo rimanente appare nella schermata Home.",
  "This TV doesn't open its Developer options.": "Questo televisore non apre le sue Opzioni sviluppatore.",

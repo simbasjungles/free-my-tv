@@ -83,6 +83,8 @@ expect(prefs({clockFormat: 'noon'}).clockFormat(), 'auto', 'not a clock');
 expect(prefs({}).cornerClock(), false, 'no small clock until picked');
 expect(prefs({cornerClock: true}).cornerClock(), true, 'the small clock turned on');
 expect(prefs({cornerClock: 'on'}).cornerClock(), false, 'not a boolean');
+expect(prefs({}).thickFocus(), false, 'no thick focus frame until picked');
+expect(prefs({thickFocus: true}).thickFocus(), true, 'the thick focus frame turned on');
 
 // hide_services is where the Picks from switches start; a switch changed on the TV wins from then on.
 var hide = {hideServices: ['netflix', 'appletv']};

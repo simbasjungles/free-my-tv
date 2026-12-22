@@ -396,6 +396,7 @@
  "Theme": "Θέμα",
  "There is already a folder with that name.": "Υπάρχει ήδη φάκελος με αυτό το όνομα.",
  "There is no settings file. Export first, or send one with tools/settings.py.": "Δεν υπάρχει αρχείο ρυθμίσεων. Κάντε πρώτα εξαγωγή ή στείλτε ένα με το tools/settings.py.",
+ "Thick focus frame": "Παχύ πλαίσιο επιλογής",
  "This TV doesn't let apps see what's playing.": "Αυτή η τηλεόραση δεν επιτρέπει σε εφαρμογές να βλέπουν τι παίζει.",
  "This TV doesn't let apps show over other apps: the time left shows on the home screen.": "Αυτή η τηλεόραση δεν επιτρέπει σε εφαρμογές να εμφανίζονται πάνω από άλλες: ο χρόνος που απομένει φαίνεται στην αρχική οθόνη.",
  "This TV doesn't open its Developer options.": "Αυτή η τηλεόραση δεν ανοίγει τις Επιλογές για προγραμματιστές.",

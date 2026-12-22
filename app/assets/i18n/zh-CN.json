@@ -396,6 +396,7 @@
  "Theme": "主题",
  "There is already a folder with that name.": "已有同名文件夹。",
  "There is no settings file. Export first, or send one with tools/settings.py.": "没有设置文件。请先导出，或用 tools/settings.py 发送一个。",
+ "Thick focus frame": "粗选中框",
  "This TV doesn't let apps see what's playing.": "此电视不允许应用查看正在播放的内容。",
  "This TV doesn't let apps show over other apps: the time left shows on the home screen.": "此电视不允许应用显示在其他应用上方：剩余时间显示在主屏幕上。",
  "This TV doesn't open its Developer options.": "这台电视无法打开开发者选项。",

@@ -396,6 +396,7 @@
  "Theme": "テーマ",
  "There is already a folder with that name.": "同じ名前のフォルダがすでにあります。",
  "There is no settings file. Export first, or send one with tools/settings.py.": "設定ファイルがありません。先にエクスポートするか、tools/settings.py で送信してください。",
+ "Thick focus frame": "太い選択枠",
  "This TV doesn't let apps see what's playing.": "このテレビでは、アプリが再生中の内容を確認できません。",
  "This TV doesn't let apps show over other apps: the time left shows on the home screen.": "このテレビはアプリを他のアプリの上に表示できません：残り時間はホーム画面に表示されます。",
  "This TV doesn't open its Developer options.": "このテレビは開発者向けオプションを開けません。",

@@ -380,6 +380,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Paint imageFill = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private boolean thickFocus;   // Home Settings > Thick focus frame, read at each reload (not while drawing)
     private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint veil = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1129,6 +1131,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         halo.setMaskFilter(new BlurMaskFilter(22 * k, BlurMaskFilter.Blur.NORMAL));
         border.setStyle(Paint.Style.STROKE);
         border.setStrokeWidth(2 * k);
+        ring.setStyle(Paint.Style.STROKE);
         rim.setStyle(Paint.Style.STROKE);
         rim.setStrokeWidth(2.5f * k);
         onPlaying();   // the line fits the new size; a title that came before the first layout bounces and is said now
@@ -2103,6 +2106,25 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         } else {
             if (it.tile != null) roundImage(c, it.tile, it.tileShader, cell, r);
         }
+        if (thickFocus) focusFrame(c, cell, r, f);
+    }
+
+    /**
+     * Home Settings > Thick focus frame, for eyes that miss the grown tile (#630): white, a little out from the focused
+     * app, edged in black so it shows on the light sky and on the dark one.
+     */
+    private void focusFrame(Canvas c, RectF cell, float r, float f) {
+        float a = Ui.clamp(f);
+        if (a < 0.02f) return;
+        float stroke = 7 * k, out = 6 * k + stroke / 2;
+        tmp.set(cell);
+        tmp.inset(-out, -out);
+        ring.setStrokeWidth(stroke + 5 * k);
+        ring.setColor(Ui.alpha(0xFF000000, 0.6f * a));
+        c.drawRoundRect(tmp, r + out, r + out, ring);
+        ring.setStrokeWidth(stroke);
+        ring.setColor(Ui.alpha(0xFFFFFFFF, a));
+        c.drawRoundRect(tmp, r + out, r + out, ring);
     }
 
     /**
@@ -2799,6 +2821,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             gridCell.set(x, y, x + GRID_W * k, y + GRID_H * k);
             float f = gridFocus[i].value;
             drawCard(c, others.get(i), gridCell, GRID_RADIUS * k, f, 0.08f);
+            if (thickFocus) focusFrame(c, cell, GRID_RADIUS * k * (1 + 0.08f * f), f);
             if (sheetOpen && i == gridIndex) focusedCell.set(cell);
             gridLabel.setColor(blend(0x99FFFFFF, 0xFFFFFFFF, Ui.clamp(f)));
             c.drawText(gridLabels[i], gridCell.centerX(), gridCell.bottom + (40 + 6 * f) * k, gridLabel);
@@ -2976,6 +2999,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 else if (s == null && recent != null && shelf == from && !keepOrder) showRecent(recent);
                 if (s != null && keepOrder) appsStale = true;
                 setStatusItems(st);
+                if (thickFocus != Prefs.thickFocus()) {
+                    thickFocus = !thickFocus;
+                    tilesDirty = gridDirty = true;
+                }
                 setDrawerItems(d);
                 if (!(cvteNew && keepOrder)) cvteGenDrawn = cvteGen;   // built from these rows (the buttons too)
                 if (o != null && !sheetOpen) setOthers(o);

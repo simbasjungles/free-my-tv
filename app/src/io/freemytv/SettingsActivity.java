@@ -1041,7 +1041,7 @@ public class SettingsActivity extends Activity {
         /** Home Settings: language, temperature, theme, its two times (only with the Schedule theme), background blur,
          *  clock, my photos, sounds, top of the screen, picks, Continue Watching's apps, watch from the screensaver,
          *  Android apps, folders in All Apps, app options, status icons, Bluetooth audio, Recent Apps, at power-on, Live TV button,
-         *  burn-in protection, weather, city, forecast, now playing, Home Assistant (only on builds with its address),
+         *  burn-in protection, thick focus frame, weather, city, forecast, now playing, Home Assistant (only on builds with its address),
          *  quotes (its coins are on a screen of their own, QUOTES), then the small clock, export and import settings, the
          *  TMDB and Watchmode keys and updates (the last row). These are the full list's numbers: `full` and `shownRow`
          *  convert from and to the rows on screen (the rows after the quotes are counted from the end of the list on
@@ -1049,8 +1049,9 @@ public class SettingsActivity extends Activity {
         private static final int DARK_FROM_ROW = 3, DARK_UNTIL_ROW = 4, BLUR_ROW = 5, CLOCK_ROW = 6, PHOTOS_ROW = 7,
                 SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
                 FOLDERS_ROW = 14, APP_OPTIONS_ROW = 15, STATUS_ICONS_ROW = 16, BLUETOOTH_ROW = 17, RECENTS_ROW = 18,
-                POWER_ON_ROW = 19, LIVE_BUTTON_ROW = 20, BURN_IN_ROW = 21, WEATHER_ROW = 22, CITY_ROW = 23, FORECAST_ROW = 24,
-                PLAYING_ROW = 25, HOME_ROW = Config.HOME_ASSISTANT ? 26 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 27 : 26;
+                POWER_ON_ROW = 19, LIVE_BUTTON_ROW = 20, BURN_IN_ROW = 21, FOCUS_ROW = 22, WEATHER_ROW = 23, CITY_ROW = 24,
+                FORECAST_ROW = 25, PLAYING_ROW = 26, HOME_ROW = Config.HOME_ASSISTANT ? 27 : -1,
+                QUOTES_ROW = Config.HOME_ASSISTANT ? 28 : 27;
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1129,6 +1130,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("At power-on"));
             l.add(Ui.tr("Live TV button"));
             l.add(Ui.tr("Burn-in protection"));
+            l.add(Ui.tr("Thick focus frame"));
             l.add(Ui.tr("Weather widget"));
             l.add(Ui.tr("City"));
             l.add(Ui.tr("Forecast"));
@@ -1293,6 +1295,7 @@ public class SettingsActivity extends Activity {
                     : options.equals("apps") ? Ui.tr("options|In All Apps") : Ui.tr("Off");
             v[STATUS_ICONS_ROW] = onOff(Prefs.statusIcons());
             v[BURN_IN_ROW] = onOff(Prefs.burnIn());
+            v[FOCUS_ROW] = onOff(Prefs.thickFocus());
             v[BLUETOOTH_ROW] = onOff(Prefs.bluetoothAudio());
             v[WEATHER_ROW] = onOff(Prefs.weather());
             v[CITY_ROW] = !cityStatus.isEmpty() ? cityStatus : Prefs.city().isEmpty() ? "—" : Prefs.city();
@@ -1800,6 +1803,9 @@ public class SettingsActivity extends Activity {
                     return;   // nothing the weather or the prices depend on
                 }
                 case ANDROID_APPS_ROW: Prefs.setAndroidApps(!Prefs.androidApps()); break;
+                case FOCUS_ROW:
+                    Prefs.setThickFocus(!Prefs.thickFocus());
+                    return;   // nothing the weather or the prices depend on
                 case BURN_IN_ROW:
                     Prefs.setBurnIn(!Prefs.burnIn());
                     return;   // nothing the weather or the prices depend on

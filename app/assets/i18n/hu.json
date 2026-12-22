@@ -396,6 +396,7 @@
  "Theme": "Téma",
  "There is already a folder with that name.": "Már van ilyen nevű mappa.",
  "There is no settings file. Export first, or send one with tools/settings.py.": "Nincs beállításfájl. Előbb exportálj, vagy küldj egyet a tools/settings.py segítségével.",
+ "Thick focus frame": "Vastag kijelölőkeret",
  "This TV doesn't let apps see what's playing.": "Ez a televízió nem engedi, hogy az alkalmazások lássák, mi megy.",
  "This TV doesn't let apps show over other apps: the time left shows on the home screen.": "Ez a televízió nem engedi, hogy az alkalmazások más alkalmazások fölött jelenjenek meg: a hátralévő idő a kezdőképernyőn látszik.",
  "This TV doesn't open its Developer options.": "Ez a televízió nem nyitja meg a Fejlesztői beállításokat.",

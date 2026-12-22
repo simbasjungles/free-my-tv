@@ -351,6 +351,10 @@ final class Prefs {
     static boolean burnIn() { return sp().getBoolean("burnin", false); }
     static void setBurnIn(boolean on) { put("burnin", on); }
 
+    /** Home Settings > Thick focus frame: a white frame around the focused app, on the shelf and in All Apps (#630). */
+    static boolean thickFocus() { return sp().getBoolean("thickFocus", false); }
+    static void setThickFocus(boolean on) { put("thickFocus", on); }
+
     /** The drawer's Bluetooth audio group: paired speakers and headphones, connected or not (off by default). */
     static boolean bluetoothAudio() { return sp().getBoolean("bluetoothaudio", false); }
     static void setBluetoothAudio(boolean on) { put("bluetoothaudio", on); }
