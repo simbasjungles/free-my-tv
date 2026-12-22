@@ -3,6 +3,7 @@
 
     python3 webos/install.py 192.168.1.50              # install or update, then open it
     python3 webos/install.py 192.168.1.50 --uninstall  # remove it
+    python3 webos/install.py 192.168.1.50 --show       # the passphrase shows as it's typed, and can be pasted
 
 Before the first install, on the TV: install "Developer Mode" from the LG Content Store, sign in with a free LG
 developer account (webostv.developer.lge.com), turn on Dev Mode Status (the TV restarts), then turn on Key Server.
@@ -68,6 +69,52 @@ def lock(path):
         subprocess.run(['icacls', path, '/inheritance:r', '/grant:r', '*%s:F' % sid.group().decode()], capture_output=True)
 
 
+# The digit row of a French (AZERTY) keyboard without Shift. The TV's passphrase is letters and digits only, so these
+# can only be digits typed without Shift, which the hidden prompt doesn't show.
+AZERTY_DIGITS = {ord(a): d for a, d in zip('&\u00e9"\'(-\u00e8_\u00e7\u00e0', '1234567890')}
+
+
+def passphrases(typed):
+    """What the person may have meant, the text as typed first. On Windows getpass reads key by key: an arrow, function
+    or numpad key arrives as "\\x00" or "\\xe0" and a scan code (a null character made ssh-keygen's start fail with
+    "embedded null character"), and "\\xe0" is also the "0" key of an AZERTY keyboard without Shift. Then the same with
+    that keyboard's digits, and in capitals."""
+    typed = re.sub(r'\x00.', '', typed, flags=re.S)
+    seen = []
+    for text in (typed, re.sub(r'\xe0.', '', typed, flags=re.S)):
+        text = ''.join(c for c in text if c.isprintable()).strip()
+        for guess in (text, text.translate(AZERTY_DIGITS)):
+            for guess in (guess, guess.upper()):
+                if guess and guess not in seen:
+                    seen.append(guess)
+    return seen
+
+
+def unlock_key(path, tries=3):
+    """Asks for the passphrase until one unlocks the key at path (ssh-keygen leaves it as it was when one doesn't)."""
+    reason = ''
+    for attempt in range(tries):
+        # --show: a plain prompt, for a console where typing blind (or pasting, which getpass can't) doesn't work.
+        ask = input if '--show' in sys.argv else getpass.getpass
+        typed = passphrases(ask('Passphrase shown in Developer Mode on the TV: '))
+        if not typed:
+            print('Nothing typed. Type the passphrase the TV shows (letters and digits), then press Enter.')
+            continue
+        for passphrase in typed:
+            unlock = subprocess.run(['ssh-keygen', '-p', '-P', passphrase, '-N', '', '-f', path], capture_output=True,
+                                    text=True)
+            if unlock.returncode == 0:
+                return None
+            # ssh-keygen's last line says why: a wrong passphrase, or a key file others can read ("bad permissions").
+            reason = (unlock.stderr.strip().splitlines() or [''])[-1]
+            if 'passphrase' not in reason:
+                return reason
+        if attempt < tries - 1:
+            print('That didn\'t unlock it (%d characters typed). Check the passphrase on the TV and type it again.'
+                  % len(typed[0]))
+    return reason or 'nothing typed'
+
+
 def fetch_key(ip):
     """The TV's SSH key from its Key Server, unlocked with the passphrase the TV shows."""
     path = key_path(ip)
@@ -85,17 +132,18 @@ def fetch_key(ip):
             print('Using the key saved for this TV at its earlier address (%s).' % os.path.basename(saved))
             return saved
         sys.exit('Couldn\'t reach the Key Server (%s). In the TV\'s Developer Mode app, turn on Key Server.' % e)
-    passphrase = getpass.getpass('Passphrase shown in Developer Mode on the TV: ').strip()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = tempfile.NamedTemporaryFile(delete=False)
     tmp.write(data)
     tmp.close()
     lock(tmp.name)
-    unlock = subprocess.run(['ssh-keygen', '-p', '-P', passphrase, '-N', '', '-f', tmp.name], capture_output=True, text=True)
-    if unlock.returncode != 0:
+    try:
+        reason = unlock_key(tmp.name)
+    except BaseException:  # Ctrl+C at the prompt: no copy of the TV's key left in the temp folder
         os.unlink(tmp.name)
-        # ssh-keygen's last line says why: a wrong passphrase, or a key file others can read ("bad permissions").
-        reason = (unlock.stderr.strip().splitlines() or [''])[-1]
+        raise
+    if reason:
+        os.unlink(tmp.name)
         sys.exit('That passphrase didn\'t unlock the key (%s). Check it on the TV (Developer Mode) and try again.' % reason)
     shutil.move(tmp.name, path)
     lock(path)
