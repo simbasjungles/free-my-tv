@@ -577,7 +577,7 @@
     }
     st.card = Math.min(st.card, Math.max(0, list.length - 1));
     if (!list.length && st.zone === Z.CARDS) st.zone = Z.SHELF;
-    backdrop(list.length ? Data.image(list[st.card].backdrop, 'w300') : '');
+    backdrop(photoOf(st.card));
     updateFocus();
   }
 
@@ -622,6 +622,11 @@
 
   var bgUrl = null, bgFront = 'bgA', bgImg = null;
 
+  /** A card's photo for the background ('' without cards): small, unless Background blur is off. */
+  function photoOf(i) {
+    return cards.length ? Data.image(cards[i].backdrop, Prefs.blur() === 3 ? 'w1280' : 'w300') : '';
+  }
+
   /** The focused pick's photo as the background: drawn tiny and stretched, it's already as soft as a heavy blur. */
   function backdrop(url) {
     if (url === bgUrl) return;
@@ -640,7 +645,8 @@
       // the second would hide the canvas the first had just shown.
       if (bgImg !== img) return;
       var canvas = $(next), ctx = canvas.getContext('2d');
-      canvas.width = 96 >> Prefs.blur();   // 96, 48 or 24 wide: the smaller, the blurrier once stretched
+      // 96, 48 or 24 wide: the smaller, the blurrier once stretched. Off: the photo as it is (up to 1280).
+      canvas.width = Prefs.blur() === 3 ? Math.min(1280, img.width) : 96 >> Prefs.blur();
       canvas.height = Math.round(canvas.width * 9 / 16);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       setClass(canvas, 'on', true);
@@ -657,7 +663,7 @@
   function followSoon() {
     clearTimeout(bgTimer);
     bgTimer = setTimeout(function () {
-      if (cards.length) backdrop(Data.image(cards[Math.min(st.card, cards.length - 1)].backdrop, 'w300'));
+      if (cards.length) backdrop(photoOf(Math.min(st.card, cards.length - 1)));
     }, BG_FOLLOW_MS);
   }
 
@@ -1000,8 +1006,13 @@
         step: function (d) { cycle('temperature', ['auto', 'C', 'F'], unit, d); renderPanels(); }},
       {label: tr('Theme'), value: theme === 'light' ? tr('Light') : theme === 'dark' ? tr('Dark') : theme === 'schedule' ? tr('Schedule') : auto,
         step: function (d) { cycle('theme', ['auto', 'light', 'dark', 'schedule'], theme, d); checkNight(); }},
-      {label: tr('Background blur'), value: [tr('blur|Low'), tr('blur|Medium'), tr('blur|High')][Prefs.blur()],
-        step: function (d) { Prefs.set('blur', (Prefs.blur() + (d || 1) + 3) % 3); var u = bgUrl; bgUrl = null; backdrop(u); }},
+      {label: tr('Background blur'), value: [tr('blur|Low'), tr('blur|Medium'), tr('blur|High'), tr('Off')][Prefs.blur()],
+        step: function (d) {
+          Prefs.set('blur', (Prefs.blur() + (d || 1) + 4) % 4);
+          if (!bgUrl) return;
+          bgUrl = null;
+          backdrop(photoOf(Math.min(st.card, cards.length - 1)));
+        }},
       {label: tr('Clock'), value: clock === '24' ? tr('24 hours') : clock === '12' ? tr('12 hours') : auto,
         step: function (d) {
           cycle('clockFormat', ['auto', '24', '12'], clock, d);

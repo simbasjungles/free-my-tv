@@ -1296,7 +1296,7 @@ public class SettingsActivity extends Activity {
                 v[DARK_UNTIL_ROW] = minutes(Prefs.darkUntil());
             }
             int blur = Prefs.blur();
-            v[BLUR_ROW] = blur == 0 ? Ui.tr("blur|Low") : blur == 2 ? Ui.tr("blur|High") : Ui.tr("blur|Medium");
+            v[BLUR_ROW] = blur == 0 ? Ui.tr("blur|Low") : blur == 2 ? Ui.tr("blur|High") : blur == Backdrop.SHARP ? Ui.tr("Off") : Ui.tr("blur|Medium");
             int photos = Photos.files(getContext()).size();
             v[PHOTOS_ROW] = photos == 0 ? Ui.tr("photos|None")
                     : Prefs.photos() ? Ui.plural("plural|one:{n} photo|other:{n} photos", photos) : Ui.tr("Off");
@@ -1794,7 +1794,7 @@ public class SettingsActivity extends Activity {
                     Prefs.setDarkUntil((Prefs.darkUntil() + dir * 30 + 1440) % 1440);
                     SleepOverlay.update(getContext());
                     break;
-                case BLUR_ROW: Prefs.setBlur((Prefs.blur() + dir + 3) % 3); break;
+                case BLUR_ROW: Prefs.setBlur((Prefs.blur() + dir + 4) % 4); break;
                 case CLOCK_ROW: {
                     int at = java.util.Arrays.asList(CLOCKS).indexOf(Prefs.clockFormat());
                     Prefs.setClockFormat(CLOCKS[(at + dir + CLOCKS.length) % CLOCKS.length]);

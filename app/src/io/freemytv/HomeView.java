@@ -1400,10 +1400,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         pickIndex = next;
         heroSlide = dir;
         refreshHero(true);
-        Backdrop b = recs.backdrop(currentPick());
+        Backdrop b = pickBackdrop(currentPick());
         if (b != null) showBackdrop(b);
         spoken.focusMoved();
         return true;
+    }
+
+    /** The pick's backdrop, ready to go behind the screen; null while it's being made (onRecs comes back then). */
+    private Backdrop pickBackdrop(Recs.Pick p) {
+        Backdrop b = recs.backdrop(p);
+        return b == null || !recs.sharpReady(p, b) ? null : b;
     }
 
     /** Swaps the background with a cross-fade (from one image to another, from the gradient to an image, or back). */
@@ -4532,7 +4538,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Runnable bgFollow = new Runnable() {
         @Override public void run() {
             if (!running || !picksMode() || cards.isEmpty()) return;
-            Backdrop b = recs.backdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
+            Backdrop b = pickBackdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
             // Not built yet (updateCards shows it when it is), or already there: nothing to fade, no frame to draw
             if (b == null || b == bgTo) return;
             showBackdrop(b);
@@ -4751,7 +4757,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // Picks bring their own background; without them (no TMDB key), your photo if there is one.
         boolean own = !picksOn() && Photos.homeOn(getContext());
         Backdrop b = own ? Photos.backdrop(getContext(), ownReady)
-                : cards.isEmpty() ? null : recs.backdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
+                : cards.isEmpty() ? null : pickBackdrop(cards.get(Math.min(cardIndex, cards.size() - 1)));
         if (b != null || (cards.isEmpty() && !own)) showBackdrop(b);
         heroDirty = true;
         spoken.focusMoved();    // new picks under the focused card
@@ -5357,7 +5363,49 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         glassEasing = true;
     }
 
+    private final Paint sharpVeil = new Paint(Paint.DITHER_FLAG);
+    private Shader ownDay, ownNight;   // your photo's veils: less toward the right (built with the size)
+
+    /**
+     * Background blur off: the photo itself, then white (by day) or near-black (at night) over it, as much as the soft
+     * background has mixed in, so the text over it keeps its contrast. The drawer's filter applies to both alike.
+     */
+    private void drawSharp(Canvas c, Bitmap sharp, boolean own, float alpha) {
+        drawImage(c, sharp, alpha);
+        sharpVeil.setColorFilter(imagePaint.getColorFilter());
+        if (own && ownDay == null) {
+            ownDay = ownVeil(0xFFFFFF, Backdrop.DAY, Backdrop.OWN_DAY);
+            ownNight = ownVeil(0x0B0B0D, Backdrop.NIGHT, Backdrop.OWN_NIGHT);
+        }
+        if (night < 0.999f) drawVeil(c, own ? ownDay : null, 0xFFFFFF, own ? 1 : Backdrop.DAY, alpha * (1 - night));
+        if (night > 0.001f) drawVeil(c, own ? ownNight : null, 0x0B0B0D, own ? 1 : Backdrop.NIGHT, alpha * night);
+        sharpVeil.setColorFilter(null);
+        sharpVeil.setShader(null);
+    }
+
+    private void drawVeil(Canvas c, Shader shader, int rgb, float amount, float alpha) {
+        sharpVeil.setShader(shader);
+        sharpVeil.setColor(rgb | Math.round(255 * Ui.clamp(amount * alpha)) << 24);
+        c.drawRect(screen, sharpVeil);
+    }
+
+    private Shader ownVeil(int rgb, float left, float right) {
+        int n = 9;
+        int[] colors = new int[n];
+        float[] at = new float[n];
+        for (int i = 0; i < n; i++) {
+            at[i] = Backdrop.EASE_FROM + (Backdrop.EASE_TO - Backdrop.EASE_FROM) * i / (n - 1);
+            colors[i] = rgb | Math.round(255 * Backdrop.ease(at[i], left, right)) << 24;
+        }
+        return new LinearGradient(0, 0, w, 0, colors, at, Shader.TileMode.CLAMP);
+    }
+
     private void drawLightImage(Canvas c, Backdrop b, float alpha) {
+        Bitmap sharp = b.sharp;
+        if (sharp != null) {
+            drawSharp(c, sharp, b.own, alpha);
+            return;
+        }
         if (night < 0.999f || b.nightImage == null) drawImage(c, b.lightImage, alpha);
         if (night > 0.001f) drawImage(c, b.nightImage, alpha * night);
     }

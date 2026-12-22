@@ -359,8 +359,8 @@ final class Prefs {
     static boolean bluetoothAudio() { return sp().getBoolean("bluetoothaudio", false); }
     static void setBluetoothAudio(boolean on) { put("bluetoothaudio", on); }
 
-    /** Background blur: 0 low, 1 medium (how it always was), 2 high. */
-    static int blur() { return Math.max(0, Math.min(2, sp().getInt("blur", 1))); }
+    /** Background blur: 0 low, 1 medium (how it always was), 2 high, 3 off (Backdrop.SHARP; your photo too). */
+    static int blur() { return Math.max(0, Math.min(3, sp().getInt("blur", 1))); }
 
     static void setBlur(int v) { put("blur", v); }
 

@@ -291,11 +291,12 @@ expect(nightAt({theme: 'dark', darkFrom: 780, darkUntil: 1020}, 12, 0), true, 'D
 expect(nightAt({theme: 'light', darkFrom: 780, darkUntil: 1020}, 14, 0), false, 'Light ignores the times');
 expect(nightAt({theme: 'auto', darkFrom: 780, darkUntil: 1020}, 14, 0), false, 'Automatic ignores the times (6:00 and 18:00 without a forecast)');
 
-// Background blur: low, medium (the canvas as it always was) or high; anything else is medium.
+// Background blur: low, medium (the canvas as it always was), high or off; anything else is medium.
 expect(prefs({}).blur(), 1, 'medium until picked');
 expect(prefs({blur: 0}).blur(), 0, 'low');
 expect(prefs({blur: 2}).blur(), 2, 'high');
-expect(prefs({blur: 3}).blur(), 1, 'no fourth level');
+expect(prefs({blur: 3}).blur(), 3, 'off');
+expect(prefs({blur: 4}).blur(), 1, 'no fifth level');
 expect(prefs({blur: -1}).blur(), 1, 'no negative level');
 expect(prefs({blur: 'high'}).blur(), 1, 'not a number');
 // The canvas the photo is stretched from (home.js): 96, 48 or 24 wide, 16:9.

@@ -58,7 +58,7 @@ final class BackupRules {
             case "language": return value instanceof String && (value.equals("auto") || languages.contains(value));
             case "temperature": return one(value, "auto", "C", "F");
             case "theme": return one(value, "auto", "light", "dark", "schedule");
-            case "blur": return value instanceof Integer && (Integer) value >= 0 && (Integer) value <= 2;   // Background blur
+            case "blur": return value instanceof Integer && (Integer) value >= 0 && (Integer) value <= 3;   // Background blur
             case "darkFrom": case "darkUntil":   // Theme > Schedule's two times, in minutes of the day
                 return value instanceof Integer && (Integer) value >= 0 && (Integer) value < 1440;
             case "clock": return one(value, "auto", "24", "12");

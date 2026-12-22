@@ -312,6 +312,7 @@ final class Photos {
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static File built, building;
+    private static boolean builtSharp, buildingSharp;   // Background blur off when it was (Backdrop.SHARP)
     /** Who asked while it was being built: all are told once it's ready (the home screen redraws then). */
     private static final java.util.Set<Runnable> readyWaiters = new java.util.LinkedHashSet<>();
     private static Backdrop backdrop;
@@ -337,28 +338,38 @@ final class Photos {
             built = null;
             return null;
         }
-        if (ready != null && !want.equals(built)) readyWaiters.add(ready);   // told when it's done, even if built for another
-        if (!want.equals(built) && !want.equals(building)) {
+        boolean sharp = Prefs.blur() == Backdrop.SHARP;
+        boolean have = want.equals(built) && sharp == builtSharp;
+        if (ready != null && !have) readyWaiters.add(ready);   // told when it's done, even if built for another
+        if (!have && !(want.equals(building) && sharp == buildingSharp)) {
             building = want;
+            buildingSharp = sharp;
             Context app = c.getApplicationContext();
             worker.execute(() -> {
                 Backdrop b = null;
                 long t0 = android.os.SystemClock.uptimeMillis();
                 try {
-                    Bitmap src = BitmapFactory.decodeFile(want.getPath());
-                    if (src != null) b = Backdrop.make(src, true, true);
+                    try {
+                        Bitmap src = BitmapFactory.decodeFile(want.getPath());
+                        if (src != null) b = Backdrop.own(src, sharp);
+                    } catch (OutOfMemoryError e) {   // no room for the whole photo: the soft one
+                        if (!sharp) throw e;
+                        Bitmap src = BitmapFactory.decodeFile(want.getPath());
+                        if (src != null) b = Backdrop.own(src, false);
+                    }
                     AppLog.w("photos: background " + want.getName() + " ready in " + (android.os.SystemClock.uptimeMillis() - t0) + " ms");
                 } catch (RuntimeException | OutOfMemoryError e) {
                     AppLog.w("photos: background from " + want.getName() + ": " + e.getMessage());
                 }
                 List<Runnable> tell;
                 synchronized (Photos.class) {
-                    if (want.equals(building)) building = null;
+                    if (want.equals(building) && sharp == buildingSharp) building = null;
                     // Another one was picked while this was being built (My Photos, in quick turns): dropped, so an
                     // older choice never lands over a newer one; the newer one's own build tells who waits.
-                    if (b == null || !want.equals(wanted(app))) return;
+                    if (b == null || !want.equals(wanted(app)) || sharp != (Prefs.blur() == Backdrop.SHARP)) return;
                     backdrop = b;
                     built = want;
+                    builtSharp = sharp;
                     tell = new ArrayList<>(readyWaiters);
                     readyWaiters.clear();
                 }
