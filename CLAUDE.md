@@ -1062,11 +1062,14 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   set, #355; a 2025 75UA841CPSA) and answers the same API over TLS on 3001 with the TV's own certificate, which the
   service tries after plain 3000 (#529; run against a stand-in only, no one has seen the prompt on such a TV yet).
   The service also runs *Return to Free My TV* (`returnWatch`, `Prefs.returnApp`, off by default, #432): while an app
-  opened from the shelf or a pick is open it asks that API every 2 s for the app in front (one question at a time) and
-  opens Free My TV again when it's `com.webos.app.home`, for 15 minutes at most; the row exists only on a TV already
+  opened from the shelf or a pick is open it keeps one connection to that API, which tells it the app in front, and
+  opens Free My TV again when it's `com.webos.app.home` or none (`""`, about a second earlier on webOS 25). Some TVs never
+  send an update (webOS 7.6): until the first one comes it also asks every 2 s, one question at a time, on the same
+  connection. It answers the TV's pings (without them the TV hangs up after about 38 s) and connects again when the
+  connection drops. The row exists only on a TV already
   paired (`TV.canComeBack`), and `READ_RUNNING_APPS` is asked for only when it's turned on or running, so the pairing
   everyone else answered doesn't change. A key given for the app list alone may be refused at once for the second
-  permission: `returnWatch` then asks again without the key, which makes the TV ask the person (not seen on a TV yet). `tests/WebReturnTest.js` runs it on a stand-in; its author ran an earlier form
+  permission: `returnWatch` then asks again without the key, which makes the TV ask the person (not seen on a TV yet). `tests/WebReturnTest.js` runs it on a stand-in (`tests/webos-service.js`); its author ran an earlier form
   on one webOS 7.6 TV.
   Icons listed there are https on that certificate: one that doesn't load falls back to our logo, then the name), and until then from
   `getAppLoadStatus` over a list of known app ids, which shows the logo bundled in `web/icons/` where there is one, otherwise the name on the brand's color;
