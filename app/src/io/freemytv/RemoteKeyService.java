@@ -28,6 +28,7 @@ public class RemoteKeyService extends AccessibilityService {
     /** Right after a power-on this service may start after Amazon's launcher is already up: no window change to see. */
     private static final long BOOT_SETTLE = 180_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private PlaybackAwake playback;
 
     /**
      * Amazon's launcher broadcasts this on every Home press (#616), also where no window change of its shows it: a
@@ -39,6 +40,10 @@ public class RemoteKeyService extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
+        if (RemoteKeys.HISENSE && "hengshan".equals(android.os.Build.DEVICE) && playback == null) {
+            playback = new PlaybackAwake(this);
+            playback.start();
+        }
         if (!HomeMode.AMAZON) return;
         if (homePressed == null) {
             homePressed = new BroadcastReceiver() {
@@ -76,6 +81,12 @@ public class RemoteKeyService extends AccessibilityService {
         handler.postDelayed(() -> {
             if (SystemClock.elapsedRealtime() < BOOT_SETTLE && HomeMode.fireHome(this)) showHome();
         }, 3000);
+    }
+
+    @Override public boolean onUnbind(Intent intent) {
+        if (playback != null) playback.stop();
+        playback = null;
+        return super.onUnbind(intent);
     }
 
     @Override protected boolean onKeyEvent(KeyEvent event) {
