@@ -416,17 +416,18 @@ final class Prefs {
     /**
      * After the TV starts from off, never from standby (Home Settings > At power-on, #396 and #346): "tv" (the TV's
      * choice), "home" (ours, where a TV app takes the screen at boot), "live" (what the Live TV button opens, where the TV
-     * starts on ours) or "input" (an HDMI input of its own, powerOnInput, #598).
+     * starts on ours), "input" (an HDMI input of its own, powerOnInput, #598) or "last" (the last input opened here).
      */
     static String powerOn() {
         String v = sp().getString("powerOn", "tv");
-        return v.equals("home") || v.equals("live") || v.equals("input") && !powerOnInput().isEmpty() ? v : "tv";
+        return v.equals("home") || v.equals("live") || v.equals("input") && !powerOnInput().isEmpty()
+                || v.equals("last") && !lastInput().isEmpty() ? v : "tv";
     }
 
     /** At power-on opens something 10 s after the home screen comes up (HomeApps.powerOnItem). */
     static boolean powerOnOpens() {
         String v = powerOn();
-        return v.equals("live") || v.equals("input");
+        return v.equals("live") || v.equals("input") || v.equals("last");
     }
 
     /** The TV input (its id) that "input" opens. */
@@ -437,6 +438,11 @@ final class Prefs {
         sp().edit().putString("powerOn", v).putString("powerOnInput", inputId).apply();
         version++;
     }
+
+    /** The last HDMI input opened through Free My TV, or empty when none has been opened yet. */
+    static String lastInput() { return sp().getString("lastInput", ""); }
+
+    static void setLastInput(String inputId) { put("lastInput", inputId); }
 
     /** Delay before opening the selected input: 0 immediately, or 5/10 seconds. */
     static int powerOnDelay() {

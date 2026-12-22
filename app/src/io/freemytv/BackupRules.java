@@ -65,7 +65,7 @@ final class BackupRules {
             case "topContent": return one(value, "picks", "continue", "none");
             case "recents": return one(value, "off", "drawer", "home");
             case "appOptions": return one(value, "off", "apps", "all");
-            case "powerOn": return one(value, "tv", "home", "live");
+            case "powerOn": return one(value, "tv", "home", "live", "last");
             case "powerOnDelay": return value instanceof Integer
                     && ((Integer) value == 0 || (Integer) value == 5 || (Integer) value == 10);
             case "forecast": return one(value, "hours", "days");

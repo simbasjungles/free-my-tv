@@ -31,7 +31,8 @@ public final class BackupRulesTest {
         check(!ok("shelf", new String(new char[2001]).replace((char) 0, 'a')), "a list is cut at 2000 characters");
         check(ok("topContent", "continue") && !ok("topContent", "all") && ok("forecast", "days") && !ok("forecast", "weeks"),
                 "words of top content and forecast");
-        check(ok("recents", "home") && ok("powerOn", "live") && !ok("powerOn", "off") && !ok("powerOn", "input"), "words of recents and power-on");
+        check(ok("recents", "home") && ok("powerOn", "live") && ok("powerOn", "last")
+                && !ok("powerOn", "off") && !ok("powerOn", "input"), "words of recents and power-on");
         check(ok("powerOnDelay", 0) && ok("powerOnDelay", 5) && ok("powerOnDelay", 10)
                 && !ok("powerOnDelay", 1) && !ok("powerOnDelay", "10"), "power-on delay is 0, 5 or 10 seconds");
         check(ok("appOptions", "off") && ok("appOptions", "all") && !ok("appOptions", true) && !ok("appOptions", "shelf"),
