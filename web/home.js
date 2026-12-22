@@ -109,7 +109,7 @@
   var SHELF = [
     ['netflix', /^netflix$/, /netflix/i, ['#0A0A0A', '#000000']],
     ['youtube', /youtube/, /^youtube$/i, ['#1C1C1E', '#09090A']],
-    ['prime', /^amazon$/, /prime video|amazon/i, ['#2AA8FF', '#0A68D4']],
+    ['prime', /^amazon$/, /prime video|^amazon( instant)? video$/i, ['#2AA8FF', '#0A68D4']],   // not Amazon Alexa
     ['disney', /disney/, /disney/i, ['#173584', '#08143F']],
     ['max', /hbo|wbd/, /^(hbo )?max$|hbo max/i, ['#5C30E8', '#221684']],
     ['appletv', /appletv|apple\.tv/, /apple tv/i, ['#1C1C1E', '#000000']],
@@ -365,17 +365,26 @@
     if (wordSize) word.style.fontSize = wordSize + 'px';
     if (app.icon) {
       var img = el('img', '', box), url = app.icon;
+      var show = function () {
+        if (lifted[url]) { showLogo(img, box, top, bottom, lifted[url], !k); return; }
+        if (lifted[url] !== false) {
+          img.onload = function () {
+            img.onload = null;
+            if (lifted[url] === undefined) lifted[url] = lift(img);
+            if (lifted[url]) showLogo(img, box, top, bottom, lifted[url], !k);
+          };
+        }
+        img.src = url;
+      };
       word.style.visibility = 'hidden';
-      img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); word.style.visibility = ''; };
-      if (lifted[url]) { showLogo(img, box, top, bottom, lifted[url], !k); return; }
-      if (lifted[url] !== false) {
-        img.onload = function () {
-          img.onload = null;
-          if (lifted[url] === undefined) lifted[url] = lift(img);
-          if (lifted[url]) showLogo(img, box, top, bottom, lifted[url], !k);
-        };
-      }
-      img.src = url;
+      img.onerror = function () {
+        // The TV's icon didn't load (an LG whose API is on port 3001 lists them as https on its own certificate):
+        // our logo where there is one, then the name.
+        if (app.logo && url !== app.logo) { url = app.logo; show(); return; }
+        if (img.parentNode) img.parentNode.removeChild(img);
+        word.style.visibility = '';
+      };
+      show();
     }
   }
 
@@ -392,7 +401,7 @@
     var chosen = Prefs.shelf(), out = [];
     if (chosen) {
       for (var i = 0; i < chosen.length; i++) {
-        for (var j = 0; j < apps.length; j++) if (apps[j].id === chosen[i]) out.push(apps[j]);
+        for (var j = 0; j < apps.length; j++) if (apps[j].id === chosen[i]) { out.push(apps[j]); break; }   // one tile per id
       }
     } else if (WANTED.length) {
       for (var w = 0; w < WANTED.length; w++) {
@@ -493,15 +502,31 @@
     }
     var buttons = $('buttons');
     buttons.innerHTML = '';
-    var own = Prefs.boxInput() !== 'live';
+    var own = boxKey() !== 'live';
     var defs = [[own ? 'tv' : 'live_tv', own ? boxLabel() : tr('light|Live TV')], ['hdmi', tr('HDMI Inputs')], ['settings', tr('light|Settings')]];
     for (var b = 0; b < 3; b++) {
       var r = el('button', 'round' + (b === 2 ? ' last' : ''), buttons);
-      startAt(r, 1596 + 88 * b);   // the buttons sit at the end edge of the screen: the right, or the left when mirrored
       sym(defs[b][0], r);
       el('div', 'tip', r, defs[b][1]);
       hover(r, Z.TOP, 3 + b);
     }
+    buttonsRoom = -1;
+    placeButtons();
+  }
+
+  var buttonsRoom = -1;
+
+  /**
+   * The buttons sit at the end edge of the screen: the right, or the left when mirrored. Home Settings > Small clock
+   * puts the time there while the picks show (without them the big clock is on screen), and the buttons make room.
+   */
+  function placeButtons() {
+    var clock = $('smallclock'), on = Prefs.cornerClock() && !hasClass(body, 'no-picks');
+    setClass(body, 'small-clock', on);
+    var room = on ? clock.offsetWidth + 16 : 0, list = $('buttons').children;
+    if (room === buttonsRoom) return;
+    buttonsRoom = room;
+    for (var b = 0; b < list.length; b++) startAt(list[b], 1596 + 88 * b - room);
   }
 
   function renderQuotes() {
@@ -516,23 +541,35 @@
 
   // MARK: - Picks and background
 
+  var cardArt = [];   // each card's poster address as drawn
+
   function renderCards() {
+    // TVmaze's picks (no TMDB key) are one list of shows: "Shows" stands alone as its name, and no tab takes focus.
+    var only = Data.showsOnly();
+    if (!Data.hasKey() && st.tab !== (only ? 2 : 0)) { st.tab = only ? 2 : 0; st.card = 0; }
     var list = Data.picks(TAB_KIND[st.tab]);
     var holder = $('cards');
     setClass(body, 'no-picks', !list.length);
-    setClass(body, 'no-key', !Data.hasKey());   // as on Android: no title or tabs that could never show anything
+    placeButtons();   // the small clock comes and goes with the picks
+    setClass(body, 'no-key', !Data.hasKey() && !only);   // as on Android: no title or tabs that could never show anything
+    setClass(body, 'shows-only', only);
     if (!Data.hasKey() && st.zone === Z.TOP && st.top < 3) st.top = 3;
     var same = list.length === cards.length;
-    for (var i = 0; same && i < list.length; i++) same = list[i].id === cards[i].id && list[i].backdrop === cards[i].backdrop && list[i].meta === cards[i].meta;
+    // The poster's address too: a style picked in Posters with ratings changes it for the same picks.
+    for (var i = 0; same && i < list.length; i++) same = list[i].id === cards[i].id && list[i].backdrop === cards[i].backdrop && list[i].meta === cards[i].meta && Data.poster(list[i], 'w342') === cardArt[i];
     if (same && holder.children.length === list.length) return;
     cards = list;
+    cardArt = [];
     holder.innerHTML = '';
     for (var c = 0; c < list.length; c++) {
       var p = list[c], card = el('div', 'card', holder);
       var img = el('div', 'img', card);
       // Narrow: the poster (the backdrop cropped without one); the wide card fades its backdrop in over it, loaded then.
       var poster = el('div', 'layer', img);
-      poster.style.backgroundImage = 'url(' + (p.poster ? Data.image(p.poster, 'w342') : Data.image(p.backdrop, 'w780')) + ')';
+      var art = Data.poster(p, 'w342');
+      cardArt.push(art);
+      poster.style.backgroundImage = 'url(' + (art || Data.image(p.backdrop, 'w780')) + ')';
+      if (Data.rated(art)) ratedPoster(poster, p, art);
       el('div', 'layer back', img);
       el('div', 'name', card, I18N.name(p.title));
       if (p.meta) el('div', 'meta', card, p.meta);
@@ -540,8 +577,25 @@
     }
     st.card = Math.min(st.card, Math.max(0, list.length - 1));
     if (!list.length && st.zone === Z.CARDS) st.zone = Z.SHELF;
-    backdrop(list.length ? Data.image(list[st.card].backdrop, 'w300') : '');
+    backdrop(photoOf(st.card));
     updateFocus();
+  }
+
+  /**
+   * RPDB's poster on a card, bottom-aligned so its scores' strip is never cropped. Where it doesn't load (a title RPDB
+   * doesn't have, a key it refuses, RPDB out of reach), TMDB's as before: a failed background leaves the card empty.
+   */
+  function ratedPoster(node, p, art) {
+    node.style.backgroundPosition = '50% 100%';
+    var probe = new Image();
+    probe.onerror = function () {
+      Data.posterFailed(art);
+      var plain = Data.poster(p, 'w342');
+      for (var i = 0; i < cards.length; i++) if (cards[i] === p && cardArt[i] === art) cardArt[i] = plain;   // no need to draw the row again
+      node.style.backgroundPosition = '';
+      node.style.backgroundImage = 'url(' + (plain || Data.image(p.backdrop, 'w780')) + ')';
+    };
+    probe.src = art;
   }
 
   /**
@@ -566,7 +620,12 @@
     slide(holder, -scroll);
   }
 
-  var bgUrl = null, bgFront = 'bgA';
+  var bgUrl = null, bgFront = 'bgA', bgImg = null;
+
+  /** A card's photo for the background ('' without cards): small, unless Background blur is off. */
+  function photoOf(i) {
+    return cards.length ? Data.image(cards[i].backdrop, Prefs.blur() === 3 ? 'w1280' : 'w300') : '';
+  }
 
   /** The focused pick's photo as the background: drawn tiny and stretched, it's already as soft as a heavy blur. */
   function backdrop(url) {
@@ -574,14 +633,21 @@
     bgUrl = url;
     var next = bgFront === 'bgA' ? 'bgB' : 'bgA';
     if (!url) {
+      bgImg = null;
       setClass($('bgA'), 'on', false);
       setClass($('bgB'), 'on', false);
       return;
     }
     var img = new Image();
+    bgImg = img;
     img.onload = function () {
-      if (bgUrl !== url) return;
+      // Only the newest: two loads of the same photo (Background blur pressed twice) would both draw on `next`, and
+      // the second would hide the canvas the first had just shown.
+      if (bgImg !== img) return;
       var canvas = $(next), ctx = canvas.getContext('2d');
+      // 96, 48 or 24 wide: the smaller, the blurrier once stretched. Off: the photo as it is (up to 1280).
+      canvas.width = Prefs.blur() === 3 ? Math.min(1280, img.width) : 96 >> Prefs.blur();
+      canvas.height = Math.round(canvas.width * 9 / 16);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       setClass(canvas, 'on', true);
       setClass($(bgFront), 'on', false);
@@ -597,7 +663,7 @@
   function followSoon() {
     clearTimeout(bgTimer);
     bgTimer = setTimeout(function () {
-      if (cards.length) backdrop(Data.image(cards[Math.min(st.card, cards.length - 1)].backdrop, 'w300'));
+      if (cards.length) backdrop(photoOf(Math.min(st.card, cards.length - 1)));
     }, BG_FOLLOW_MS);
   }
 
@@ -605,6 +671,8 @@
     var d = new Date(), c = $('clock');
     c.firstChild.textContent = formatDate('format|h:mm', d.getTime());
     c.lastChild.textContent = formatDate('format|EEEE, MMMM d', d.getTime());
+    $('smallclock').textContent = c.firstChild.textContent;
+    placeButtons();   // 9:59 to 10:00: the small clock got wider
   }
 
   /** On the minute, so the clock never runs late (the 30-second refresh could, by up to 30 s). */
@@ -696,6 +764,9 @@
     drawerItems.push({label: tr('All Apps'), symbol: 'apps', run: openApps});
     drawerItems.push({label: tr('Home Settings'), symbol: 'settings', run: openSettings});
     if (TV.canOpenSettings) drawerItems.push({label: tr('TV Settings'), symbol: 'tv_settings', run: tvSettings});
+    // samsung_hub_shortcut: where another tool made Free My TV the TV's Home app, the Home key no longer opens Smart
+    // Hub, so the drawer keeps a way to it. A product name: not translated.
+    if (TV.canOpenHub) drawerItems.push({label: 'Smart Hub', symbol: 'home', run: smartHub});
     var n = drawerItems.length, gap = 18, groupGap = 56, groups = drawerInputs > 0 && drawerInputs < n ? 2 : 1;
     var tw = Math.min(230, (1760 - Math.max(0, n - groups) * gap - (groups - 1) * groupGap) / Math.max(1, n));
     var xPos = 80;
@@ -884,7 +955,48 @@
 
   // MARK: - Home Settings
 
+  /** '' for Home Settings, 'quotes' for the Quotes widget's own list (its on/off and its coins), in the same sheet. */
+  var settingsPage = '';
+
+  /** The Quotes widget's list: the widget on or off, then one row per coin (the Dollar only where it can show). */
+  function quoteRows() {
+    var rows = [{label: tr('Quotes widget'), toggle: Prefs.quotes(),
+      step: function () { Prefs.set('quotes', !Prefs.quotes()); Data.settingsChanged(); }}];
+    var count = Data.dollarRow() ? 4 : 3;
+    for (var i = 0; i < count; i++) {
+      (function (i) {
+        rows.push({label: Data.coinName(i), toggle: Prefs.quotes() && Prefs.coin(i), dim: !Prefs.quotes(),
+          step: function () { if (Prefs.quotes()) { Prefs.setCoin(i, !Prefs.coin(i)); Data.settingsChanged(); } }});
+      })(i);
+    }
+    return rows;
+  }
+
+  /** The Quotes widget's row in Home Settings: Off, or the coins it shows (BTC · ETH…). */
+  function quotesValue() {
+    if (!Prefs.quotes()) return tr('Off');
+    var names = ['BTC', 'ETH', 'SOL', tr('Dollar')], on = [];
+    var count = Data.dollarRow() ? 4 : 3;
+    for (var i = 0; i < count; i++) if (Prefs.coin(i)) on.push(names[i]);
+    return on.length ? on.join(' · ') : tr('On');
+  }
+
+  function openQuotes() {
+    settingsPage = 'quotes';
+    st.row = 0;
+    renderSettings();
+  }
+
+  /** Back from the Quotes widget's list: Home Settings, on the row that opened it. */
+  function closeQuotes() {
+    settingsPage = '';
+    renderSettings();
+    for (var i = 0; i < rowsNow.length; i++) if (rowsNow[i].quotes) st.row = i;
+    updateFocus();
+  }
+
   function settingRows() {
+    if (settingsPage === 'quotes') return quoteRows();
     var unit = Prefs.temperature(), theme = Prefs.theme(), clock = Prefs.clockFormat();
     var auto = tr('Automatic'), picked = pickedLanguage();
     var rows = [
@@ -892,8 +1004,15 @@
         step: function (d) { if (d >= 0) openLanguages(); }},
       {label: tr('Temperature'), value: unit === 'C' ? '°C' : unit === 'F' ? '°F' : tr('unit|Automatic'),
         step: function (d) { cycle('temperature', ['auto', 'C', 'F'], unit, d); renderPanels(); }},
-      {label: tr('Theme'), value: theme === 'light' ? tr('Light') : theme === 'dark' ? tr('Dark') : auto,
-        step: function (d) { cycle('theme', ['auto', 'light', 'dark'], theme, d); checkNight(); }},
+      {label: tr('Theme'), value: theme === 'light' ? tr('Light') : theme === 'dark' ? tr('Dark') : theme === 'schedule' ? tr('Schedule') : auto,
+        step: function (d) { cycle('theme', ['auto', 'light', 'dark', 'schedule'], theme, d); checkNight(); }},
+      {label: tr('Background blur'), value: [tr('blur|Low'), tr('blur|Medium'), tr('blur|High'), tr('Off')][Prefs.blur()],
+        step: function (d) {
+          Prefs.set('blur', (Prefs.blur() + (d || 1) + 4) % 4);
+          if (!bgUrl) return;
+          bgUrl = null;
+          backdrop(photoOf(Math.min(st.card, cards.length - 1)));
+        }},
       {label: tr('Clock'), value: clock === '24' ? tr('24 hours') : clock === '12' ? tr('12 hours') : auto,
         step: function (d) {
           cycle('clockFormat', ['auto', '24', '12'], clock, d);
@@ -901,6 +1020,10 @@
           renderClock();
           renderPanels();
         }},
+      {label: tr('Small clock'), toggle: Prefs.cornerClock(),
+        step: function () { Prefs.set('cornerClock', !Prefs.cornerClock()); placeButtons(); }},
+      {label: tr('Thick focus frame'), toggle: Prefs.thickFocus(),
+        step: function () { Prefs.set('thickFocus', !Prefs.thickFocus()); applyFrame(); }},
       {label: tr('Dim'), value: dimName(),
         step: function (d) { cycle('dim', ['off', 'low', 'medium', 'high', 'auto'], Prefs.dim(), d); applyDim(); }},
       {label: tr('Screensaver'), value: saverMode() === 'clock' ? tr('Clock') : tr('Photos'),
@@ -909,6 +1032,9 @@
         step: function (d) { Prefs.set('cards', 3 + (Prefs.cards() - 3 + (d || 1) + 4) % 4); renderCards(); }},
       {label: tr('Cartoons and anime'), toggle: !Prefs.hideAnimation(),
         step: function () { Prefs.set('hideAnimation', !Prefs.hideAnimation()); Data.refresh(); }},
+      // Trakt, with the person's own API app in config.properties: OK signs in with a code, or (twice) out.
+      Trakt.available() ? {label: 'Trakt', value: accountValue(Trakt, function () { return trf('{url}, code {code}', {url: Trakt.url, code: Trakt.code}); }),
+        okOnly: true, step: function () { accountOk(Trakt, 'Trakt'); }} : null,
       {label: tr('Watch from the screensaver'), toggle: Prefs.saverWatch(),
         step: function () { Prefs.set('saverWatch', !Prefs.saverWatch()); }},
       {label: tr('Weather widget'), toggle: Prefs.weather(),
@@ -917,19 +1043,30 @@
         step: function (d) { if (d >= 0) openCities(); }},
       {label: tr('Forecast'), value: Prefs.forecast() === 'days' ? tr('Next days') : tr('Next hours'),
         step: function (d) { cycle('forecast', ['hours', 'days'], Prefs.forecast(), d); renderPanels(); }},
-      {label: tr('Quotes widget'), toggle: Prefs.quotes(),
-        step: function () { Prefs.set('quotes', !Prefs.quotes()); Data.settingsChanged(); }}
+      // One row for the widget and its coins: OK opens their list.
+      {label: tr('Quotes widget'), value: quotesValue(), opens: true, quotes: true,
+        step: function (d) { if (d >= 0) openQuotes(); }}
     ];
-    var names = ['Bitcoin', 'Ethereum', 'Solana', tr('Dollar')];
-    var count = Data.currency === 'BRL' ? 4 : 3;
-    for (var i = 0; i < count; i++) {
-      (function (i) {
-        rows.push({label: names[i], toggle: Prefs.quotes() && Prefs.coin(i), dim: !Prefs.quotes(),
-          step: function () { if (Prefs.quotes()) { Prefs.setCoin(i, !Prefs.coin(i)); Data.settingsChanged(); } }});
-      })(i);
-    }
     rows.push({label: tr('TMDB key'), value: Prefs.tmdbKey().length >= 4 ? '•••• ' + Prefs.tmdbKey().slice(-4) : tr('Not set'), opens: true, tmdb: true,
-      step: function (d) { if (d >= 0) openKey(); }});
+      step: function (d) { if (d >= 0) openKey('tmdb'); }});
+    // Without a key: shows from TVmaze, off until switched on here, and named since the TV then talks to it.
+    if (!Data.hasKey() && !TV.oldRoots && !Data.kidsPicks) {
+      rows.push({label: tr('Picks without a key'), value: Prefs.keylessPicks() ? 'TVmaze' : tr('Off'),
+        step: function () { Prefs.set('keylessPicks', !Prefs.keylessPicks()); Data.keyChanged(); }});
+    }
+    // Watchmode: a pick opens on its title where the TV's app takes one (TV.takesTitle: Prime Video on Samsung, Prime
+    // Video and Apple TV on LG, #585).
+    rows.push({label: tr('Watchmode key'), value: Prefs.watchmodeKey().length >= 4 ? '•••• ' + Prefs.watchmodeKey().slice(-4) : tr('Not set'),
+      opens: true, watchmode: true, step: function (d) { if (d >= 0) openKey('watchmode'); }});
+    var styles = ['off', 'bar', 'blocks', 'rounded', 'boxes', 'custom'];
+    var styleNames = {off: tr('Off'), bar: tr('rpdb|Dark bar'), blocks: tr('rpdb|Blocks'), rounded: tr('rpdb|Rounded blocks'),
+      boxes: tr('rpdb|Boxes'), custom: tr('rpdb|Custom')};
+    rows.push({label: tr('Posters with ratings'), value: styleNames[Prefs.rpdbStyle()],
+      step: function (d) { cycle('rpdbStyle', styles, Prefs.rpdbStyle(), d); Data.rpdbChanged(); }});
+    if (Prefs.rpdbStyle() === 'custom') {
+      rows.push({label: tr('RPDB key'), value: Prefs.rpdbKey().length >= 4 ? '•••• ' + Prefs.rpdbKey().slice(-4) : tr('Not set'),
+        opens: true, rpdb: true, step: function (d) { if (d >= 0) openKey('rpdb'); }});
+    }
     var sv = Data.services();
     if (sv.length) {
       var someOff = false;   // only the services this TV has count
@@ -943,22 +1080,60 @@
         })(sv[j].key, sv[j].name);
       }
     }
-    if (nuvio()) {
-      var open = Prefs.openPicks();
-      rows.push({label: tr('Open picks in'), value: open === 'nuvio' ? 'Nuvio' : tr('Streaming apps'),
-        step: function (d) { cycle('openPicks', ['apps', 'nuvio'], open, d); }});
+    var openers = (nuvio() ? ['nuvio'] : []).concat(Data.litefin() ? ['litefin'] : []);
+    if (openers.length) {
+      var open = openers.indexOf(Prefs.openPicks()) >= 0 ? Prefs.openPicks() : 'apps';
+      rows.push({label: tr('Open picks in'), value: open === 'nuvio' ? 'Nuvio' : open === 'litefin' ? 'Litefin' : tr('Streaming apps'),
+        step: function (d) { cycle('openPicks', ['apps'].concat(openers), open, d); Data.jellyfinChanged(); }});
+    }
+    if (open === 'litefin') {
+      var server = Jellyfin.server();
+      rows.push({label: tr('Jellyfin server'), value: server ? server.replace(/^https?:\/\//, '') : tr('Not set'), opens: true, jellyfin: true,
+        step: function (d) { if (d >= 0) openKey('jellyfin'); }});
+      if (server) {
+        rows.push({label: 'Jellyfin', value: accountValue(Jellyfin, function () { return trf('Quick Connect code {code}', {code: Jellyfin.code}); }),
+          okOnly: true, step: function () { accountOk(Jellyfin, 'Jellyfin'); }});
+      }
     }
     rows.push({label: tr('Live TV button'), value: boxLabel(),
-      step: function (d) { cycle('boxInput', ['live', 'hdmi1', 'hdmi2', 'hdmi3', 'hdmi4'], Prefs.boxInput(), d); renderTop(); }});
+      step: function (d) {
+        var boxes = ['live', 'hdmi1', 'hdmi2', 'hdmi3', 'hdmi4'];
+        if (TV.tvPlus()) boxes.push('tvplus');
+        cycle('boxInput', boxes, boxKey(), d);
+        renderTop();
+      }});
     rows.push({label: tr('Inputs'), value: '›', inputs: true, step: function (d) { if (d >= 0) openInputsEdit(); }});
     if (TV.canReturnHome) {
       rows.push({label: tr('Home button'), value: Prefs.homeReturns() ? 'Free My TV' : tr('home|TV home screen'),
         step: function () { Prefs.set('homeReturns', !Prefs.homeReturns()); TV.returnHome(Prefs.homeReturns()); }});
     }
     rows.push({label: tr('Shelf'), value: '›', shelf: true, step: function (d) { if (d >= 0) openShelfEdit(); }});
+    // LG only: its own home screen is what shows when an app opened from here is closed; the service brings us back.
+    if (TV.canComeBack()) rows.push({label: tr('Return to Free My TV'), toggle: Prefs.returnApp(), step: stepReturn});
     rows.push({label: tr('About this TV'), value: '›', about: true, step: function (d) { if (d >= 0) openAbout(); }});
     if (TV.canOpenSettings) rows.push({label: tr('TV Settings'), value: '›', step: function (d) { if (d >= 0) tvSettings(); }});
+    rows = rows.filter(function (r) { return !!r; });   // rows a TV or a build doesn't have (Trakt)
+    if (theme === 'schedule') {
+      rows.splice(3, 0, {label: tr('Dark from'), value: clockText(Prefs.darkFrom()),
+        step: function (d) { Prefs.set('darkFrom', (Prefs.darkFrom() + (d || 1) * 30 + 1440) % 1440); checkNight(); }},
+        {label: tr('Dark until'), value: clockText(Prefs.darkUntil()),
+        step: function (d) { Prefs.set('darkUntil', (Prefs.darkUntil() + (d || 1) * 30 + 1440) % 1440); checkNight(); }});
+    }
     return rows;
+  }
+
+  /** "7:00 PM" or "19:00" as the Clock row and the language say (Data.time: also right without Intl, on Tizen 2). */
+  function clockText(m) {
+    return Data.time(new Date(2000, 0, 1, Math.floor(m / 60), m % 60).getTime());
+  }
+
+  /** LG: on only once the TV has let the service read which app is in front (it may ask the person first). */
+  function stepReturn() {
+    if (Prefs.returnApp()) { Prefs.set('returnApp', false); TV.stopReturn(); return; }
+    TV.askReturn(function (ok) {
+      if (ok) Prefs.set('returnApp', true); else toast(tr("The TV didn't allow it."));
+      if (st.zone === Z.SETTINGS) renderSettings();
+    });
   }
 
   function cycle(name, values, current, d) {
@@ -966,14 +1141,60 @@
     Prefs.set(name, values[(i + (d || 1) + values.length) % values.length]);
   }
 
-  var rowsNow = [];
+  var rowsNow = [], leaving = null, leavingTimer = 0;
+
+  /**
+   * An account row's words (Trakt's): the code while signing in, then the account's name. How a sign-in went (declined,
+   * the code expired, no connection) is a toast: those lines are wider than the row in most languages.
+   */
+  function accountValue(account, codeText) {
+    if (account.code) return codeText();
+    if (account.busy()) return tr('Connecting…');
+    if (account.signedIn()) return leaving === account ? tr('Sign out') : account.user() || tr('Signed in');
+    return tr('Sign in');
+  }
+
+  function watchAccount(account, onChange) {
+    var said = '';
+    account.onChange(function () {
+      onChange();
+      var message = account.message();
+      if (message && message !== said) toast(message);
+      said = message;
+      if (st.zone === Z.SETTINGS) renderSettings();
+    });
+  }
+
+  /** The sign-out question is over (answered, the row left, or its toast gone): the row reads the account again. */
+  function accountStays() {
+    clearTimeout(leavingTimer);
+    if (!leaving) return;
+    leaving = null;
+    setClass($('toast'), 'on', false);
+    if (st.zone === Z.SETTINGS) renderSettings();
+  }
+
+  /** OK on an account row: a code to sign in with; signed in, a first OK asks, a second signs out. */
+  function accountOk(account, name) {
+    if (!account.signedIn()) { if (!account.busy()) account.signIn(); return; }
+    if (leaving !== account) {
+      accountStays();
+      leaving = account;
+      toast(trf("Sign out of {name}? The picks go back to TMDB's alone.", {name: account.user() || name}));
+      // The question lasts as long as its toast: a second OK later (or a click after the pointer came back) asks again.
+      leavingTimer = setTimeout(accountStays, 6000);
+      return;
+    }
+    accountStays();
+    account.signOut();
+  }
 
   function renderSettings() {
     var box = $('settings').firstChild;
     box.innerHTML = '';
     var title = el('div', 'title', box);
     sym('settings', title);
-    title.appendChild(document.createTextNode(tr('Home Settings')));
+    title.appendChild(document.createTextNode(settingsPage === 'quotes' ? tr('Quotes widget') : tr('Home Settings')));
     var list = el('div', 'list', box), holder = el('div', 'rows', list);
     rowsNow = settingRows();
     list.style.height = Math.min(rowsNow.length, 7) * 78 + 'px';
@@ -984,6 +1205,7 @@
         var v = el('span', 'value', row);
         if (r.value === '›') v.textContent = '›';
         else if (r.opens) { v.appendChild(document.createTextNode(I18N.name(r.value))); el('span', 'chev', v, '›'); }
+        else if (r.okOnly) v.textContent = r.value;   // OK acts, the arrows don't: no chevrons
         else { el('span', 'chev', v, '‹'); v.appendChild(document.createTextNode(I18N.name(r.value))); el('span', 'chev', v, '›'); }
       }
       hover(row, Z.SETTINGS, i);
@@ -992,9 +1214,21 @@
     updateFocus();
   }
 
+  function syncSettingsRows() {
+    var focusLabel = rowsNow[st.row] && rowsNow[st.row].label;
+    if (settingRows().length === rowsNow.length) return;
+    renderSettings();
+    if (focusLabel) {
+      for (var i = 0; i < rowsNow.length; i++) if (rowsNow[i].label === focusLabel) { st.row = i; break; }
+    }
+    st.row = Math.max(0, Math.min(rowsNow.length - 1, st.row));
+    updateFocus();
+  }
+
   function openSettings() {
     st.zone = Z.SETTINGS;
     st.row = 0;
+    settingsPage = '';
     renderSettings();
     setClass($('settings'), 'open', true);
     updateFocus();
@@ -1175,22 +1409,65 @@
     else closeCities(true);
   }
 
-  // MARK: - TMDB key: typed on the TV, so builds without one (the releases) get the picks too; TMDB checks it first
+  // MARK: - TMDB and Watchmode keys: typed on the TV, so builds without one (the releases) get them too; each service
+  // checks its key first. One sheet for both: keyKind says which.
 
-  var keyStatus = '', keyWarn = false, keyTimer = 0, keySeq = 0, keyAsking = false;
+  var keyStatus = '', keyWarn = false, keyTimer = 0, keySeq = 0, keyAsking = false, keyKind = 'tmdb';
 
-  function keyRows() { return keyAsking ? 2 : Prefs.tmdbKeyOnTV() ? 3 : 2; }
-
-  function keySteps() {
-    return tr("The key brings the picks: what's trending on your streaming apps, with their photos on the screensaver.") + '\n'
-      + tr('Free, and it takes two minutes:') + '\n' + I18N.digits(1) + '. ' + tr('Create an account at themoviedb.org.')
-      + '\n' + I18N.digits(2) + '. ' + tr('Open Settings → API and request a developer key.');
+  /** What the sheet says and does for keyKind (each text a literal for tools/translate.py). */
+  function keyText() {
+    if (keyKind === 'jellyfin') {
+      return {
+        title: tr('Jellyfin server'), removeAsk: tr('Remove the Jellyfin server?'), checking: tr('Checking the server…'),
+        bad: tr("That doesn't look like a server address."), refused: tr("That isn't a Jellyfin server."),
+        unreachable: function (e) { return trf("Couldn't reach the server: {error}", {error: e}); }, saved: tr('Saved. Now sign in on the Jellyfin row.'),
+        placeholder: 'http://192.168.1.20:8096', pref: 'jellyfinServer', onTV: Prefs.jellyfinServerOnTV(), remove: tr('Remove the address'),
+        clean: Jellyfin.address, check: Jellyfin.checkServer, changed: Data.jellyfinChanged,
+        steps: tr("Your Jellyfin server's address, as Litefin shows it. Signed in, the picks are only titles the server has.")
+      };
+    }
+    if (keyKind === 'rpdb') {
+      return {
+        title: tr('RPDB key'), removeAsk: tr('Remove the RPDB key?'), checking: tr('Checking the key with RPDB…'),
+        bad: tr("That doesn't look like an RPDB key."), refused: tr('RPDB refused this key.'),
+        unreachable: function (e) { return trf("Couldn't reach RPDB: {error}", {error: e}); }, saved: tr('Saved. The posters change in a moment.'),
+        placeholder: tr('RPDB key'), pref: 'rpdbKey', onTV: Prefs.rpdbKeyOnTV(),
+        check: Data.checkRpdbKey, changed: Data.rpdbChanged,
+        steps: tr("A key of your own RPDB plan, for the posters and ratings it adds. The free styles above need none.") + '\n'
+          + I18N.digits(1) + '. ' + tr('Subscribe at ratingposterdb.com.') + '\n' + I18N.digits(2) + '. ' + tr('Copy the API key it gives you.')
+      };
+    }
+    if (keyKind === 'watchmode') {
+      return {
+        title: tr('Watchmode key'), removeAsk: tr('Remove the Watchmode key?'), checking: tr('Checking the key with Watchmode…'),
+        bad: tr("That doesn't look like a Watchmode key."), refused: tr('Watchmode refused this key.'),
+        unreachable: function (e) { return trf("Couldn't reach Watchmode: {error}", {error: e}); }, saved: tr("Saved. The picks' pages arrive in a moment."),
+        placeholder: tr('Watchmode key'), pref: 'watchmodeKey', onTV: Prefs.watchmodeKeyOnTV(),
+        check: Data.checkWatchmodeKey, changed: Data.watchmodeKeyChanged,
+        steps: tr("The key makes a pick open the title's page in its app, where the app allows it.") + '\n'
+          + tr('Free, and it takes two minutes:') + '\n' + I18N.digits(1) + '. ' + tr('Create an account at api.watchmode.com.')
+          + '\n' + I18N.digits(2) + '. ' + tr('Copy the API key it gives you.')
+      };
+    }
+    return {
+      title: tr('TMDB key'), removeAsk: tr('Remove the TMDB key?'), checking: tr('Checking the key with TMDB…'),
+      bad: tr("That doesn't look like a TMDB key."), refused: tr('TMDB refused this key.'),
+      unreachable: function (e) { return trf("Couldn't reach TMDB: {error}", {error: e}); }, saved: tr('Saved. The picks arrive in a moment.'),
+      placeholder: tr('API Read Access Token or API Key'), pref: 'tmdbKey', onTV: Prefs.tmdbKeyOnTV(),
+      check: Data.checkKey, changed: Data.keyChanged,
+      steps: tr("The key brings the picks: what's trending on your streaming apps, with their photos on the screensaver.") + '\n'
+        + tr('Free, and it takes two minutes:') + '\n' + I18N.digits(1) + '. ' + tr('Create an account at themoviedb.org.')
+        + '\n' + I18N.digits(2) + '. ' + tr('Open Settings → API and request a developer key.')
+    };
   }
+
+  function keyRows() { return keyAsking ? 2 : keyText().onTV ? 3 : 2; }
 
   function renderKey() {
     var box = $('keypick').firstChild, old = fieldOf('keypick'), typed = old ? old.value : '', inField = typingIn('keypick');
     box.innerHTML = '';
-    el('div', 'title', box, keyAsking ? tr('Remove the TMDB key?') : tr('TMDB key'));
+    var kt = keyText();
+    el('div', 'title', box, keyAsking ? kt.removeAsk : kt.title);
     var list = el('div', 'list', box), holder = el('div', 'rows', list);
     list.style.height = keyRows() * 78 + 'px';
     if (keyAsking) {
@@ -1199,21 +1476,22 @@
       updateFocus();
       return;
     }
-    var keyField = textField(holder, Z.KEY, typed, tr('API Read Access Token or API Key'), tr('TMDB key'));
+    var keyField = textField(holder, Z.KEY, typed, kt.placeholder, kt.title);
     // A v3 key is lowercase hex: the TV's keyboard mustn't capitalize it (the city's field wants capitals).
     keyField.setAttribute('autocapitalize', 'none');
     keyField.setAttribute('autocorrect', 'off');
     var save = el('div', 'row', holder, tr('Save'));
     forward(el('span', 'value', save));
     hover(save, Z.KEY, 1);
-    if (Prefs.tmdbKeyOnTV()) hover(el('div', 'row', holder, tr('Remove the key')), Z.KEY, 2);
+    if (kt.onTV) hover(el('div', 'row', holder, kt.remove || tr('Remove the key')), Z.KEY, 2);
     if (keyStatus) setClass(el('div', 'hint', box, keyStatus), 'warn', keyWarn);
-    el('div', 'hint steps', box, keySteps());
+    el('div', 'hint steps', box, kt.steps);
     if (inField) openField('keypick');
     updateFocus();
   }
 
-  function openKey() {
+  function openKey(kind) {
+    keyKind = kind === 'watchmode' || kind === 'rpdb' || kind === 'jellyfin' ? kind : 'tmdb';
     setClass($('settings'), 'open', false);
     st.zone = Z.KEY;
     st.key = 0;
@@ -1229,7 +1507,7 @@
     keyStatus = text;
     keyWarn = !!warn;
     clearTimeout(keyTimer);
-    if (text && text !== tr('Checking the key with TMDB…')) keyTimer = setTimeout(function () {
+    if (text && text !== keyText().checking) keyTimer = setTimeout(function () {
       keyStatus = '';
       var line = st.zone === Z.KEY && $('keypick').querySelector('.hint:not(.steps)');
       if (line) line.parentNode.removeChild(line);
@@ -1243,31 +1521,33 @@
   }
 
   function saveKey() {
-    var f = fieldOf('keypick'), typed = f ? f.value : '', key = cleanKey(typed);
+    var f = fieldOf('keypick'), typed = f ? f.value : '', key = (keyText().clean || cleanKey)(typed);
     closeField('keypick');
     if (!typed.replace(/\s+/g, '')) { st.key = 0; openField('keypick'); updateFocus(); return; }
-    if (keyStatus === tr('Checking the key with TMDB…')) return;
-    if (!key) { setKeyStatus(tr("That doesn't look like a TMDB key."), true); return; }
-    setKeyStatus(tr('Checking the key with TMDB…'));
+    var kt = keyText();
+    if (keyStatus === kt.checking) return;
+    if (!key) { setKeyStatus(kt.bad, true); return; }
+    setKeyStatus(kt.checking);
     var mine = ++keySeq;   // an answer for a sheet already closed is dropped
-    Data.checkKey(key, function (err) {
+    kt.check(key, function (err) {
       if (mine !== keySeq || st.zone !== Z.KEY) return;
-      if (err) { setKeyStatus(err.rejected ? tr('TMDB refused this key.') : trf("Couldn't reach TMDB: {error}", {error: err.message}), true); return; }
-      Prefs.set('tmdbKey', key);
+      if (err) { setKeyStatus(err.rejected ? kt.refused : kt.unreachable(err.message), true); return; }
+      Prefs.set(kt.pref, key);
       if (fieldOf('keypick')) fieldOf('keypick').value = '';
-      Data.keyChanged();
-      setKeyStatus(tr('Saved. The picks arrive in a moment.'));
+      kt.changed();
+      setKeyStatus(kt.saved);
     });
   }
 
   /** Back to config.properties' key (none in the releases): the picks go. */
   function removeKey() {
-    Prefs.set('tmdbKey', undefined);   // left out of the saved settings
+    var kt = keyText();
+    Prefs.set(kt.pref, undefined);   // left out of the saved settings
     closeKey();
-    Data.keyChanged();
+    kt.changed();
   }
 
-  /** Back on the TMDB key row of Home Settings. */
+  /** Back on the key's row of Home Settings. */
   function closeKey() {
     closeField('keypick');
     setClass($('keypick'), 'open', false);
@@ -1278,7 +1558,7 @@
     var f = fieldOf('keypick');
     if (f) f.value = '';
     openSettings();
-    for (var i = 0; i < rowsNow.length; i++) if (rowsNow[i].tmdb) st.row = i;
+    for (var i = 0; i < rowsNow.length; i++) if (rowsNow[i][keyKind]) st.row = i;
     updateFocus();
   }
 
@@ -1465,16 +1745,28 @@
 
   function pickTarget(p) {
     if (!p) return null;
-    var via = Prefs.openPicks() === 'nuvio' ? nuvio() : null;
+    // Nuvio's and Litefin's links take a TMDB id: TVmaze's picks (no TMDB key) open their streaming app.
+    var choice = p.source === 'tvmaze' ? 'apps' : Prefs.openPicks();
+    var via = choice === 'nuvio' ? nuvio() : choice === 'litefin' ? Data.litefin() : null;
     var app = via || Data.appFor(p.app);
     if (!app) return null;
+    return {app: app, params: via ? openerParams(choice, p) : null};
+  }
+
+  function openerParams(choice, p) {
+    if (choice === 'litefin') {
+      var params = {tmdbId: p.id, mediaType: p.kind === 'tv' ? 'tv' : 'movie', title: p.title};
+      if (p.jellyfinId) params.itemId = p.jellyfinId;
+      if (p.play) params.play = true;
+      return params;
+    }
     // Nuvio's own link for the title, as on Android (nuvio://tmdb/movie/603); webOS apps get links as contentTarget.
-    return {app: app, params: via ? {contentTarget: 'nuvio://tmdb/' + (p.kind === 'tv' ? 'series' : 'movie') + '/' + p.id} : null};
+    return {contentTarget: 'nuvio://tmdb/' + (p.kind === 'tv' ? 'series' : 'movie') + '/' + p.id};
   }
 
   /**
    * Opens a pick's target: in Nuvio as picked, else its app, on its title where this TV's app takes one and Watchmode
-   * knows it (watchmode_key; on Samsung, Prime Video: TV.takesTitle). LG opens the app as before.
+   * knows it (watchmode_key; TV.takesTitle: Prime Video on Samsung, Prime Video and Apple TV on LG).
    */
   function openTarget(p, target) {
     if (!target) return;
@@ -1502,6 +1794,13 @@
   function tvSettings() {
     TV.settings(function (ok) {
       if (!ok) toast(tr("Couldn't open TV Settings"));
+    });
+  }
+
+  function smartHub() {
+    lookingUp = '';
+    TV.smartHub(function (ok) {
+      if (!ok) toast(trf("Couldn't open {app}.", {app: I18N.name('Smart Hub')}));
     });
   }
 
@@ -1539,9 +1838,18 @@
     return 0;
   }
 
-  /** The input the first top button opens, picked in Home Settings > Live TV button: Live TV or an HDMI port. */
+  /** The Live TV button's choice as this TV can open it: Samsung TV Plus kept from a TV that had it counts as Live TV
+   *  here (the tip, the icon and the row's next step agree), and comes back with the app. */
+  function boxKey() {
+    var k = Prefs.boxInput();
+    return k === 'tvplus' && !TV.tvPlus() ? 'live' : k;
+  }
+
+  /** The input the first top button opens, picked in Home Settings > Live TV button: Live TV, an HDMI port or, on
+   *  Samsung, Samsung TV Plus (an app, not a source: nothing is tuned for it). */
   function boxTV() {
-    var want = Prefs.boxInput();
+    var want = boxKey();
+    if (want === 'tvplus') return {id: TV.tvPlus(), key: 'tvplus', label: 'Samsung TV Plus'};
     for (var i = 0; i < inputs.length; i++) if (inputs[i].key === want) return inputs[i];
     return liveTV();
   }
@@ -1623,7 +1931,7 @@
         break;
       case Z.CARDS:
         if (dx) st.card = Math.max(0, Math.min(cards.length - 1, st.card + dx));
-        else if (dy < 0) { st.zone = Z.TOP; st.top = st.tab; }
+        else if (dy < 0) { st.zone = Z.TOP; st.top = Data.hasKey() ? st.tab : 3; }   // TVmaze's picks have no tabs
         else if (shelf.length) { st.zone = Z.SHELF; st.shelf = nearest(tiles, centerX(cardNodes[st.card])); }
         break;
       case Z.TOP:
@@ -1644,11 +1952,11 @@
         if (g >= 0 && g < others.length && (dx === 0 || Math.floor(g / 5) === Math.floor(st.grid / 5))) st.grid = g;
         break;
       case Z.SETTINGS:
-        if (dy) st.row = Math.max(0, Math.min(rowsNow.length - 1, st.row + dy));
+        if (dy) { st.row = Math.max(0, Math.min(rowsNow.length - 1, st.row + dy)); accountStays(); }   // off the row: no sign-out pending
         else if (dx && rowsNow[st.row]) {
           var r = rowsNow[st.row];
           // A row that opens a list opens toward its chevron, which points left when mirrored.
-          if (r.value !== '›') { r.step(rtl && r.opens ? -dx : dx); if (st.zone === Z.SETTINGS) renderSettings(); }
+          if (r.value !== '›' && !r.okOnly) { r.step(rtl && r.opens ? -dx : dx); if (st.zone === Z.SETTINGS) renderSettings(); }
         }
         break;
       case Z.EDIT:
@@ -1682,6 +1990,7 @@
     if (st.zone === Z.CITY) { closeCities(false); return; }
     if (st.zone === Z.KEY) { if (keyAsking) askRemoveKey(false); else closeKey(); return; }
     if (st.zone === Z.ABOUT) { closeAbout(); return; }
+    if (st.zone === Z.SETTINGS && settingsPage === 'quotes') { closeQuotes(); return; }
     if (sheetOpen()) { closeSheets(); return; }
     if (st.zone === Z.DRAWER) { closeDrawer(); return; }
     if (st.zone !== Z.SHELF && shelf.length) { st.zone = Z.SHELF; updateFocus(); return; }
@@ -1702,7 +2011,7 @@
       else if (zone === Z.SHELF) st.shelf = index;
       else if (zone === Z.DRAWER) st.drawer = index;
       else if (zone === Z.APPS) st.grid = index;
-      else if (zone === Z.SETTINGS) st.row = index;
+      else if (zone === Z.SETTINGS) { if (st.row !== index) { st.row = index; accountStays(); } }
       else if (zone === Z.EDIT) st.edit = index;
       else if (zone === Z.LANG) st.lang = index;
       else if (zone === Z.CITY) st.city = index;
@@ -1753,6 +2062,9 @@
     if (v === 'auto') { var h = new Date().getHours(); return h >= 22 || h < 7 ? 2 : 0; }
     return v === 'low' ? 1 : v === 'medium' ? 2 : v === 'high' ? 3 : 0;
   }
+
+  /** Home Settings > Thick focus frame, as a class on the body (home.css). */
+  function applyFrame() { setClass(body, 'thick', Prefs.thickFocus()); }
 
   /** The panel's brightness is a private API: this is a black layer over the picture instead. */
   function applyDim() {
@@ -1950,6 +2262,7 @@
     renderQuotes();
     renderCards();
     renderPanels();
+    if (st.zone === Z.SETTINGS) syncSettingsRows();
     checkNight();
   });
 
@@ -1970,9 +2283,14 @@
   function reopened() {
     // LG: with handlesRelaunch the app has to come to the front itself, or opening it again while it runs shows nothing.
     if (window.PalmSystem && window.PalmSystem.activate) window.PalmSystem.activate();
+    TV.stopReturn();   // back in front: the service has nothing left to watch
     reset();
     loadApps(function () { renderShelf(); renderDrawer(); restInDrawer(); Data.refresh(); });
   }
+
+  // Trakt: each step of a sign-in shows in its row, and how it ended in a toast; signing in or out brings the picks again.
+  watchAccount(Trakt, Data.traktChanged);
+  watchAccount(Jellyfin, Data.jellyfinChanged);
 
   window.addEventListener('resize', fit);
   document.addEventListener('webOSRelaunch', reopened);   // LG: opened again while running
@@ -1998,7 +2316,11 @@
   fit();
   renderTop();
   applyDim();
+  applyFrame();
   tickClock();
+  // Until Inter is in, the small clock has the fallback font's width: measured again then (and on every minute anyway).
+  window.addEventListener('load', placeButtons);
+  try { document.fonts.ready.then(placeButtons); } catch (e) {}
   loadApps(function () {
     renderAll();
     restInDrawer();

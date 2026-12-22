@@ -65,7 +65,8 @@ def sign(profile):
 # because every TV that installs the package reads this, the feature on or off: with background-support the page keeps
 # running behind every app (Samsung's FAQ says to leave it on "disable"), and Tizen's own reference says a package
 # with required_version under 2.4 (ours is 2.3, for 2015 TVs) and a reload attribute fails to install. A 2023 TV on
-# Tizen 9 took it as it is here; no older one has tried.
+# Tizen 9, a 2020 one on Tizen 5.5 (#593) and a 2018 one on Tizen 4 as a first install (#527) took it as it is here;
+# no older one has updated to it.
 HOME_BUTTON = '''    <tizen:app-control>
         <tizen:src name="index.html" reload="disable"/>
         <tizen:operation name="http://tizen.org/appcontrol/operation/default"/>
@@ -73,8 +74,13 @@ HOME_BUTTON = '''    <tizen:app-control>
 '''
 
 
+# samsung_hbbtv=true: lets the page read the address of a broadcaster's HbbTV service from its app (web/tv.js, hbbtvLink).
+# A public privilege, but one more line in what every TV reads, so it isn't in the release until older TVs have taken it.
+APP_INFO = '    <tizen:privilege name="http://tizen.org/privilege/application.info"/>\n'
+
+
 def manifest_for(config):
-    """tizen/config.xml, with what samsung_home_button needs when the settings ask for it."""
+    """tizen/config.xml, with what samsung_home_button and samsung_hbbtv need when the settings ask for them."""
     with open(os.path.join(ROOT, 'tizen', 'config.xml'), encoding='utf-8') as f:
         manifest = f.read()
     if config.get('homeButton'):
@@ -82,6 +88,11 @@ def manifest_for(config):
         if manifest.count(profile) != 1 or manifest.count(off) != 1:
             sys.exit('tizen/config.xml changed: samsung_home_button no longer finds where its lines go (tizen/build.py).')
         manifest = manifest.replace(profile, HOME_BUTTON + profile).replace(off, 'background-support="enable"')
+    if config.get('hbbtv'):
+        launch = '    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>\n'
+        if manifest.count(launch) != 1:
+            sys.exit('tizen/config.xml changed: samsung_hbbtv no longer finds where its line goes (tizen/build.py).')
+        manifest = manifest.replace(launch, launch + APP_INFO)
     xml.dom.minidom.parseString(manifest.encode('utf-8'))   # a manifest that isn't XML only fails on the TV
     return manifest
 
@@ -108,6 +119,8 @@ def build(preview, config, profile):
                                            'signed with "%s"' % profile if profile else 'not signed'))
     if config.get('homeButton'):
         print('With samsung_home_button: the app keeps running behind the apps it opens (Home Settings > Home button).')
+    if config.get('hbbtv'):
+        print('With samsung_hbbtv: broadcasters\' apps (BBC iPlayer, Channel 4, SVT Play) open in the TV\'s HbbTV viewer.')
     if not config['tmdbKey']:
         print('No TMDB key built in: the picks come once one is typed on the TV (Home Settings > TMDB key).')
 

@@ -47,16 +47,32 @@ final class Backdrop {
     final Bitmap lightImage;            // by day: the background (the lightened frosted version, scaled up on screen)
     final int[] nightFrost, nightGlass; // at night: frosted (the bottom drawer's frosted glass) and glass, darkened
     final Bitmap nightImage;            // at night: the background (the darkened frosted version)
+    /**
+     * Background blur off (SHARP): the photo itself at the UI's size, in GPU memory (8 MB at 1080p), whitened or
+     * darkened as it's drawn (HomeView.drawSharp). null: the background is the soft one above. Your photo has it from
+     * the start; a pick's comes when it's the one behind the screen, and goes after (Recs.sharpReady).
+     */
+    volatile Bitmap sharp;
+    boolean sharpFailed;   // couldn't be made (out of memory, no file): the soft one stays
+    final boolean own;     // your photo: less veiled toward the right, where no text sits (OWN_DAY, OWN_NIGHT)
+
+    /** Prefs.blur()'s fourth value: no blur. */
+    static final int SHARP = 3;
+    /** How much of white (by day) and of near-black (at night) goes over the photo: behind text, and toward the right over your own. */
+    static final float DAY = 0.82f, NIGHT = 0.76f, OWN_DAY = 0.45f, OWN_NIGHT = 0.5f;
+    /** Your photo's veil is even up to the first of these parts of the width, and eases until the second. */
+    static final float EASE_FROM = 0.45f, EASE_TO = 0.7f;
 
     private Backdrop(Bitmap image, int[] frost, int[] glass, Bitmap wide, int[] light, int[] lightGlass,
                      int[] night, int[] nightGlass) {
-        this(image, frost, glass, wide, light, lightGlass, night, nightGlass, light, night, FW, FH);
+        this(image, frost, glass, wide, light, lightGlass, night, nightGlass, light, night, FW, FH, false);
     }
 
     /** `lightBg` and `nightBg` (bw × bh): the background itself, when it isn't the frosted version. */
     private Backdrop(Bitmap image, int[] frost, int[] glass, Bitmap wide, int[] light, int[] lightGlass,
-                     int[] night, int[] nightGlass, int[] lightBg, int[] nightBg, int bw, int bh) {
+                     int[] night, int[] nightGlass, int[] lightBg, int[] nightBg, int bw, int bh, boolean own) {
         this.image = image;
+        this.own = own;
         this.frost = frost;
         this.glass = glass;
         this.wide = wide;
@@ -69,16 +85,38 @@ final class Backdrop {
         nightImage = nightBg == null ? null : Bitmap.createBitmap(nightBg, bw, bh, Bitmap.Config.ARGB_8888);
     }
 
-    static Backdrop make(Bitmap src, boolean forLight) {
-        return make(src, forLight, false);
+    /**
+     * Radius of the frost's box blur for Prefs.blur(): low, medium (how it always was), high, and off (the drawer's
+     * glass is still frosted, as with low). A pick's background is the frost itself, whitened or darkened as before, so
+     * the text over it reads the same at every level.
+     */
+    private static final int[] BLUR_RADIUS = {1, 3, 6, 1};
+
+    /** A pick's photo; `blur` is Prefs.blur() (Recs reads it, and builds again when it changes). */
+    static Backdrop make(Bitmap src, boolean forLight, int blur) {
+        return make(src, forLight, false, blur);
     }
 
     /**
      * `own`: one of your photos (Photos). Its background is less blurred than a pick's; behind the clock, date and
      * weather it is whitened (darkened at night) as much as a pick's, so the text stays readable, then less toward the
-     * right, so it still reads as your photo. The glass and the drawer stay as they are.
+     * right, so it still reads as your photo. With `sharp` (Background blur off) it is the photo itself, under a veil
+     * of the same amounts; the setting's other values change only a pick's. The glass and the drawer stay as they are.
      */
-    static Backdrop make(Bitmap src, boolean forLight, boolean own) {
+    static Backdrop own(Bitmap src, boolean sharp) {
+        return make(src, true, true, sharp ? SHARP : 1);
+    }
+
+    /** The photo at the UI's size, cropped to 16:9, in GPU memory: a pick's background without blur. `src` is used up. */
+    static Bitmap sharp(Bitmap src) {
+        Bitmap crop = center(src, (float) W / H);
+        if (crop != src) src.recycle();
+        Bitmap out = Ui.downscale(crop, W, H);
+        if (out != crop) crop.recycle();
+        return gpu(out);
+    }
+
+    private static Backdrop make(Bitmap src, boolean forLight, boolean own, int blur) {
         // Cropped to 16:9 at the source's resolution first, then filtered down (no step over 2×).
         Bitmap crop = center(src, (float) W / H);
         if (crop != src) src.recycle();
@@ -95,17 +133,22 @@ final class Backdrop {
             // The wide card is far wider than the photo: its strip comes off the bottom (under the card's text), not
             // half off the top.
             Bitmap wide = card(out, WIDE_W, WIDE_H, 0);
-            int[] frost = reduce(out, FW, FH, 3, 3);
-            int[] light = whiten(frost.clone(), 0.82f);
+            int[] frost = reduce(out, FW, FH, BLUR_RADIUS[blur], 3);
+            int[] light = whiten(frost.clone(), DAY);
             int[] glass = reduce(out, GW, GH, 2, 2);
             int[] lightGlass = whiten(glass.clone(), 0.74f);
-            int[] night = darken(frost.clone(), 0.76f);
+            int[] night = darken(frost.clone(), NIGHT);
             int[] nightGlass = darken(glass, 0.56f);
+            if (own && blur == SHARP) {
+                Backdrop b = new Backdrop(null, frost, null, wide, light, lightGlass, night, nightGlass, null, null, 0, 0, true);
+                b.sharp = gpu(out);
+                return b;
+            }
             if (own) {
-                int[] sharp = reduce(out, GW, GH, 1, 1);
-                int[] lightBg = ramp(sharp.clone(), 0.82f, 0.45f, true), nightBg = ramp(sharp, 0.76f, 0.5f, false);
+                int[] soft = reduce(out, GW, GH, 1, 1);
+                int[] lightBg = ramp(soft.clone(), DAY, OWN_DAY, true), nightBg = ramp(soft, NIGHT, OWN_NIGHT, false);
                 out.recycle();
-                return new Backdrop(null, frost, null, wide, light, lightGlass, night, nightGlass, lightBg, nightBg, GW, GH);
+                return new Backdrop(null, frost, null, wide, light, lightGlass, night, nightGlass, lightBg, nightBg, GW, GH, true);
             }
             out.recycle();
             return new Backdrop(null, frost, null, wide, light, lightGlass, night, nightGlass);
@@ -257,17 +300,22 @@ final class Backdrop {
         return px;
     }
 
-    /** Whitens (or darkens) by `left` up to 45% of the width, easing to `right` by 70% (a GW × GH image). */
+    /** Whitens (or darkens) by `left` up to EASE_FROM of the width, easing to `right` by EASE_TO (a GW × GH image). */
     private static int[] ramp(int[] px, float left, float right, boolean light) {
         int[] col = new int[GH];
         for (int x = 0; x < GW; x++) {
-            float t = Math.max(0, Math.min(1, (x / (float) GW - 0.45f) / 0.25f));
-            float a = left + (right - left) * t * t * (3 - 2 * t);
+            float a = ease(x / (float) GW, left, right);
             for (int y = 0; y < GH; y++) col[y] = px[y * GW + x];
             if (light) whiten(col, a); else darken(col, a);
             for (int y = 0; y < GH; y++) px[y * GW + x] = col[y];
         }
         return px;
+    }
+
+    /** The veil's amount at `x` (0 to 1) of the width over your own photo. */
+    static float ease(float x, float left, float right) {
+        float t = Math.max(0, Math.min(1, (x - EASE_FROM) / (EASE_TO - EASE_FROM)));
+        return left + (right - left) * t * t * (3 - 2 * t);
     }
 
     private static int[] whiten(int[] px, float amount) {
