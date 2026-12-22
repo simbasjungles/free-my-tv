@@ -398,7 +398,22 @@ final class HomeApps {
     static Item powerOnItem(Context c) {
         String power = Prefs.powerOn();
         return power.equals("input") ? inputById(c, Prefs.powerOnInput())
-                : power.equals("last") ? inputById(c, Prefs.lastInput()) : liveButton(c);
+                : power.equals("last") ? lastInput(c) : liveButton(c);
+    }
+
+    /** Last input opened here, with settings from before this feature as a safe fallback. */
+    private static Item lastInput(Context c) {
+        if (Prefs.lastLiveTv()) {
+            if (liveTv(c) != null) return topButton(TOP_LIVE);
+        }
+        Item item = inputById(c, Prefs.lastInput());
+        if (item != null) return item;
+        item = inputById(c, Prefs.powerOnInput());
+        if (item != null) return item;
+        item = inputById(c, Prefs.liveButton());
+        if (item != null) return item;
+        for (Item it : allInputs(c)) if (it.inputId != null) return it;
+        return null;
     }
 
     static Item inputById(Context c, String id) {
@@ -1049,6 +1064,7 @@ final class HomeApps {
                 }
                 break;
             case LIVE_TV:
+                Prefs.setLastLiveTv();
                 if (cvteSwitch(a, it)) return true;
                 intent = liveTv(a);
                 // Yandex's live app refused: the plain channels request, which lets Android ask

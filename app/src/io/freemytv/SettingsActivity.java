@@ -1319,7 +1319,7 @@ public class SettingsActivity extends Activity {
             String power = Prefs.powerOn();
             v[POWER_ON_ROW] = power.equals("home") ? Ui.tr("power|Home screen") : power.equals("live") ? liveButtonValue()
                     : power.equals("input") ? powerOnValue() : power.equals("last")
-                    ? Ui.trf("Last input used: {name}", "name", powerOnValue()) : Ui.tr("TV's choice");
+                    ? Ui.trf("Last source used: {name}", "name", powerOnValue()) : Ui.tr("TV's choice");
             int delay = Prefs.powerOnDelay();
             v[POWER_ON_DELAY_ROW] = delay == 0 ? Ui.tr("Immediately") : Ui.trf("{n} seconds", "n", delay);
             v[LIVE_BUTTON_ROW] = liveButtonValue();
@@ -1386,7 +1386,14 @@ public class SettingsActivity extends Activity {
             String power = Prefs.powerOn();
             boolean live = Capabilities.missing(c, Capabilities.NEED_LIVE_BUTTON) == null || power.equals("live");
             if (live) choices.add(new String[] {"live", ""});
-            if (HomeApps.inputById(c, Prefs.lastInput()) != null) choices.add(new String[] {"last", ""});
+            boolean hasInput = HomeApps.liveTv(c) != null;
+            for (HomeApps.Item it : HomeApps.allInputs(c)) {
+                if (it.inputId != null) {
+                    hasInput = true;
+                    break;
+                }
+            }
+            if (hasInput) choices.add(new String[] {"last", ""});
             for (HomeApps.Item it : HomeApps.allInputs(c)) {
                 if (it.inputId == null || live && it.inputId.equals(Prefs.liveButton()) && !it.inputId.equals(Prefs.powerOnInput())) continue;
                 choices.add(new String[] {"input", it.inputId});

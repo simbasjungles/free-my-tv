@@ -420,8 +420,8 @@ final class Prefs {
      */
     static String powerOn() {
         String v = sp().getString("powerOn", "tv");
-        return v.equals("home") || v.equals("live") || v.equals("input") && !powerOnInput().isEmpty()
-                || v.equals("last") && !lastInput().isEmpty() ? v : "tv";
+        return v.equals("home") || v.equals("live") || v.equals("last")
+                || v.equals("input") && !powerOnInput().isEmpty() ? v : "tv";
     }
 
     /** At power-on opens something 10 s after the home screen comes up (HomeApps.powerOnItem). */
@@ -442,7 +442,17 @@ final class Prefs {
     /** The last HDMI input opened through Free My TV, or empty when none has been opened yet. */
     static String lastInput() { return sp().getString("lastInput", ""); }
 
-    static void setLastInput(String inputId) { put("lastInput", inputId); }
+    static boolean lastLiveTv() { return sp().getBoolean("lastLiveTv", false); }
+
+    static void setLastInput(String inputId) {
+        sp().edit().putString("lastInput", inputId).putBoolean("lastLiveTv", false).apply();
+        version++;
+    }
+
+    static void setLastLiveTv() {
+        sp().edit().putBoolean("lastLiveTv", true).apply();
+        version++;
+    }
 
     /** Delay before opening the selected input: 0 immediately, or 5/10 seconds. */
     static int powerOnDelay() {
