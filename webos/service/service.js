@@ -142,7 +142,9 @@ function connect(clientKey, permissions, on) {
  * Some TVs never send an update (webOS 7.6, tested in #432): until the first one comes it also asks every 2 s.
  */
 var FRONT = 'com.webos.applicationManager/getForegroundAppInfo', RUNNING = 'READ_RUNNING_APPS';
-var TV_HOME = 'com.webos.app.home', SELF = String(require('./package.json').name).replace(/\.service$/, '');
+var SERVICE_ID = String(require('./package.json').name), SELF = SERVICE_ID.replace(/\.service$/, '');
+var TV_HOME = 'com.webos.app.home', HOME_ACTIVITY = SELF + '.home';
+var UPDATES = 'updates', QUESTION = 'question';
 var ASK_MS = 2000;
 var APP_OPENS_MS = 15000;
 var SETTLE_MS = 3000;
@@ -157,7 +159,7 @@ var tvSendsUpdates = false;
 /** {ask, clientKey}: may it read the app in front? {appId, clientKey}: watches that app. {}: stops. */
 service.register('returnWatch', function (message) {
   var p = message.payload || {};
-  stopWatch();
+  if (watch && watch.app) stopWatch();
   if (p.ask) {
     // The key was given for the app list. A TV that holds it to that says no by itself, at once and with nothing on
     // screen: asked again without the key, it asks the person. A "no" that took longer was the person's, and stands.
@@ -171,13 +173,31 @@ service.register('returnWatch', function (message) {
     })(p.clientKey);
     return;
   }
-  if (p.appId && p.clientKey) startWatch(p.clientKey, p.appId);
+  if (!watch && p.appId && p.clientKey) startWatch(p.clientKey, p.appId);
   message.respond({returnValue: true});
+});
+
+/** {on: true, clientKey}: the Home button, a watch for every app and across power-off. {hold}: leaves the TV's home until an app opens. */
+service.register('returnHome', function (message) {
+  var p = message.payload || {};
+  if (message.activity) service.activityManager.complete(message.activity, {restart: true}, function () {});
+  if (p.on !== true) {
+    if (watch && !watch.app) stopWatch();
+    service.call('luna://com.webos.service.activitymanager/cancel', {activityName: HOME_ACTIVITY}, function () {});
+    message.respond({returnValue: true});
+    return;
+  }
+
+  if (watch && watch.app) stopWatch();
+  if (!watch) startWatch(p.clientKey, null);
+  if (p.hold) watch.held = true;
+  if (watch.ready) message.respond({returnValue: true, clientKey: watch.key});
+  else watch.waiting.push(message);
 });
 
 function startWatch(clientKey, app) {
   var w = watch = {key: clientKey, app: app, startedAt: Date.now(), seen: false, front: null, ready: false, tries: 0, link: null,
-    asking: true, askTimer: null, openedAt: 0, opens: [], keepAlive: null};
+    asking: true, askTimer: null, waiting: [], held: false, openedAt: 0, opens: [], keepAlive: null};
   service.activityManager.create(SELF + '.watch', function (activity) {
     if (watch === w) w.keepAlive = activity;
     else service.activityManager.complete(activity, function () {});
@@ -187,42 +207,71 @@ function startWatch(clientKey, app) {
 }
 
 function connectWatch(w) {
-  var subscription = 'updates', question = 'ask', subscribed = false;
+  var subscribed = false;
   w.asking = true;
   w.link = connect(w.key, ['READ_INSTALLED_APPS', RUNNING], {
     registered: function (key) {
       w.key = key;
-      w.link.send({type: 'subscribe', id: subscription, uri: 'ssap://' + FRONT});
+      w.link.send({type: 'subscribe', id: UPDATES, uri: 'ssap://' + FRONT});
     },
     message: function (m) {
       var app = m.payload && m.payload.appId;
-      if (m.id === question) {
+      if (m.id === QUESTION) {
         w.asking = false;
         if (typeof app === 'string' && app !== w.front) onForeground(w, app);
         return;
       }
-      if (m.id !== subscription) return;
-      if (m.type === 'error') { stopWatch(); return; }
+      if (m.id !== UPDATES) return;
+      if (m.type === 'error') { giveUp(w, {returnValue: true, refused: true}); return; }
       if (subscribed && app !== w.front) stopAsking(w);
       subscribed = true;
-      w.ready = true;
+      if (!w.ready) onReady(w);
       w.asking = false;
       if (typeof app === 'string') onForeground(w, app);
     },
-    refused: stopWatch,
+    refused: function () { giveUp(w, {returnValue: true, refused: true}); },
     closed: function () {
       if (watch !== w) return;
-      if (!w.ready && ++w.tries >= CONNECT_TRIES) { stopWatch(); return; }
+      if (!w.ready && ++w.tries >= CONNECT_TRIES) {
+        giveUp(w, {returnValue: false, errorText: 'No answer from the remote control API'});
+        return;
+      }
       setTimeout(function () { if (watch === w) connectWatch(w); }, RECONNECT_MS);
     }
   });
+}
+
+function onReady(w) {
+  w.ready = true;
+  if (!w.app) keepAtPowerOn(w.key);
+  answerWaiting(w, {returnValue: true, clientKey: w.key});
+}
+
+function keepAtPowerOn(clientKey) {
+  service.call('luna://com.webos.service.activitymanager/create', {
+    activity: {name: HOME_ACTIVITY, description: 'Free My TV: Home button', type: {persist: true, background: true},
+      schedule: {interval: '5m'},
+      callback: {method: 'luna://' + SERVICE_ID + '/returnHome', params: {on: true, clientKey: clientKey}}},
+    start: true, replace: true
+  }, function () {});
+}
+
+function giveUp(w, answer) {
+  answerWaiting(w, answer);
+  stopWatch();
+}
+
+function answerWaiting(w, answer) {
+  var waiting = w.waiting;
+  w.waiting = [];
+  for (var i = 0; i < waiting.length; i++) waiting[i].respond(answer);
 }
 
 function askFront(w) {
   if (w.asking) return;
 
   w.asking = true;
-  w.link.send({type: 'request', id: 'ask', uri: 'ssap://' + FRONT});
+  w.link.send({type: 'request', id: QUESTION, uri: 'ssap://' + FRONT});
 }
 
 function stopAsking(w) {
@@ -232,7 +281,7 @@ function stopAsking(w) {
 
 function onForeground(w, app) {
   w.front = app;
-  if (isOver(w, app)) { stopWatch(); return; }
+  if (w.app && isOver(w, app)) { stopWatch(); return; }
   if (!shouldOpen(w, app)) return;
 
   w.seen = true;
@@ -254,10 +303,13 @@ function isOver(w, app) {
 function shouldOpen(w, app) {
   if (app !== TV_HOME && app !== '') {
     w.openedAt = 0;
-    if (app !== SELF) w.opens = [];
+    if (app !== SELF) {
+      w.held = false;
+      w.opens = [];
+    }
     return false;
   }
-  if (app === '' && !w.seen) return false;
+  if (w.held || (app === '' && w.app && !w.seen)) return false;
 
   var now = Date.now();
   if (now - w.openedAt < SETTLE_MS) return false;

@@ -1,7 +1,7 @@
 /*
- * The drawer's Smart Hub button (samsung_hub_shortcut, web/tv.js): only on Samsung and only in a build that asks for
- * it; it opens Samsung's home, says when the TV refuses, and is never watched by the Home button's watchBack (Free My
- * TV would come back over what the person opens from Smart Hub). Run by tools/test-web.sh.
+ * The drawer's Smart Hub button (samsung_hub_shortcut, web/tv.js): on Samsung only in a build that asks for it (LG's
+ * is in WebosHomeButtonTest); it opens Samsung's home, says when the TV refuses, and is never watched by the Home
+ * button's watchBack (Free My TV would come back over what the person opens from Smart Hub). Run by tools/test-web.sh.
  */
 'use strict';
 var fs = require('fs'), path = require('path'), vm = require('vm');
@@ -44,7 +44,6 @@ expect(tv('samsung', {}).TV.canOpenHub, false, 'the release has no Smart Hub but
 expect(tv('samsung', {smartHub: false}).TV.canOpenHub, false, 'samsung_hub_shortcut=false');
 expect(tv('samsung', {smartHub: 'true'}).TV.canOpenHub, false, 'only the build\'s own true');
 expect(tv('samsung', {smartHub: true}).TV.canOpenHub, true, 'samsung_hub_shortcut=true on Samsung');
-expect(tv('lg', {smartHub: true}).TV.canOpenHub, false, 'not on LG');
 expect(tv('browser', {smartHub: true}).TV.canOpenHub, false, 'not in the preview');
 
 var t = tv('samsung', {smartHub: true}), answer = null;
@@ -64,11 +63,6 @@ t.TV.launch('org.tizen.netflix-app', null, function () {});
 expect(t.timers, 1, 'the Home button watches an app opened from here');
 t.TV.smartHub(function () {});
 expect(t.timers, 0, 'Smart Hub ends that watch and starts none');
-
-t = tv('lg', {smartHub: true});
-answer = null;
-t.TV.smartHub(function (ok) { answer = ok; });
-expect(answer, false, 'nothing to open on LG');
 
 if (failures) process.exit(1);
 console.log('WebHubTest: all checks passed.');

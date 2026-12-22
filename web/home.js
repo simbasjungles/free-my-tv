@@ -769,7 +769,10 @@
     if (TV.canOpenSettings) drawerItems.push({label: tr('TV Settings'), symbol: 'tv_settings', run: tvSettings});
     // samsung_hub_shortcut: where another tool made Free My TV the TV's Home app, the Home key no longer opens Smart
     // Hub, so the drawer keeps a way to it. A product name: not translated.
-    if (TV.canOpenHub) drawerItems.push({label: 'Smart Hub', symbol: 'home', run: smartHub});
+    if (TV.canOpenHub && TV.name === 'tizen') drawerItems.push({label: 'Smart Hub', symbol: 'home', run: smartHub});
+    if (TV.canOpenHub && TV.name === 'webos' && Prefs.homeReturns()) {
+      drawerItems.push({label: tr('home|TV home screen'), symbol: 'home', run: smartHub});
+    }
     var n = drawerItems.length, gap = 18, groupGap = 56, groups = drawerInputs > 0 && drawerInputs < n ? 2 : 1;
     var tw = Math.min(230, (1760 - Math.max(0, n - groups) * gap - (groups - 1) * groupGap) / Math.max(1, n));
     var xPos = 80;
@@ -1110,11 +1113,18 @@
     rows.push({label: tr('Inputs'), value: '›', inputs: true, step: function (d) { if (d >= 0) openInputsEdit(); }});
     if (TV.canReturnHome) {
       rows.push({label: tr('Home button'), value: Prefs.homeReturns() ? 'Free My TV' : tr('home|TV home screen'),
-        step: function () { Prefs.set('homeReturns', !Prefs.homeReturns()); TV.returnHome(Prefs.homeReturns()); }});
+        step: function () {
+          Prefs.set('homeReturns', !Prefs.homeReturns());
+          TV.returnHome(Prefs.homeReturns(), function (on) {
+            if (on !== Prefs.homeReturns()) Prefs.set('homeReturns', on);
+            renderDrawer();
+            if (st.zone === Z.SETTINGS) renderSettings();
+          });
+        }});
     }
     rows.push({label: tr('Shelf'), value: '›', shelf: true, step: function (d) { if (d >= 0) openShelfEdit(); }});
     // LG only: its own home screen is what shows when an app opened from here is closed; the service brings us back.
-    if (TV.canComeBack()) rows.push({label: tr('Return to Free My TV'), toggle: Prefs.returnApp(), step: stepReturn});
+    if (TV.canComeBack() && !(TV.canReturnHome && Prefs.homeReturns())) rows.push({label: tr('Return to Free My TV'), toggle: Prefs.returnApp(), step: stepReturn});
     rows.push({label: tr('About this TV'), value: '›', about: true, step: function (d) { if (d >= 0) openAbout(); }});
     if (TV.canOpenSettings) rows.push({label: tr('TV Settings'), value: '›', step: function (d) { if (d >= 0) tvSettings(); }});
     rows = rows.filter(function (r) { return !!r; });   // rows a TV or a build doesn't have (Trakt)
@@ -1805,7 +1815,7 @@
   function smartHub() {
     lookingUp = '';
     TV.smartHub(function (ok) {
-      if (!ok) toast(trf("Couldn't open {app}.", {app: I18N.name('Smart Hub')}));
+      if (!ok) toast(trf("Couldn't open {app}.", {app: TV.name === 'webos' ? tr('home|TV home screen') : I18N.name('Smart Hub')}));
     });
   }
 

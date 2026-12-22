@@ -28,6 +28,7 @@ var tests = [
     steps(tv, [open(tv, 'netflix'), 'netflix', MINUTE], function () {
       expect([tv.launched, tv.alive()], [[], 1], 'while the app is in front: nothing opens, the service stays up');
       expect(tv.permissions, ['READ_INSTALLED_APPS', 'READ_RUNNING_APPS'], 'the watch asks to read the app in front');
+      expect(tv.luna, [], 'nothing stays behind for the next power-on');
       steps(tv, [LG_HOME], function () {
         expect(tv.launched, [SELF], 'the app closed: Free My TV opens');
         steps(tv, [SELF], function () {
@@ -186,6 +187,7 @@ var tests = [
   }
 ];
 
+process.exitCode = 1;
 (function run(i) {
   if (i < tests.length) { tests[i](function () { run(i + 1); }); return; }
   if (failures) process.exit(1);

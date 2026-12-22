@@ -79,7 +79,7 @@ var TV = (function () {
 
   /** Apps only: the inputs, Live TV and the TV's own screens are no app to come back from. */
   function armReturn(id) {
-    if (!/^com\.(webos|palm)\./.test(id) && ssapKey() && Prefs.returnApp()) returnWatch({appId: id, clientKey: ssapKey()});
+    if (!back.on && !/^com\.(webos|palm)\./.test(id) && ssapKey() && Prefs.returnApp()) returnWatch({appId: id, clientKey: ssapKey()});
   }
 
   // LG's own screensaver asks every subscribed app first. While Free My TV is on screen and its own screensaver will
@@ -109,7 +109,7 @@ var TV = (function () {
   // (file://<app id>-webos), which the API refuses with 1008 "invalid origin": there our JS service (webos/service)
   // makes the call. So it does where port 3000 resets plain connections (the socket fails before it opens, #355):
   // the API is on 3001 over TLS there, with the TV's own certificate, which a page can't accept and the service can.
-  var SSAP_KEY = 'fmtv.ssapKey', SSAP_REFUSED = 'fmtv.ssapRefused';
+  var SSAP_KEY = 'fmtv.ssapKey', SSAP_REFUSED = 'fmtv.ssapRefused', HOME_KEY = 'fmtv.homeKey';
 
   /** One call to the remote control API; done(result) with null on failure. */
   function ssap(uri, done) {
@@ -745,7 +745,7 @@ var TV = (function () {
    */
   var back = {timer: null, ids: [], seen: false, away: false, asks: 0, waits: 0, gone: 0, asking: false, on: false};
   // Only a build made with samsung_home_button=true has the manifest for it (tizen/build.py); not Tizen 2.
-  var canReturn = samsung && !tizen2 && (window.CONFIG || {}).homeButton === true;
+  var canReturn = webos || (samsung && !tizen2 && (window.CONFIG || {}).homeButton === true);
 
   // The server answers by an app's Smart Hub number (YouTube's 111299001912), which the app's own APIs never tell. By its
   // Tizen id it answers too, but for some apps (YouTube, which runs as com.samsung.tv.cobalt-yt) it says "not visible"
@@ -789,6 +789,25 @@ var TV = (function () {
       x.send();
     }
     next();
+  }
+
+  var LG_HOME = 'com.webos.app.home';
+
+  function lgReturnHome(on, extra, done) {
+    var params = {on: on};
+    if (on) {
+      var key = null;
+      try { key = localStorage.getItem(HOME_KEY); } catch (e) {}
+      if (key) params.clientKey = key;
+      if (extra.hold) params.hold = true;
+    }
+    luna('luna://' + self + '.service/returnHome', params, function (res) {
+      try {
+        if (res && res.clientKey) localStorage.setItem(HOME_KEY, res.clientKey);
+        if (res && res.refused) localStorage.removeItem(HOME_KEY);
+      } catch (e) {}
+      if (done) done(on && !!res && !res.refused);
+    });
   }
 
   /** Brings Free My TV to the front. As an app control (the manifest's reload="disable"), the page isn't loaded again. */
@@ -909,16 +928,27 @@ var TV = (function () {
     canComeBack: function () { return !!ssapKey(); },
     askReturn: askReturn,
     stopReturn: stopReturn,
-    returnHome: function (on) { back.on = canReturn && !!on; if (!back.on) stopWatch(); },
+    returnHome: function (on, done) {
+      var was = back.on;
+      back.on = canReturn && !!on;
+      if (webos && (back.on || was)) { lgReturnHome(back.on, {}, done); return; }
+      if (!back.on) stopWatch();
+      if (done) done(back.on);
+    },
 
-    /** Samsung, a build made with samsung_hub_shortcut=true: the drawer has a Smart Hub button. */
-    canOpenHub: samsung && (window.CONFIG || {}).smartHub === true,
-    /** Opens Samsung's own home screen; done(ok). Never watched for the Home button (watchBack): Free My TV would come
-     *  back over whatever the person opens from Smart Hub. */
+    /** Samsung, a build made with samsung_hub_shortcut=true, and LG: the drawer has a button for the TV's own home. */
+    canOpenHub: webos || (samsung && (window.CONFIG || {}).smartHub === true),
+    /** Opens the TV's own home screen; done(ok). Never watched for the Home button (watchBack): Free My TV would come
+     *  back over whatever the person opens from there. */
     smartHub: function (done) {
       stopWatch();
-      if (samsung) samsungLaunch(SAMSUNG_HUB, done);
-      else if (done) done(false);
+      if (samsung) { samsungLaunch(SAMSUNG_HUB, done); return; }
+      if (!webos) { if (done) done(false); return; }
+      function open() {
+        luna('luna://com.webos.applicationManager/launch', {id: LG_HOME}, function (res) { if (done) done(!!res); });
+      }
+      if (back.on) lgReturnHome(true, {hold: true}, open);
+      else open();
     },
 
     /** Installed apps, as the TV's launcher lists them: [{id, title, icon, color}]. */
