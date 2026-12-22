@@ -409,6 +409,39 @@ var TV = (function () {
     }
   }
 
+  /*
+   * Broadcasters' apps that are only a doorway to their HbbTV service (BBC iPlayer, Channel 4, SVT Play): started by id
+   * they show a loading wheel or land on Smart Hub. Their package names the service's address, and Samsung's own home
+   * screen hands that to the TV's HbbTV viewer instead (#469, found by Vetro, tried on a 2025 QE55S95F). Only the address
+   * goes along. Reading it needs the application.info privilege, so only a build made with samsung_hbbtv=true does it
+   * (tizen/build.py).
+   */
+  var HBBTV_LINK = 'http://samsung.com/tv/metadata/hbbtv.link', HBBTV_VIEWER = 'org.tizen.hbbtv';
+
+  /** The HbbTV address this app's package names, else ''. */
+  function hbbtvLink(id) {
+    if ((window.CONFIG || {}).hbbtv !== true) return '';
+    try {
+      var data = window.tizen.application.getAppMetaData(id) || [];
+      for (var i = 0; i < data.length; i++) {
+        if (data[i].key === HBBTV_LINK && /^https?:\/\/[^\s\/]+\S*$/i.test(data[i].value)) return data[i].value;
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  /** Opens that address in the TV's HbbTV viewer, or the app itself where the viewer won't; done(ok, the app now in front). */
+  function samsungHbbtv(id, link, done) {
+    function plain() { samsungLaunch(id, function (ok) { done(ok, id); }); }
+    try {
+      var control = new window.tizen.ApplicationControl('http://tizen.org/appcontrol/operation/default', null, null, null,
+          [new window.tizen.ApplicationControlData('hbbtv', [link])]);
+      window.tizen.application.launchAppControl(control, HBBTV_VIEWER, function () { done(true, HBBTV_VIEWER); }, plain);
+    } catch (e) {
+      plain();
+    }
+  }
+
   // Samsung TV Plus, as an app: on a 2023 QN55Q60C (Tizen 9.0) only this one opens it from another app. Its
   // deeplinker (com.samsung.tv.tvPlusDeeplinker, what Smart Hub starts) answers launch with success and shows nothing,
   // and com.samsung.tv.tvplus refuses to launch.
@@ -921,8 +954,10 @@ var TV = (function () {
         stopWatch();
         if (id.indexOf('source:') === 0) samsungSource(id, done);
         else {
-          var opened = function (ok) { if (ok) watchBack(id); if (done) done(ok); };
-          if (params && params.link) samsungDeepLink(id, params.service, params.link, opened);
+          var opened = function (ok, front) { if (ok) watchBack(front || id); if (done) done(ok); };
+          var title = params && params.link && titleTarget(params.service, params.link), hbbtv = title ? '' : hbbtvLink(id);
+          if (title) samsungDeepLink(id, params.service, params.link, opened);
+          else if (hbbtv) samsungHbbtv(id, hbbtv, opened);
           else samsungLaunch(id, opened);
         }
         return;

@@ -78,6 +78,9 @@ def read_config(path):
         # Samsung: Home pressed in an app opened from here brings Free My TV back. It changes the package's manifest
         # (tizen/build.py), so only a build that asks for it carries it; the release doesn't.
         'homeButton': values.get('samsung_home_button', 'false').lower() == 'true',
+        # Samsung: apps that only point to a broadcaster's HbbTV service (BBC iPlayer, Channel 4, SVT Play) open in the
+        # TV's HbbTV viewer. It adds a privilege to the package's manifest (tizen/build.py), so the release doesn't have it.
+        'hbbtv': values.get('samsung_hbbtv', 'false').lower() == 'true',
         # Samsung: a Smart Hub button in the drawer, for TVs where Free My TV was made the Home app and the Home key
         # therefore no longer opens Smart Hub.
         'smartHub': values.get('samsung_hub_shortcut', 'false').lower() == 'true',
