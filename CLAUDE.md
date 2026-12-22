@@ -860,6 +860,10 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `CableInputService/HW0`, `TunerInputService/HW0`, in no fixed order), or two of one name (a Cecotec on a Vestel base,
   Android TV 14: `TunerInputService/HW0` antenna, `/HW1` analog, HW1 listed first, #312): Live TV tunes the digital
   antenna's (`HomeApps.tunerRank`: by name, then the lowest HW number), then cable's, then analog's.
+- Xiaomi's MediaTek TV Center (`com.mediatek.wwtv.tvcenter` with Xiaomi's `com.mitv.livetv.nav.TurnkeyUiMainActivity`;
+  MiTV-MOOQ1, Android TV 10 tested) can't read the passthrough URI on a tuner (`doConvertUriToMtkTvChannelInfo(invalid
+  uri)`) and falls back to the last source, HDMI 1 ("No signal"): Live TV sends it the tuner's channel list
+  (`buildChannelsUriForInput`), which tunes the antenna.
 - Sony BRAVIA (`BRAVIA_ATV2_EU`, Android TV 9 tested) lists `DvbOpv1`, the CI+ operator input (hidden and empty there),
   first among its tuners and at the satellite inputs' rank, so Live TV opened an empty channel list for satellite and
   antenna viewers alike (#340). On Sony, Live TV opens Sony's TV app (`com.sony.dtv.tvx`) the way its tile does, and
