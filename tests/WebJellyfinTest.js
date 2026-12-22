@@ -121,6 +121,9 @@ function library(items) {
     ['https://jf.example.com/jellyfin', 'https://jf.example.com/jellyfin', 'https anywhere, with a base path'],
     ['http://jf.example.com', '', 'plain http off the home network'],
     ['http://172.32.0.1', '', 'plain http just past 172.16/12'],
+    ['192.168.1.20:80960', '', 'a port past 65535'],
+    ['192.168.1.256', '', 'a number past 255 in the address'],
+    ['192.168.1', '', 'three numbers'],
     ['http://8.8.8.8:8096', '', 'plain http to a public address'],
     ['ftp://192.168.1.20', '', 'not http'],
     ['not a server', '', 'words']
@@ -242,6 +245,25 @@ function library(items) {
   expect(page({}, store, function () { return null; }).Jellyfin.signedIn(), false, 'a token for another address is no sign-in');
 })();
 
+// Another server typed while a code shows: that code goes, and OK asks the new server for one.
+(function () {
+  var other = 'http://192.168.1.30:8096';
+  var p = page({}, {'fmtv.prefs': JSON.stringify({jellyfinServer: SERVER})}, function (r) {
+    if (/\/QuickConnect\/Enabled$/.test(r.url)) return {status: 200, json: true};
+    if (/\/QuickConnect\/Initiate$/.test(r.url)) return {status: 200, json: {Secret: 'S', Code: r.url.indexOf(other) === 0 ? '222222' : '111111'}};
+    return {status: 200, json: {Authenticated: false}};
+  });
+  p.Jellyfin.signIn();
+  p.advance(100);
+  expect(p.Jellyfin.code, '111111', 'the first server\'s code');
+  p.Prefs.set('jellyfinServer', other);
+  p.advance(5000);
+  expect([p.Jellyfin.busy(), p.Jellyfin.code], [false, ''], 'another server: the old code goes');
+  p.Jellyfin.signIn();
+  p.advance(100);
+  expect(p.Jellyfin.code, '222222', 'another server: its own code');
+})();
+
 // MARK: - The picks
 
 function picksPage(options) {
@@ -291,6 +313,37 @@ var WORLD = {
   var items = p.to(SERVER + '/Items?')[0];
   expect([/[?&]userId=U1(&|$)/.test(items.url), /Token="TOKEN"$/.test(items.headers.authorization)], [true, true], 'the library is read as the signed-in user');
   expect(/IncludeItemTypes=Movie%2CSeries|IncludeItemTypes=Movie,Series/.test(items.url), true, 'movies and shows only');
+})();
+
+// A big library comes in pages; one that fails leaves the newest, and a first one that fails leaves the picks from before.
+(function () {
+  var movies = [];
+  for (var i = 0; i < 1100; i++) movies.push(['movie', 1000 + i, 'm' + i]);
+  var hot = [];
+  for (var h = 1; h <= 30; h++) { hot.push(h); movies[1050 + h] = ['movie', h, 'last' + h]; }   // the week's, all on the last page
+  function paged(failAt) {
+    return function (r) {
+      var from = +/StartIndex=(\d+)/.exec(r.url)[1], many = +/Limit=(\d+)/.exec(r.url)[1];
+      return from === failAt ? null : library(movies.slice(from, from + many));
+    };
+  }
+  var p = picksPage({trending: hot, server: paged(-1)});
+  var shown = p.load();
+  expect(p.to(SERVER + '/Items?').length, 3, 'a big library: three pages');
+  expect([shown.length, shown.every(function (x) { return x.jellyfinId === 'last' + x.id; })], [6, true], 'a big library: its last page counts');
+  p = picksPage({trending: [2], onNetflix: [2], server: paged(500)});
+  expect(p.load().length > 0, true, 'the second page fails: the newest are enough');
+
+  p = picksPage({trending: [1, 2], onNetflix: [1, 2], server: function () { return null; }, prefs: {openPicks: 'apps'}});
+  var before = keys(p.load());
+  expect(before.length > 0, true, 'streaming apps first');
+  p.Prefs.set('openPicks', 'litefin');
+  p.Data.jellyfinChanged();
+  p.advance(60000);
+  expect(keys(p.Data.showcase()), before, 'the server\'s first list fails: the picks from before stay');
+  p.state.server = function () { return library([['movie', 2, 'm2']]); };
+  p.advance(11 * 60000);
+  expect(keys(p.load()), ['movie:2'], 'the server answers later: its own');
 })();
 
 (function () {

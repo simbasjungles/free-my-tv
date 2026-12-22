@@ -147,10 +147,12 @@ final class PhotoPage {
             return;
         }
         if (closed) {
+            skip(in, length, deadline);
             respond(out, "410 Gone", "text/plain; charset=utf-8", new byte[0]);
             return;
         }
         if (Photos.count(app) + waiting() >= Photos.MAX) {   // also those sent that aren't imported yet
+            skip(in, length, deadline);
             respond(out, "409 Conflict", "text/plain; charset=utf-8", new byte[0]);
             return;
         }
@@ -160,6 +162,7 @@ final class PhotoPage {
         // Hidden while it's written (an import meanwhile leaves it alone), named once all of it came.
         File part = new File(inbox, "." + name + ".part");
         boolean whole = false;
+        int unread = 0;
         try (OutputStream os = new FileOutputStream(part)) {
             byte[] buf = new byte[64 * 1024];
             int left = length, seen = 0;
@@ -169,7 +172,10 @@ final class PhotoPage {
                 // The page sends JPEG only: FF D8 first (checked byte by byte: a read may bring just one)
                 boolean jpeg = true;
                 for (int i = 0; i < got && seen < 2; i++, seen++) jpeg &= (buf[i] & 0xFF) == (seen == 0 ? 0xFF : 0xD8);
-                if (!jpeg) break;
+                if (!jpeg) {
+                    unread = left - got;
+                    break;
+                }
                 os.write(buf, 0, got);
                 left -= got;
             }
@@ -178,6 +184,7 @@ final class PhotoPage {
             if (!whole) part.delete();
         }
         if (!whole) {
+            skip(in, unread, deadline);
             respond(out, "415 Unsupported Media Type", "text/plain; charset=utf-8", new byte[0]);
             return;
         }
@@ -187,6 +194,16 @@ final class PhotoPage {
         }
         respond(out, "200 OK", "text/plain; charset=utf-8", "ok".getBytes(StandardCharsets.US_ASCII));
         listener.received();
+    }
+
+    /** Reads the rest of a photo that isn't kept: closed with it unread, the phone sees a lost connection, not the answer. */
+    private static void skip(InputStream in, int left, long deadline) throws IOException {
+        byte[] buf = new byte[64 * 1024];
+        while (left > 0 && System.nanoTime() < deadline) {
+            int got = in.read(buf, 0, Math.min(buf.length, left));
+            if (got < 0) return;
+            left -= got;
+        }
     }
 
     private static String readHead(InputStream in, long deadline) throws IOException {

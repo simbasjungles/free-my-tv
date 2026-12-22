@@ -629,7 +629,13 @@ final class Recs {
      * last ones keep theirs (the one on screen and the one fading out: 8 MB each at 1080p), never every card's.
      */
     boolean sharpReady(Pick p, Backdrop b) {
-        if (blur != Backdrop.SHARP || !light || b.sharp != null || b.sharpFailed) return true;
+        if (blur != Backdrop.SHARP || !light || b.sharpFailed) return true;
+        if (b.sharp != null) {
+            synchronized (sharpened) {   // behind the screen again: the other one goes first
+                if (sharpened.peekLast() != b && sharpened.remove(b)) sharpened.add(b);
+            }
+            return true;
+        }
         synchronized (sharpened) {
             if (sharpWant == b) return false;
             sharpWant = b;

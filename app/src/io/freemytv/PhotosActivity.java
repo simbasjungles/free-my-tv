@@ -561,7 +561,7 @@ public class PhotosActivity extends Activity {
                             // Imported now (the home screen would on its next resume): the grid shows it at once
                             Photos.importInbox(ctx(), () -> {
                                 if (released) return;
-                                reload();
+                                if (moveFrom == null) reload();   // else once the photo being moved is dropped
                                 invalidate();
                             });
                             if (released) return;
@@ -783,9 +783,9 @@ public class PhotosActivity extends Activity {
                 closePhone();
             } else if (moveFrom != null) {
                 File moving = photos.get(focus);
-                photos = moveFrom;
-                focus = photos.indexOf(moving);
                 moveFrom = null;
+                reload();
+                focus = Math.max(0, photos.indexOf(moving));
                 follow();
             } else if (menuOpen) {
                 menuOpen = false;
@@ -936,6 +936,7 @@ public class PhotosActivity extends Activity {
                     if (!ok) return false;
                     moveFrom = null;
                     Photos.setOrder(ctx(), photos);
+                    reload();   // with what a phone sent meanwhile
                     return true;
             }
             moveTo(to);

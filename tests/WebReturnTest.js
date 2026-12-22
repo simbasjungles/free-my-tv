@@ -39,8 +39,11 @@ function start(tv) {
         var m = JSON.parse(text.toString());
         if (m.type === 'register') {
           tv.permissions = m.payload.manifest.permissions;
-          if (tv.refuse) say({type: 'error', id: 'register', error: '403'});
+          tv.keys = (tv.keys || []).concat(m.payload['client-key'] || '');
+          if (tv.refuse || (tv.strict && m.payload['client-key'])) say({type: 'error', id: 'register', error: '403'});
           else say({type: 'registered', id: 'register', payload: {'client-key': 'tv-key'}});
+        } else if (tv.broken) {
+          say({type: 'error', id: m.id, error: '500'});
         } else if (!tv.silent) {
           tv.uri = m.uri;
           say({type: 'response', id: m.id, payload: {returnValue: true, appId: tv.front}});
@@ -159,6 +162,19 @@ var tests = [
         next();
       });
     });
+  },
+  function (next) {
+    // The key everyone has was given for the app list alone: a TV that holds it to that is asked again, without it.
+    var tv = start({front: 'io.freemytv', strict: true});
+    tv.ask({ask: true, clientKey: 'old-key'}, function (answer) {
+      expect([answer, tv.keys], [{returnValue: true, clientKey: 'tv-key'}, ['old-key', '']], 'an old key refused at once: the person is asked');
+      next();
+    });
+  },
+  function (next) {
+    var tv = start({front: 'netflix', broken: true});
+    tv.ask({appId: 'netflix', clientKey: 'k'});
+    tv.pass(60, function () { expect([tv.asked, tv.watching()], [5, false], 'a TV that only answers errors: five times, then it lets go'); next(); });
   }
 ];
 

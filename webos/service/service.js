@@ -145,7 +145,12 @@ function look() {
     w.asking = false;
     if (watch !== w) return;
     if (result && result.refused) { stopWatch(); return; }
-    var front = result && result.payload && result.payload.appId;
+    if (!result || !result.payload || result.payload.returnValue === false) {
+      if (++w.missed >= 5) stopWatch();   // the TV won't say: not asked every 2 s for 15 minutes
+      return;
+    }
+    w.missed = 0;
+    var front = result.payload.appId;
     if (!front) return;
     if (front === w.app) w.seen = true;
     else if (front === SELF) {   // back, or the app never came up (15 s for it to open)
@@ -166,14 +171,20 @@ service.register('returnWatch', function (message) {
   var p = message.payload || {};
   stopWatch();
   if (p.ask) {
-    call(FRONT, p.clientKey, function (result) {
-      var ok = !!(result && result.payload && result.payload.returnValue !== false);
-      message.respond(ok ? {returnValue: true, clientKey: result.clientKey} : {returnValue: false, errorText: 'Not allowed'});
-    }, RUNNING);
+    // The key was given for the app list. A TV that holds it to that says no by itself, at once and with nothing on
+    // screen: asked again without the key, it asks the person. A "no" that took longer was the person's, and stands.
+    var at = Date.now();
+    (function ask(key) {
+      call(FRONT, key, function (result) {
+        var ok = !!(result && result.payload && result.payload.returnValue !== false);
+        if (!ok && key && Date.now() - at < 1500) { ask(''); return; }
+        message.respond(ok ? {returnValue: true, clientKey: result.clientKey} : {returnValue: false, errorText: 'Not allowed'});
+      }, RUNNING);
+    })(p.clientKey);
     return;
   }
   if (p.appId && p.clientKey) {
-    var w = watch = {app: p.appId, key: p.clientKey, at: Date.now(), until: Date.now() + 15 * 60000, last: 0, tries: 0,
+    var w = watch = {app: p.appId, key: p.clientKey, at: Date.now(), until: Date.now() + 15 * 60000, last: 0, tries: 0, missed: 0,
       seen: false, asking: false, activity: null, timer: setInterval(look, 2000)};
     // The TV ends an idle service after a few seconds; an open activity keeps it.
     try {

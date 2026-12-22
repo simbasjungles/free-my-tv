@@ -1,7 +1,7 @@
 var Jellyfin = (function () {
   'use strict';
   var KEY = 'fmtv.jellyfin', CLIENT = 'Free My TV', CLIENT_VERSION = '1', DEVICE = 'LG TV';
-  var POLL_MS = 5000, CODE_MS = 600000, TIMEOUT_MS = 15000, CONTINUE_MAX = 12;
+  var POLL_MS = 5000, CODE_MS = 600000, TIMEOUT_MS = 15000, CONTINUE_MAX = 12, PAGE = 500;
   var PRIVATE_SUFFIXES = ['.local', '.lan', '.home.arpa'];
   var state = {code: '', message: ''}, busy = false, attempt = 0, listeners = [];
 
@@ -15,8 +15,17 @@ var Jellyfin = (function () {
     var m = /^(https?):\/\/([a-z0-9.-]+)(:\d{1,5})?(\/[^\s?#]*)?$/i.exec(text);
     if (!m) return '';
     var scheme = m[1].toLowerCase(), host = m[2].toLowerCase();
+    if (m[3] && !(+m[3].slice(1) > 0 && +m[3].slice(1) < 65536)) return '';
+    if (/^[\d.]+$/.test(host) && !isIp(host)) return '';
     if (scheme === 'http' && !onHomeNetwork(host)) return '';
     return scheme + '://' + host + (m[3] || '') + (m[4] || '').replace(/\/+$/, '');
+  }
+
+  /** Four numbers up to 255: a browser throws on any other address made of digits. */
+  function isIp(host) {
+    var parts = host.split('.');
+    for (var i = 0; i < parts.length; i++) if (!/^\d{1,3}$/.test(parts[i]) || +parts[i] > 255) return false;
+    return parts.length === 4;
   }
 
   function onHomeNetwork(host) {
@@ -52,7 +61,12 @@ var Jellyfin = (function () {
 
   function send(base, method, path, body, token, done) {
     var x = new XMLHttpRequest(), over = false;
-    x.open(method, base + path, true);
+    try {
+      x.open(method, base + path, true);
+    } catch (e) {   // an address this browser doesn't take: no connection, never an exception for whoever waits
+      setTimeout(function () { done(0, null); }, 0);
+      return;
+    }
     x.timeout = TIMEOUT_MS;
     x.setRequestHeader('Authorization', authorization(token));
     if (body) x.setRequestHeader('Content-Type', 'application/json');
@@ -79,8 +93,13 @@ var Jellyfin = (function () {
     state.code = '';
     state.message = '';
     changed();
-    function current() { return busy && mine === attempt; }
     function stop(message) { busy = false; state.code = ''; state.message = message; changed(); }
+    function current() {
+      if (!busy || mine !== attempt) return false;
+      if (server() === base) return true;
+      stop('');   // another server was typed meanwhile: this one's code is no use there
+      return false;
+    }
     send(base, 'GET', '/QuickConnect/Enabled', null, '', function (s, on) {
       if (!current()) return;
       if (s !== 200) { stop(couldNot(s)); return; }
@@ -134,9 +153,20 @@ var Jellyfin = (function () {
     changed();
   }
 
+  /** Every movie and series, newest first, a page at a time: a big library in one answer took a slow server past the limit. */
   function library(done) {
-    items('/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProviderIds&SortBy=DateCreated&SortOrder=Descending'
-      + '&EnableTotalRecordCount=false', function (err, list) { done(err, err ? null : titles(list)); });
+    var all = [];
+    (function page(start) {
+      items('/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProviderIds&SortBy=DateCreated&SortOrder=Descending'
+        + '&EnableTotalRecordCount=false&StartIndex=' + start + '&Limit=' + PAGE, function (err, list) {
+          if (err) {   // the newest are enough until the next read, unless the server signed this TV out
+            if (all.length && signedIn()) done(null, all); else done(err, null);
+            return;
+          }
+          all = all.concat(titles(list));
+          if (list.length === PAGE) page(start + PAGE); else done(null, all);
+        });
+    })(0);
   }
 
   function continuing(done) {

@@ -767,6 +767,13 @@ var Data = (function () {
     return (cut > 0 ? t.slice(0, cut) : t).replace(/^\s+|\s+$/g, '');
   }
 
+  /** Signed in to Jellyfin, but its first list didn't come: the picks from before stay until it does. */
+  function serverFailed() {
+    if (!failedAt || failedFor !== sourceStamp()) return false;
+    for (var i = 0; i < picks.length; i++) if (picks[i].source === 'jellyfin') return false;
+    return true;
+  }
+
   /**
    * This hour's picks (Prefs.cards()): movies ("movie"), shows ("tv") or both (null). Signed in to Trakt, as on Android
    * (Recs.now): what they're in the middle of first (as Trakt orders it), up to 2 in 5 cards, then their watchlist and
@@ -774,7 +781,7 @@ var Data = (function () {
    * set each hour, never two from the same franchise.
    */
   function now(kind) {
-    var progress = [], liked = [], list = [], keyless = !KEY, server = jellyfinPicks();
+    var progress = [], liked = [], list = [], keyless = !KEY, server = jellyfinPicks() && !serverFailed();
     if (keyless && (KIDS || !Prefs.keylessPicks())) return list;
     for (var i = 0; i < picks.length; i++) {
       var p = picks[i];

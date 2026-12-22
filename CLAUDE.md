@@ -1065,7 +1065,8 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   opened from the shelf or a pick is open it asks that API every 2 s for the app in front (one question at a time) and
   opens Free My TV again when it's `com.webos.app.home`, for 15 minutes at most; the row exists only on a TV already
   paired (`TV.canComeBack`), and `READ_RUNNING_APPS` is asked for only when it's turned on or running, so the pairing
-  everyone else answered doesn't change. `tests/WebReturnTest.js` runs it on a stand-in; its author ran an earlier form
+  everyone else answered doesn't change. A key given for the app list alone may be refused at once for the second
+  permission: `returnWatch` then asks again without the key, which makes the TV ask the person (not seen on a TV yet). `tests/WebReturnTest.js` runs it on a stand-in; its author ran an earlier form
   on one webOS 7.6 TV.
   Icons listed there are https on that certificate: one that doesn't load falls back to our logo, then the name), and until then from
   `getAppLoadStatus` over a list of known app ids, which shows the logo bundled in `web/icons/` where there is one, otherwise the name on the brand's color;

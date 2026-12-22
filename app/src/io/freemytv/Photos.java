@@ -383,6 +383,7 @@ final class Photos {
 
     private static boolean importing;
     private static final List<Runnable> waiting = new ArrayList<>();
+    private static boolean again;   // asked for while one was under way: it looks at the inbox once more
 
     /**
      * Imports what tools/photos.py put in the inbox, in the background, one photo at a time; `done` runs (on the main
@@ -393,23 +394,34 @@ final class Photos {
         Context app = c.getApplicationContext();
         synchronized (Photos.class) {
             if (done != null) waiting.add(done);
-            if (importing) return;
+            if (importing) {
+                again = true;
+                return;
+            }
             importing = true;
         }
         worker.execute(() -> {
-            int n = 0;
-            try {
-                n = importNow(app);
-            } catch (RuntimeException e) {
-                AppLog.w("photos: import failed: " + e.getMessage());
+            int imported = 0;
+            List<Runnable> tell = null;
+            while (tell == null) {
+                try {
+                    imported += importNow(app);
+                } catch (RuntimeException e) {
+                    AppLog.w("photos: import failed: " + e.getMessage());
+                }
+                synchronized (Photos.class) {
+                    if (again) {   // a phone's last photo came while the one before it was being read
+                        again = false;
+                        continue;
+                    }
+                    importing = false;
+                    tell = new ArrayList<>(waiting);
+                    waiting.clear();
+                }
             }
-            List<Runnable> tell;
-            synchronized (Photos.class) {
-                importing = false;
-                tell = new ArrayList<>(waiting);
-                waiting.clear();
-            }
-            if (n > 0) main.post(() -> { for (Runnable r : tell) r.run(); });
+            int n = imported;
+            List<Runnable> all = tell;
+            if (n > 0) main.post(() -> { for (Runnable r : all) r.run(); });
         });
     }
 
@@ -488,6 +500,11 @@ final class Photos {
             src.delete();
         }
         AppLog.w("photos: imported " + count + ", " + (have + count) + " in all");
+        if (count > 0) {
+            synchronized (Photos.class) {
+                listedStamp = -1;   // two imports in one second leave the folder's time as it was
+            }
+        }
         if (count > 0) Prefs.setPhotos(true);   // new photos show, even if they had been turned off
         return count;
     }

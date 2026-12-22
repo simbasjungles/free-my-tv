@@ -1134,7 +1134,7 @@
 
   /** LG: on only once the TV has let the service read which app is in front (it may ask the person first). */
   function stepReturn() {
-    if (Prefs.returnApp()) { Prefs.set('returnApp', false); TV.stopReturn(); return; }
+    if (Prefs.returnApp()) { TV.stopReturn(); Prefs.set('returnApp', false); return; }
     TV.askReturn(function (ok) {
       if (ok) Prefs.set('returnApp', true); else toast(tr("The TV didn't allow it."));
       if (st.zone === Z.SETTINGS) renderSettings();
@@ -2077,9 +2077,9 @@
     $('dim').className = 'layer' + (level ? ' d' + level : '');
   }
 
-  /** The screensaver's photos: picks with an app on the TV. */
+  /** The screensaver's photos: picks with an app on the TV, or from the Jellyfin server (those name no app). */
   function saverPhotos() {
-    return Data.showcase().filter(function (p) { return p.backdrop && Data.usable(p.app); });
+    return Data.showcase().filter(function (p) { return p.backdrop && (p.source === 'jellyfin' || Data.usable(p.app)); });
   }
 
   function showSaver() {
