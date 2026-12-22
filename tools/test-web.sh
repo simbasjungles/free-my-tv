@@ -15,3 +15,4 @@ node tests/WebHomeButtonTest.js
 node tests/WebHubTest.js
 node tests/WebTitleLinkTest.js
 node tests/WebHbbtvTest.js
+node tests/WebReturnTest.js

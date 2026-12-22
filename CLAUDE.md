@@ -1059,6 +1059,12 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   call to the service when its socket fails before opening: newer firmware resets plain connections on 3000 (a 2024
   set, #355; a 2025 75UA841CPSA) and answers the same API over TLS on 3001 with the TV's own certificate, which the
   service tries after plain 3000 (#529; run against a stand-in only, no one has seen the prompt on such a TV yet).
+  The service also runs *Return to Free My TV* (`returnWatch`, `Prefs.returnApp`, off by default, #432): while an app
+  opened from the shelf or a pick is open it asks that API every 2 s for the app in front (one question at a time) and
+  opens Free My TV again when it's `com.webos.app.home`, for 15 minutes at most; the row exists only on a TV already
+  paired (`TV.canComeBack`), and `READ_RUNNING_APPS` is asked for only when it's turned on or running, so the pairing
+  everyone else answered doesn't change. `tests/WebReturnTest.js` runs it on a stand-in; its author ran an earlier form
+  on one webOS 7.6 TV.
   Icons listed there are https on that certificate: one that doesn't load falls back to our logo, then the name), and until then from
   `getAppLoadStatus` over a list of known app ids, which shows the logo bundled in `web/icons/` where there is one, otherwise the name on the brand's color;
   one app per id: a site pinned to LG's home screen is a launch point under the browser's id, and the app's own

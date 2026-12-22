@@ -1108,6 +1108,8 @@
         step: function () { Prefs.set('homeReturns', !Prefs.homeReturns()); TV.returnHome(Prefs.homeReturns()); }});
     }
     rows.push({label: tr('Shelf'), value: '›', shelf: true, step: function (d) { if (d >= 0) openShelfEdit(); }});
+    // LG only: its own home screen is what shows when an app opened from here is closed; the service brings us back.
+    if (TV.canComeBack()) rows.push({label: tr('Return to Free My TV'), toggle: Prefs.returnApp(), step: stepReturn});
     rows.push({label: tr('About this TV'), value: '›', about: true, step: function (d) { if (d >= 0) openAbout(); }});
     if (TV.canOpenSettings) rows.push({label: tr('TV Settings'), value: '›', step: function (d) { if (d >= 0) tvSettings(); }});
     rows = rows.filter(function (r) { return !!r; });   // rows a TV or a build doesn't have (Trakt)
@@ -1123,6 +1125,15 @@
   /** "7:00 PM" or "19:00" as the Clock row and the language say (Data.time: also right without Intl, on Tizen 2). */
   function clockText(m) {
     return Data.time(new Date(2000, 0, 1, Math.floor(m / 60), m % 60).getTime());
+  }
+
+  /** LG: on only once the TV has let the service read which app is in front (it may ask the person first). */
+  function stepReturn() {
+    if (Prefs.returnApp()) { Prefs.set('returnApp', false); TV.stopReturn(); return; }
+    TV.askReturn(function (ok) {
+      if (ok) Prefs.set('returnApp', true); else toast(tr("The TV didn't allow it."));
+      if (st.zone === Z.SETTINGS) renderSettings();
+    });
   }
 
   function cycle(name, values, current, d) {
@@ -2272,6 +2283,7 @@
   function reopened() {
     // LG: with handlesRelaunch the app has to come to the front itself, or opening it again while it runs shows nothing.
     if (window.PalmSystem && window.PalmSystem.activate) window.PalmSystem.activate();
+    TV.stopReturn();   // back in front: the service has nothing left to watch
     reset();
     loadApps(function () { renderShelf(); renderDrawer(); restInDrawer(); Data.refresh(); });
   }

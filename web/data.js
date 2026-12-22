@@ -104,6 +104,8 @@ var Prefs = (function () {
     },
     /** The shelf_apps of the build that last set the shelf, so a new one wins once over the TV's choice. */
     shelfConfig: function () { return pick('shelfConfig', ''); },
+    /** LG: come back to Free My TV when an app opened from here is closed (off until turned on, #432). */
+    returnApp: function () { return pick('returnApp', false) === true; },
     /** The weather's city, picked on the TV (Home Settings → City), or config.properties' (or the time zone's). */
     city: function () { return pick('city', Place.city); },
     latitude: function () { return pick('latitude', Place.lat); },

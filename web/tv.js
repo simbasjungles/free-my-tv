@@ -58,6 +58,30 @@ var TV = (function () {
     bridge.call(uri, JSON.stringify(params || {}));
   }
 
+  // LG, Home Settings > Return to Free My TV (#432): the TV shows its own home screen when an app opened from here is
+  // closed, and this page is suspended by then, so our JS service (webos/service) watches and opens us again. It needs
+  // the remote control API's key, which this TV has only where the app list comes from that API (ssap, below).
+  function ssapKey() {
+    try { return webos && localStorage.getItem(SSAP_KEY) || ''; } catch (e) { return ''; }
+  }
+
+  function returnWatch(params, done) { luna('luna://' + self + '.service/returnWatch', params, done); }
+
+  function stopReturn() { if (ssapKey() && Prefs.returnApp()) returnWatch({}); }
+
+  /** Before the setting goes on: may the service read the app in front? The TV may ask the person; done(ok). */
+  function askReturn(done) {
+    returnWatch({ask: true, clientKey: ssapKey()}, function (res) {
+      if (res && res.clientKey) try { localStorage.setItem(SSAP_KEY, res.clientKey); } catch (e) {}
+      done(!!res);
+    });
+  }
+
+  /** Apps only: the inputs, Live TV and the TV's own screens are no app to come back from. */
+  function armReturn(id) {
+    if (!/^com\.(webos|palm)\./.test(id) && ssapKey() && Prefs.returnApp()) returnWatch({appId: id, clientKey: ssapKey()});
+  }
+
   // LG's own screensaver asks every subscribed app first. While Free My TV is on screen and its own screensaver will
   // take over (`hold`, from home.js), it says no; otherwise, and in the background, the TV's runs as before.
   // Only where the TV lets the app subscribe: webOS 3.4 denies the call to Developer Mode apps (getPowerState too), so
@@ -880,6 +904,11 @@ var TV = (function () {
 
     /** Samsung: Home pressed in an app opened from here can bring Free My TV back (Home Settings > Home button). */
     canReturnHome: canReturn,
+
+    /** LG: whether *Return to Free My TV* can work here, turning it on, and the end of a watch. */
+    canComeBack: function () { return !!ssapKey(); },
+    askReturn: askReturn,
+    stopReturn: stopReturn,
     returnHome: function (on) { back.on = canReturn && !!on; if (!back.on) stopWatch(); },
 
     /** Samsung, a build made with samsung_hub_shortcut=true: the drawer has a Smart Hub button. */
@@ -971,6 +1000,7 @@ var TV = (function () {
         var target = titleTarget(params.service, params.link);
         params = target ? {contentTarget: target} : null;
       }
+      armReturn(id);
       luna('luna://com.webos.applicationManager/launch', params ? {id: id, params: params} : {id: id}, function (res) {
         if (done) done(!!res);
       });
