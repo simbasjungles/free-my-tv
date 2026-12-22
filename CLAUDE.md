@@ -689,6 +689,14 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   (`Prefs.TV_SHORTCUTS`) and the gear our own small Quick Settings panel (`QuickSettingsActivity`). Leaving Google TV's
   home app on is no way around it there: its Home priority wins over ours. `tools/test-remote.sh` (run by
   `tools/check.sh`) checks which TVs and keys match.
+  Haier's Google TV models (`RemoteKeys.HAIER`, by brand; a MatrixTV EE, MediaTek `merak`, Google TV 14 tested) send
+  the gear as `KEYCODE_NOTIFICATION` (HID usage `0x0c009f`). `TvNotificationPanel` turns it into
+  `TOGGLE_NOTIFICATION_HANDLER_PANEL`, which only launcherx answers: in Free My TV mode the log shows "Not launching
+  notification handler activity" and nothing opens, so on an HDMI input the picture settings were out of reach. Its
+  row (`Prefs.KEY_HAIER_SETTINGS`) opens `QuickPanelActivity` by default, whose Display tile (`DISPLAY_SETTINGS`) is
+  MediaTek's `com.mediatek.tv.settings/.displayandsound.picture.PictureActivity` there; TV Settings and *Nothing* are
+  the other choices. Haier's own launcher (`com.haier.launcher.haiermatrix`) is off on that TV from its setup wizard
+  (`lastDisabledCaller: com.mediatek.tv.oneworld.wizardkt`), not from us.
   `adb shell input keyevent` doesn't test any of these: injected keys skip the accessibility key filter.
 - *Background blur* (Home Settings, `Prefs.blur()`: low, medium as it always was, high) is for a pick's photo only: on
   Android the box radius of its 192×108 frost (`Backdrop.BLUR_RADIUS`; the background is that frost, so the veil and
