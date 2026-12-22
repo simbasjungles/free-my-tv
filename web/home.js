@@ -542,6 +542,84 @@
   // MARK: - Picks and background
 
   var cardArt = [];   // each card's poster address as drawn
+  var loaded = {};    // pictures that came (or failed) once: drawn at once from then on, the others fade in
+
+  /** done() once the picture is there or has failed: at once when it was before. */
+  function whenLoaded(url, done) {
+    if (!url || loaded[url]) { done(); return; }
+    var img = new Image();
+    img.onload = img.onerror = function () { img.onload = img.onerror = null; loaded[url] = true; done(); };
+    img.src = url;
+  }
+
+  /** The picture card i of a list shows: the photo on the wide one, the poster on the others. */
+  function shownOn(list, i, wide) {
+    return (!wide && Data.poster(list[i], 'w342')) || Data.image(list[i].backdrop, wide ? 'w1280' : 'w780');
+  }
+
+  /** A card's pictures fade in over its plain color when they come, instead of popping up. */
+  function fadeIn(pics, url) {
+    var late = false;
+    whenLoaded(url, function () {
+      // Already there, or behind a row that is itself about to fade in: no fade of its own.
+      if (!late || rowWaits) pics.style.webkitTransition = pics.style.transition = 'none';
+      setClass(pics, 'on', true);
+    });
+    late = true;
+  }
+
+  // MARK: - From one tab's row to the next
+
+  var ghost = null, rowWaits = 0, rowTurn = 0, ROW_WAIT_MS = 600, warmTimer = 0;
+
+  function dropGhost() {
+    if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+    ghost = null;
+  }
+
+  /** The row on screen stays as it is, in a layer of its own, while the next tab's gets its pictures. */
+  function keepRow() {
+    var holder = $('cards');
+    if (rowWaits) return;   // the next row never showed: the one before it is still there
+    dropGhost();
+    if (!holder.children.length) return;
+    ghost = el('div', 'oldcards');
+    ghost.style.webkitTransform = ghost.style.transform = holder.style.transform || holder.style.webkitTransform;
+    while (holder.firstChild) ghost.appendChild(holder.firstChild);
+    holder.parentNode.insertBefore(ghost, holder);
+  }
+
+  /** The new row fades in over the old one once the pictures on screen are there (or after ROW_WAIT_MS without them). */
+  function turnRow() {
+    var holder = $('cards'), turn = ++rowTurn, left = Math.min(3, cards.length);
+    clearTimeout(rowWaits);
+    if (!ghost) { rowWaits = 0; holder.style.opacity = ''; return; }
+    holder.style.opacity = '0';
+    function show() {
+      if (turn !== rowTurn || !rowWaits) return;
+      clearTimeout(rowWaits);
+      rowWaits = 0;
+      holder.style.opacity = '';
+      var old = ghost;
+      old.style.opacity = '0';
+      setTimeout(function () { if (ghost === old && !rowWaits) dropGhost(); }, 350);
+    }
+    rowWaits = setTimeout(show, ROW_WAIT_MS);
+    if (!left) { setTimeout(show, 0); return; }
+    for (var i = 0, n = left; i < n; i++) whenLoaded(shownOn(cards, i, i === 0), function () { if (!--left) setTimeout(show, 0); });
+  }
+
+  /** The other tabs' first pictures, fetched while nothing else happens: their first visit shows them at once. */
+  function warmTabs() {
+    clearTimeout(warmTimer);
+    warmTimer = setTimeout(function () {
+      if (resting() || Prefs.topClock() || !tabsOn()) return;
+      for (var t = 0; t < TAB_KIND.length; t++) {
+        var list = t === st.tab ? [] : Data.picks(TAB_KIND[t]);
+        for (var i = 0; i < Math.min(3, list.length); i++) whenLoaded(shownOn(list, i, i === 0), function () {});
+      }
+    }, 1200);
+  }
 
   /** The three tabs are there to be focused: with a TMDB key, and the picks on top. */
   function tabsOn() { return Data.hasKey() && !Prefs.topClock(); }
@@ -566,14 +644,15 @@
     holder.innerHTML = '';
     for (var c = 0; c < list.length; c++) {
       var p = list[c], card = el('div', 'card', holder);
-      var img = el('div', 'img', card);
-      // Narrow: the poster (the backdrop cropped without one); the wide card fades its backdrop in over it, loaded then.
-      var poster = el('div', 'layer', img);
+      var img = el('div', 'img', card), pics = el('div', 'pics', img);
+      // Narrow: the poster (the backdrop cropped without one); the wide card shows its backdrop over it.
+      var poster = el('div', 'layer', pics);
       var art = Data.poster(p, 'w342');
       cardArt.push(art);
       poster.style.backgroundImage = 'url(' + (art || Data.image(p.backdrop, 'w780')) + ')';
       if (Data.rated(art)) ratedPoster(poster, p, art);
-      el('div', 'layer back', img);
+      el('div', 'layer back', pics);
+      fadeIn(pics, shownOn(list, c, c === st.card));
       el('div', 'name', card, I18N.name(p.title));
       if (p.meta) el('div', 'meta', card, p.meta);
       hover(card, Z.CARDS, c);
@@ -582,6 +661,7 @@
     if (!list.length && st.zone === Z.CARDS) st.zone = Z.SHELF;
     backdrop(photoOf(st.card));
     updateFocus();
+    warmTabs();
   }
 
   /**
@@ -604,7 +684,8 @@
   /**
    * The card with focus (st.card, also while focus is elsewhere) is the wide one, the others narrow; past the third the
    * row scrolls a card at a time (the holder slides), and the cards at the edges lose their text. Only the holder's
-   * transform and the backdrop's opacity animate: the widths change at once (older TVs).
+   * transform animates: the widths change at once (older TVs), and the photo with them. Faded in, it left the poster
+   * stretched across the wide card for a moment, a flash at every press.
    */
   function layoutCards() {
     var holder = $('cards'), nodes = holder.children, left = 80, scroll = Math.max(0, st.card - 2) * 360;
@@ -614,9 +695,12 @@
       n.style.width = w + 'px';
       setClass(n, 'wide', wide);
       setClass(n, 'edge', at < 0 || at > 1740);
-      if (wide && !n.getAttribute('data-back') && cards[i]) {
+      // The photos of the cards a press or two away too, so a card that turns wide has its own at once.
+      if (Math.abs(i - st.card) <= (TV.lite ? 1 : 2) && !n.getAttribute('data-back') && cards[i]) {
         n.setAttribute('data-back', '1');
-        n.querySelector('.back').style.backgroundImage = 'url(' + Data.image(cards[i].backdrop, 'w1280') + ')';
+        // The small one (the background's) shows under the large one until that is there.
+        n.querySelector('.back').style.backgroundImage = 'url(' + Data.image(cards[i].backdrop, 'w1280') + '), url(' +
+          Data.image(cards[i].backdrop, 'w300') + ')';
       }
       left += w + 40;
     }
@@ -1914,7 +1998,9 @@
     st.card = 0;
     var holder = $('cards');
     holder.style.webkitTransition = holder.style.transition = 'none';
+    keepRow();
     renderCards();
+    turnRow();
     layoutCards();   // renderCards returns early when this tab's picks are the same
     void holder.offsetWidth;   // the row is laid out where it lands before the slide comes back
     holder.style.webkitTransition = holder.style.transition = '';
