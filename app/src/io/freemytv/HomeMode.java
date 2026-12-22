@@ -66,6 +66,17 @@ final class HomeMode {
     static final boolean XGIMI = "XGIMI".equalsIgnoreCase(Build.MANUFACTURER) || "XGIMI".equalsIgnoreCase(Build.BRAND);
 
     /**
+     * Yandex TV (YNDX-00092, Android 11): its device owner, com.yandex.tv.services.platform, pins its home screen when
+     * Yandex's config says pinHomeLauncher (on where the config doesn't say; seen from December 2026): it turns
+     * com.yandex.tv.home back on 0.4 s after it goes off ("Home was disabled while pinned, enabled back") and makes
+     * its HomeActivity the persistent HOME, which no shell command clears. An accessibility service can't help: the same
+     * app takes any service its config doesn't list out of the enabled ones at once. So there a loop in adb's shell
+     * (homeWatch) opens our home screen when HOME starts that activity; the switch still turns the package off, in
+     * case a config without the pin comes back.
+     */
+    static final boolean YANDEX = "Yandex".equalsIgnoreCase(Build.MANUFACTURER) || "Yandex".equalsIgnoreCase(Build.BRAND);
+
+    /**
      * Where switching the home screen kept a TV from starting again, so the switch refuses Free My TV mode and a TV
      * already in it goes back to Original. Kalley 43G200 turns Google TV's setup app back on at every start: without its
      * home screen the next start looped at the logo, and that TV only came back with a USB reflash (CleanYourTV,
@@ -1554,6 +1565,7 @@ final class HomeMode {
 
     /** Starts the loop on a Hikeen board, once, or stops it. Only logs: what called it goes on either way. */
     private static void wakeWatch(Adb adb, boolean on) {
+        homeWatch(adb, on);
         try {
             if (!on) {
                 if (!wakeRunning(adb)) return;
@@ -1573,7 +1585,43 @@ final class HomeMode {
 
     /** Only process numbers count: a TV without pgrep answers with an error. */
     private static boolean wakeRunning(Adb adb) throws IOException {
-        return adb.shell("pgrep -f " + WAKE_MATCH).trim().matches("\\d+(\\s+\\d+)*");
+        return running(adb, WAKE_MATCH);
+    }
+
+    private static boolean running(Adb adb, String match) throws IOException {
+        return adb.shell("pgrep -f " + match).trim().matches("\\d+(\\s+\\d+)*");
+    }
+
+    // MARK: - Yandex TV: its pinned home screen
+
+    /**
+     * Yandex TV (YANDEX): Home starts Yandex's pinned HomeActivity whatever the default home is. This loop, in adb's
+     * shell like the wake watch, reads ActivityTaskManager's start lines and opens our home screen when HOME was sent to
+     * that activity: only HOME, so Yandex's other screens in that package (its player, its pages) stay. Started and
+     * stopped where the wake watch is (the switch, the boot check, Original, the watchdog's revert).
+     */
+    private static final String HOME_WATCH = "freemytv-home";
+    private static final String HOME_WATCH_MATCH = "'freemytv-hom[e]'";
+    private static final String HOME_WATCH_LOOP = "trap \"\" HUP; logcat -T 1 -s ActivityTaskManager:I " + HOME_WATCH + ":S"
+            + " | while read -r line; do case \"$line\" in *\"START u0 \"*\"category.HOME\"*\"cmp=com.yandex.tv.home/.HomeActivity\"*)"
+            + " am start -n " + HOME_ACTIVITY + " >/dev/null 2>&1;; esac; done";
+
+    private static void homeWatch(Adb adb, boolean on) {
+        if (!YANDEX) return;
+        try {
+            if (!on) {
+                if (!running(adb, HOME_WATCH_MATCH)) return;
+                adb.shell("pkill -f " + HOME_WATCH_MATCH);
+                AppLog.w("home watch off");
+                return;
+            }
+            if (running(adb, HOME_WATCH_MATCH)) return;
+            adb.shell("trap \"\" HUP; setsid sh -c '" + HOME_WATCH_LOOP + "' " + HOME_WATCH + " </dev/null >/dev/null 2>&1 &");
+            AppLog.w(running(adb, HOME_WATCH_MATCH) ? "home watch on: Home opens Free My TV over Yandex's pinned home screen"
+                    : "home watch didn't start");
+        } catch (IOException e) {
+            AppLog.w("home watch: " + e.getMessage());
+        }
     }
 
     // MARK: - Continue Watching's permission

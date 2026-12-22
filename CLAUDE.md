@@ -928,6 +928,17 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `.playback.ChannelPlaybackActivity` there. Its home screen's Music section can't be reached: the catalogue lives in
   `com.yandex.tv.home` (off in our mode), and `com.yandex.tv.music` is only the now-playing screen ("Что-то пошло не
   так" after 10 s with nothing playing). Alice ("Алиса, включи музыку") still plays it.
+  Since an update of Yandex's apps (3.382.15, December 2026) its device owner, `com.yandex.tv.services.platform`
+  (`BrickController`), pins Yandex's home screen when Yandex's config says `pinHomeLauncher` (on where it doesn't
+  say): `com.yandex.tv.home` comes back on 0.4 s after it goes off (log: `Home was disabled while pinned, enabled
+  back`), and Home opens its `HomeActivity` though the HOME role and the preferred activity are ours (a device owner's
+  persistent preferred activity, which the shell can't clear). An accessibility service is no way around it: the same
+  app (`AccessibilityServiceStateManager`) writes `enabled_accessibility_services` back to its config's list at once.
+  So there (`HomeMode.YANDEX`) `homeWatch`, a loop in adb's shell started and stopped with the Hikeen wake watch
+  (`freemytv-home`; `pgrep -f 'freemytv-hom[e]'`), reads ActivityTaskManager's `START` lines and opens our home screen
+  when HOME starts that activity (HOME only: the package also has Yandex's player and pages); ours is up 0.1-0.2 s
+  later. The switch and the boot check still turn the package off, in case the pin goes away. Tested on the
+  YNDX-00092 with Home pressed from three apps, through a copy renamed `io.freemytv.test` (that TV has the release).
 - Realtek TVs on Hikeen boards (Romsat `D50A114D-U-T2-S`, KIVI; Android 9 tested; their `com.hikeen.*` apps tell
   them) force-stop the app in front as they go to standby (a hook in ActivityManager), so the TV woke on Realtek's
   black `FallbackHome` until Home was pressed, and nothing in the app survives the force-stop (#367).
