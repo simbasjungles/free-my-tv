@@ -1746,6 +1746,7 @@
     if (choice === 'litefin') {
       var params = {tmdbId: p.id, mediaType: p.kind === 'tv' ? 'tv' : 'movie', title: p.title};
       if (p.jellyfinId) params.itemId = p.jellyfinId;
+      if (p.play) params.play = true;
       return params;
     }
     // Nuvio's own link for the title, as on Android (nuvio://tmdb/movie/603); webOS apps get links as contentTarget.
