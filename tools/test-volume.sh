@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs VolumeWatch's loop (the held Volume key on TCL's Google TV 14, #543) against stand-ins for the TV's getevent,
-# input and settings: each case below is a remote's key events, and the answer is how many steps the loop added.
+# Runs VolumeWatch's loop (the held Volume key on TCL's Android 12 and newer, #543) against stand-ins for the TV's
+# getevent, input and settings: each case below is a remote's key events, and the answer is how many steps the loop added.
 # The TV's sh is mksh; TEST_SH=mksh (or dash, ksh) runs the loop with another shell than this computer's sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."

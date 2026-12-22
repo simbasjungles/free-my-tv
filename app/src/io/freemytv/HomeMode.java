@@ -1643,8 +1643,11 @@ final class HomeMode {
 
     // MARK: - TCL: a held Volume key (#543)
 
-    /** Where VolumeWatch's loop runs: TCL's Android 14 and newer, where it was measured (a 55C805; #543's 85C8K). */
-    private static final boolean VOLUME_TV = RemoteKeys.TCL && Build.VERSION.SDK_INT >= 34;
+    /**
+     * Where VolumeWatch's loop runs: TCL's Android 12 and newer. Measured on Android 12 (an 85C805) and 14 (a 55C805;
+     * #543's 85C8K); on Android 11 the key service is off (RemoteKeys.FILTER_SAFE).
+     */
+    private static final boolean VOLUME_TV = RemoteKeys.TCL && Build.VERSION.SDK_INT >= 31;
 
     /**
      * Starts VolumeWatch's loop in adb's shell once, or stops it; started with Free My TV mode (and by the boot check,
