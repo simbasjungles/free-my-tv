@@ -31,11 +31,11 @@ public final class BackupRulesTest {
         check(!ok("shelf", new String(new char[2001]).replace((char) 0, 'a')), "a list is cut at 2000 characters");
         check(ok("topContent", "continue") && !ok("topContent", "all") && ok("forecast", "days") && !ok("forecast", "weeks"),
                 "words of top content and forecast");
-        check(ok("recents", "home") && ok("powerOn", "live") && !ok("powerOn", "off"), "words of recents and power-on");
+        check(ok("recents", "home") && ok("powerOn", "live") && !ok("powerOn", "off") && !ok("powerOn", "input"), "words of recents and power-on");
         check(ok("appOptions", "off") && ok("appOptions", "all") && !ok("appOptions", true) && !ok("appOptions", "shelf"),
                 "App options is off, apps or all");
         for (String secret : new String[] {"tmdbKey", "watchmodeKey", "access", "refresh", "nowPlaying", "homeAssistant",
-                "liveButton", "photoSource", "photoAlbum", "sleepAt", "sleepFrom", "watchHidden", "key"}) {
+                "liveButton", "powerOnInput", "photoSource", "photoAlbum", "sleepAt", "sleepFrom", "watchHidden", "key"}) {
             check(!ok(secret, "x") && !ok(secret, true) && !ok(secret, 1), secret + " must never be in a file");
         }
         check(BackupRules.managed().contains("shelf") && BackupRules.managed().contains("watchOff")

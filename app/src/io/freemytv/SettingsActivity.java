@@ -231,6 +231,8 @@ public class SettingsActivity extends Activity {
         private boolean whyDollar;
         private String liveButtonText;   // Home Settings > Live TV button's value (liveButtonValue)
         private int liveButtonAt;
+        private String powerOnText;   // Home Settings > At power-on's value (powerOnValue)
+        private int powerOnAt;
         private int sleepLeft;     // the sleep timer's minutes left, read with the state, not on every frame
         private int whyState = -1;
         private String errorShown;
@@ -453,7 +455,7 @@ public class SettingsActivity extends Activity {
             running = true;
             whyRows = null;
             clampHomeScroll();
-            liveButtonText = null;   // the device on the port may have another name by now
+            liveButtonText = powerOnText = null;   // the device on the port may have another name by now
             startedAt = SystemClock.uptimeMillis();
             lastNanos = 0;
             handler.post(poll);
@@ -1314,7 +1316,8 @@ public class SettingsActivity extends Activity {
             String rec = Prefs.recents();
             v[RECENTS_ROW] = rec.equals("home") ? Ui.tr("recents|Drawer and Home twice") : rec.equals("drawer") ? Ui.tr("recents|In the drawer") : Ui.tr("Off");
             String power = Prefs.powerOn();
-            v[POWER_ON_ROW] = power.equals("home") ? Ui.tr("power|Home screen") : power.equals("live") ? liveButtonValue() : Ui.tr("TV's choice");
+            v[POWER_ON_ROW] = power.equals("home") ? Ui.tr("power|Home screen") : power.equals("live") ? liveButtonValue()
+                    : power.equals("input") ? powerOnValue() : Ui.tr("TV's choice");
             v[LIVE_BUTTON_ROW] = liveButtonValue();
             v[ANDROID_APPS_ROW] = onOff(Prefs.androidApps());
             v[FOLDERS_ROW] = onOff(Prefs.appFolders());
@@ -1357,6 +1360,41 @@ public class SettingsActivity extends Activity {
             return liveButtonText;
         }
 
+        /** At power-on's own HDMI input, by its name, read as liveButtonValue is. Not listed now: nothing would open. */
+        private String powerOnValue() {
+            if (powerOnText == null || powerOnAt != Prefs.version) {
+                HomeApps.Item box = HomeApps.powerOnItem(getContext());
+                powerOnText = box != null ? box.label : Ui.tr("TV's choice");
+                powerOnAt = Prefs.version;
+            }
+            return powerOnText;
+        }
+
+        /**
+         * At power-on's next choice: the TV's, our home screen, what the Live TV button opens, then each HDMI input the TV
+         * lists (#598), without the one the Live TV button already names there.
+         */
+        private void stepPowerOn(int dir) {
+            Context c = getContext();
+            List<String[]> choices = new ArrayList<>();
+            choices.add(new String[] {"tv", ""});
+            choices.add(new String[] {"home", ""});
+            String power = Prefs.powerOn();
+            boolean live = Capabilities.missing(c, Capabilities.NEED_LIVE_BUTTON) == null || power.equals("live");
+            if (live) choices.add(new String[] {"live", ""});
+            for (HomeApps.Item it : HomeApps.allInputs(c)) {
+                if (it.inputId == null || live && it.inputId.equals(Prefs.liveButton()) && !it.inputId.equals(Prefs.powerOnInput())) continue;
+                choices.add(new String[] {"input", it.inputId});
+            }
+            int at = 0;
+            for (int i = 0; i < choices.size(); i++) {
+                String[] x = choices.get(i);
+                if (x[0].equals(power) && (!power.equals("input") || x[1].equals(Prefs.powerOnInput()))) at = i;
+            }
+            String[] next = choices.get((at + dir + choices.size()) % choices.size());
+            Prefs.setPowerOn(next[0], next[1]);
+        }
+
         /** "auto", then English and every language with a catalogue. */
         private static String[] languageChoices() {
             String[] all = Ui.languages();
@@ -1381,7 +1419,7 @@ public class SettingsActivity extends Activity {
                     return full(pickScroll + i) == PLAYING_ROW ? Capabilities.NEED_LISTENER
                             : full(pickScroll + i) == HOME_ROW ? Capabilities.NEED_HOME_ASSISTANT
                             : full(pickScroll + i) == BLUETOOTH_ROW ? Capabilities.NEED_BLUETOOTH
-                            : full(pickScroll + i) == POWER_ON_ROW ? Capabilities.NEED_LIVE_BUTTON
+                            : full(pickScroll + i) == POWER_ON_ROW ? Capabilities.NEED_POWER_ON
                             : full(pickScroll + i) == LIVE_BUTTON_ROW ? Capabilities.NEED_HDMI
                             : full(pickScroll + i) == SAVER_ROW ? Capabilities.NEED_SCREENSAVER : null;
                 case POWER: {
@@ -1403,7 +1441,7 @@ public class SettingsActivity extends Activity {
         /** The CVTE sources arrived (#577): forget what the rows were judged by, so this frame sees them. */
         void sourcesArrived() {
             whyRows = null;
-            liveButtonText = null;
+            liveButtonText = powerOnText = null;
             postInvalidate();
         }
 
@@ -1818,11 +1856,9 @@ public class SettingsActivity extends Activity {
                     Prefs.setRecents(RECENTS[(at + dir + RECENTS.length) % RECENTS.length]);
                     break;
                 }
-                case POWER_ON_ROW: {   // read at the next full start (HomeMode.bootCheck, HomeActivity)
-                    int at = java.util.Arrays.asList(Prefs.POWER_ON).indexOf(Prefs.powerOn());
-                    Prefs.setPowerOn(Prefs.POWER_ON[(at + dir + Prefs.POWER_ON.length) % Prefs.POWER_ON.length]);
+                case POWER_ON_ROW:   // read at the next full start (HomeMode.bootCheck, HomeActivity)
+                    stepPowerOn(dir);
                     return;
-                }
                 case LIVE_BUTTON_ROW: {   // Live TV, then every HDMI input the TV lists (the drawer's, dimmed ones too)
                     List<String> ids = new ArrayList<>();
                     ids.add("");

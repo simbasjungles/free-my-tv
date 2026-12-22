@@ -545,7 +545,7 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   `Prefs` as `freemytv-settings.json` in the app's external folder, carried by `tools/settings.py <IP> pull|push` (an
   uninstall deletes that folder; where adb can't open it, through `BackupFile`, shell only). `BackupRules` names every
   setting the file may carry and its good values, and nothing else is written or read: never a key or token, the Now
-  Playing and Home Assistant switches, the Live TV button's input id or a running sleep timer. A new choice in `Prefs`
+  Playing and Home Assistant switches, the Live TV button's and At power-on's input ids or a running sleep timer. A new choice in `Prefs`
   goes there, or stays out on purpose. Import makes the TV match the file, takes Remote Buttons only from the same
   remote (`sameRemote`: the same code is another button on another brand), and then does what each row does after a
   change (`SettingsActivity.importSettings`). Export also names what a build takes from `config.properties`.
@@ -807,10 +807,12 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   (`HomeApps.inputTile`). The TV's inputs are read for the shelf only while the saved list names one; then every
   reload compares them with what the shelf last read (`HomeApps.shelfInputsChanged`) and reads the shelf alone again
   when a name or an icon changed, which mostly happens while another app or the input itself is in front.
-- *At power-on* (Home Settings, `Prefs.powerOn()`: `tv`, the default, `home` or `live`; #396, #346) acts only after a
+- *At power-on* (Home Settings, `Prefs.powerOn()`: `tv`, the default, `home`, `live` or `input`; #396, #346, #598) acts only after a
   full start, never on a wake from standby. `HomeActivity` keeps the uptime of the first time the home screen came up
   in this start (`HomeMode.noteHomeShown`, the file `home-shown` with `Settings.Global.BOOT_COUNT`). `live`: 10 s later,
-  if no key reached our window and it's still in front, it opens what the Live TV button opens (`HomeApps.liveButton`: Live TV, or the HDMI input of *Live TV button*, whose name the row then shows). If the screen went off
+  if no key reached our window and it's still in front, it opens what the Live TV button opens (`HomeApps.liveButton`: Live TV, or the HDMI input of *Live TV button*, whose name the row then shows). `input` is the same with an HDMI input of its own (`Prefs.powerOnInput`, the TV's
+  input id, so it stays out of the settings file as the Live TV button's does; `HomeApps.powerOnItem`): no longer listed
+  by the TV, the home screen stays. If the screen went off
   first (a TV that starts in standby after a power cut, as Android's quiescent boot does: a TCL Smart TV Pro
   reports `ro.boot.bootreason` `cold,quiescent`, #489), the 10 s count again
   when it comes on with our home screen in front; a key or Home before that cancels it, and each outcome is in the
@@ -902,8 +904,8 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   in front, and the input keeps playing. Only where that activity resolves: Android 8 to 10, and from 11 only where the
   package is visible anyway (it isn't named in `<queries>`, but an activity of it matching the LAUNCHER or
   LEANBACK_LAUNCHER query there would show it; name it when a newer Droidlogic TV has the picker over an input).
-  It has no tuner, so *At power-on* and the Live TV top button count as available when *Live TV button* points at an
-  HDMI input (`Capabilities.NEED_LIVE_BUTTON`).
+  It has no tuner, so the Live TV top button counts as available when *Live TV button* points at an HDMI input
+  (`Capabilities.NEED_LIVE_BUTTON`), and *At power-on* wherever there is live TV or a port (`NEED_POWER_ON`).
   Its input switch only selects the port (`portSelect`), never a device behind it, and a sleeping box isn't in its CEC
   list, so a box behind a soundbar stayed asleep: `cec_wake` (their own build; `Cec`, tested by `tests/CecTest.java`)
   writes a raw <Set Stream Path> to `/dev/cec` (`crw-rw-rw-`) through the TV's ADB (`printf '\x0f\x86\x11\x00' >

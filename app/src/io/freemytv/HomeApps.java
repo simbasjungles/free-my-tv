@@ -391,7 +391,15 @@ final class HomeApps {
 
     /** Home Settings > Live TV button: the input it opens instead of Live TV, while the TV still lists it; else null. */
     static Item liveButtonInput(Context c) {
-        String id = Prefs.liveButton();
+        return inputById(c, Prefs.liveButton());
+    }
+
+    /** What At power-on opens: the Live TV button's, or the HDMI input picked there; null while the TV doesn't list it. */
+    static Item powerOnItem(Context c) {
+        return Prefs.powerOn().equals("input") ? inputById(c, Prefs.powerOnInput()) : liveButton(c);
+    }
+
+    private static Item inputById(Context c, String id) {
         if (id.isEmpty()) return null;
         for (Item it : allInputs(c)) if (id.equals(it.inputId)) return it;
         return null;

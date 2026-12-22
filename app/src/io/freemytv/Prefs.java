@@ -415,16 +415,28 @@ final class Prefs {
 
     /**
      * After the TV starts from off, never from standby (Home Settings > At power-on, #396 and #346): "tv" (the TV's
-     * choice), "home" (ours, where a TV app takes the screen at boot) or "live" (Live TV, where the TV starts on ours).
+     * choice), "home" (ours, where a TV app takes the screen at boot), "live" (what the Live TV button opens, where the TV
+     * starts on ours) or "input" (an HDMI input of its own, powerOnInput, #598).
      */
-    static final String[] POWER_ON = {"tv", "home", "live"};
-
     static String powerOn() {
         String v = sp().getString("powerOn", "tv");
-        return v.equals("home") || v.equals("live") ? v : "tv";
+        return v.equals("home") || v.equals("live") || v.equals("input") && !powerOnInput().isEmpty() ? v : "tv";
     }
 
-    static void setPowerOn(String v) { put("powerOn", v); }
+    /** At power-on opens something 10 s after the home screen comes up (HomeApps.powerOnItem). */
+    static boolean powerOnOpens() {
+        String v = powerOn();
+        return v.equals("live") || v.equals("input");
+    }
+
+    /** The TV input (its id) that "input" opens. */
+    static String powerOnInput() { return sp().getString("powerOnInput", ""); }
+
+    /** `inputId` only with "input". */
+    static void setPowerOn(String v, String inputId) {
+        sp().edit().putString("powerOn", v).putString("powerOnInput", inputId).apply();
+        version++;
+    }
 
     /** Home Settings > Live TV button: the TV input (its id) the Live TV button opens instead, or "" for Live TV. */
     static String liveButton() { return sp().getString("liveButton", ""); }

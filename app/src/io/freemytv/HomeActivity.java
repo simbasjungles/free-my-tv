@@ -61,8 +61,9 @@ public class HomeActivity extends Activity {
         getWindow().setBackgroundDrawable(null);
         if (wantsAllApps(getIntent())) home.showAllApps();
         else if (getIntent().getBooleanExtra(EXTRA_INPUTS, false)) home.showInputs();
-        // At power-on "Live TV" (#346): the first time the home screen comes up after a full start, in Free My TV mode.
-        if (HomeMode.noteHomeShown(this) && SystemClock.elapsedRealtime() < 240_000 && "live".equals(Prefs.powerOn())) {
+        // At power-on "Live TV" or an HDMI input (#346, #598): the first time the home screen comes up after a full start,
+        // in Free My TV mode.
+        if (HomeMode.noteHomeShown(this) && SystemClock.elapsedRealtime() < 240_000 && Prefs.powerOnOpens()) {
             org.json.JSONObject s = HomeMode.state(this);
             liveWaits = HomeMode.FREE.equals(s.optString("mode")) && !s.optBoolean("homeReverted");
             if (liveWaits) startPowerOnLive();
@@ -90,13 +91,19 @@ public class HomeActivity extends Activity {
             return;
         }
         liveWaits = false;
-        AppLog.w("at power-on: Live TV");
-        HomeApps.open(this, HomeApps.liveButton(this), null);   // what the Live TV button opens: Live TV or its HDMI input
+        HomeApps.Item target = HomeApps.powerOnItem(this);   // Live TV, the Live TV button's HDMI input or the one picked there
+        if (target == null) {
+            hideSplash();
+            AppLog.w("at power-on: the TV doesn't list the input picked, the home screen stays");
+            return;
+        }
+        AppLog.w("at power-on: " + (target.inputId == null ? "Live TV" : "HDMI " + target.number));
+        HomeApps.open(this, target, null);
         if (home != null) home.postDelayed(this::hideSplash, 2_000);   // gone behind the input, not flashed before it
     };
 
     /**
-     * At power-on "Live TV": 10 s after the home screen comes up, unless a key comes first. With cec_wake (their own
+     * At power-on "Live TV" (or an HDMI input): 10 s after the home screen comes up, unless a key comes first. With cec_wake (their own
      * build), the box behind the input is woken at once instead, a "Turning on…" screen stays over the home screen
      * so it doesn't come up and then vanish, and the input opens when the box answers (30 s at most). Not while the
      * screen is off (a start in standby, #489): the box would turn the TV on; it's woken when the screen comes on.
@@ -133,7 +140,7 @@ public class HomeActivity extends Activity {
 
     private void showSplash() {
         if (splash != null) return;
-        HomeApps.Item target = HomeApps.liveButton(this);
+        HomeApps.Item target = HomeApps.powerOnItem(this);
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
@@ -142,7 +149,7 @@ public class HomeActivity extends Activity {
         // With cec_wake, the box's own name (what it last said over CEC), not the port's: the port is named after the
         // first device on it, a soundbar here ("HW-T5 Series"), while what turns on is the box behind it.
         String cecName = HomeMode.cecWakeFrame() != null ? HomeMode.cecBoxName(this) : null;
-        title.setText(Ui.trf("Turning on {name}…", "name", cecName != null ? cecName : target.label));
+        title.setText(Ui.trf("Turning on {name}…", "name", cecName != null ? cecName : target != null ? target.label : "HDMI"));
         title.setTextColor(Color.WHITE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
         title.setGravity(Gravity.CENTER);
