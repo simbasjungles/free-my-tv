@@ -416,17 +416,18 @@ final class Prefs {
     /**
      * After the TV starts from off, never from standby (Home Settings > At power-on, #396 and #346): "tv" (the TV's
      * choice), "home" (ours, where a TV app takes the screen at boot), "live" (what the Live TV button opens, where the TV
-     * starts on ours) or "input" (an HDMI input of its own, powerOnInput, #598).
+     * starts on ours), "input" (an HDMI input of its own, powerOnInput, #598) or "last" (the last input opened here).
      */
     static String powerOn() {
         String v = sp().getString("powerOn", "tv");
-        return v.equals("home") || v.equals("live") || v.equals("input") && !powerOnInput().isEmpty() ? v : "tv";
+        return v.equals("home") || v.equals("live") || v.equals("last")
+                || v.equals("input") && !powerOnInput().isEmpty() ? v : "tv";
     }
 
     /** At power-on opens something 10 s after the home screen comes up (HomeApps.powerOnItem). */
     static boolean powerOnOpens() {
         String v = powerOn();
-        return v.equals("live") || v.equals("input");
+        return v.equals("live") || v.equals("input") || v.equals("last");
     }
 
     /** The TV input (its id) that "input" opens. */
@@ -437,6 +438,34 @@ final class Prefs {
         sp().edit().putString("powerOn", v).putString("powerOnInput", inputId).apply();
         version++;
     }
+
+    /** The last HDMI input opened through Free My TV, or empty when none has been opened yet. */
+    static String lastInput() { return sp().getString("lastInput", ""); }
+
+    static boolean lastLiveTv() { return sp().getBoolean("lastLiveTv", false); }
+
+    static void setLastInput(String inputId) {
+        sp().edit().putString("lastInput", inputId).putBoolean("lastLiveTv", false).apply();
+        version++;
+    }
+
+    static void setLastLiveTv() {
+        sp().edit().putBoolean("lastLiveTv", true).apply();
+        version++;
+    }
+
+    /** Delay before opening the selected input: 0 immediately, or 5/10 seconds. */
+    static int powerOnDelay() {
+        int v = sp().getInt("powerOnDelay", 10);
+        return v == 0 || v == 5 || v == 10 ? v : 10;
+    }
+
+    static void setPowerOnDelay(int seconds) { put("powerOnDelay", seconds); }
+
+    /** Whether the At power-on source should also open when the TV wakes from standby. */
+    static boolean powerOnWake() { return sp().getBoolean("powerOnWake", false); }
+
+    static void setPowerOnWake(boolean on) { put("powerOnWake", on); }
 
     /** Home Settings > Live TV button: the TV input (its id) the Live TV button opens instead, or "" for Live TV. */
     static String liveButton() { return sp().getString("liveButton", ""); }

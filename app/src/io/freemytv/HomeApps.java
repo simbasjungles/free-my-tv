@@ -396,10 +396,27 @@ final class HomeApps {
 
     /** What At power-on opens: the Live TV button's, or the HDMI input picked there; null while the TV doesn't list it. */
     static Item powerOnItem(Context c) {
-        return Prefs.powerOn().equals("input") ? inputById(c, Prefs.powerOnInput()) : liveButton(c);
+        String power = Prefs.powerOn();
+        return power.equals("input") ? inputById(c, Prefs.powerOnInput())
+                : power.equals("last") ? lastInput(c) : liveButton(c);
     }
 
-    private static Item inputById(Context c, String id) {
+    /** Last input opened here, with settings from before this feature as a safe fallback. */
+    private static Item lastInput(Context c) {
+        if (Prefs.lastLiveTv()) {
+            if (liveTv(c) != null) return topButton(TOP_LIVE);
+        }
+        Item item = inputById(c, Prefs.lastInput());
+        if (item != null) return item;
+        item = inputById(c, Prefs.powerOnInput());
+        if (item != null) return item;
+        item = inputById(c, Prefs.liveButton());
+        if (item != null) return item;
+        for (Item it : allInputs(c)) if (it.inputId != null) return it;
+        return null;
+    }
+
+    static Item inputById(Context c, String id) {
         if (id.isEmpty()) return null;
         for (Item it : allInputs(c)) if (id.equals(it.inputId)) return it;
         return null;
@@ -1047,12 +1064,15 @@ final class HomeApps {
                 }
                 break;
             case LIVE_TV:
+                Prefs.setLastLiveTv();
                 if (cvteSwitch(a, it)) return true;
                 intent = liveTv(a);
                 // Yandex's live app refused: the plain channels request, which lets Android ask
                 if (intent != null && YANDEX_CHANNELS.equals(intent.getComponent())) plain = new Intent(intent).setComponent(null);
                 break;
             case INPUT:
+                // Keep the source for Home Settings > At power-on > Last input used.
+                Prefs.setLastInput(it.inputId);
                 if (HomeMode.AMAZON && fireInput(a, it)) return true;
                 if (cvteSwitch(a, it)) return true;
                 intent = inputIntent(a, it);
