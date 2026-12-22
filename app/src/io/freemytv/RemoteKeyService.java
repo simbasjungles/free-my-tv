@@ -3,7 +3,11 @@ package io.freemytv;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.ActivityManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -25,9 +29,34 @@ public class RemoteKeyService extends AccessibilityService {
     private static final long BOOT_SETTLE = 180_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
+    /**
+     * Amazon's launcher broadcasts this on every Home press (#616), also where no window change of its shows it: a
+     * second press within a second of the first, or Home inside TV Settings (the launcher's own window). Not held
+     * like the window changes (homeHeld): it is a real press, never TV Settings opening.
+     */
+    private static final String HOME_PRESSED = "com.amazon.tv.launcher.HOME_PRESSED";
+    private BroadcastReceiver homePressed;
+
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
         if (!HomeMode.AMAZON) return;
+        if (homePressed == null) {
+            homePressed = new BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent i) {
+                    if (!HomeMode.fireHome(RemoteKeyService.this)) return;
+                    lastHome = SystemClock.uptimeMillis();
+                    showHome();   // the window change may bring it too: moving a task already in front changes nothing
+                }
+            };
+            try {
+                IntentFilter f = new IntentFilter(HOME_PRESSED);
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(homePressed, f, Context.RECEIVER_EXPORTED);
+                else registerReceiver(homePressed, f);
+            } catch (RuntimeException e) {
+                homePressed = null;
+                AppLog.w("Home: no launcher broadcast: " + e);
+            }
+        }
         // No remote button is ours on Fire TV, so the key filter goes: the system never waits for this service on a key
         // there, and no volume key is filtered (on TCL's Android 11 a filter alone made one press move two steps, #325).
         if (!RemoteKeys.supported()) {
@@ -104,4 +133,15 @@ public class RemoteKeyService extends AccessibilityService {
     }
 
     @Override public void onInterrupt() {}
+
+    @Override public void onDestroy() {
+        if (homePressed != null) {
+            try {
+                unregisterReceiver(homePressed);
+            } catch (RuntimeException ignored) {
+            }
+            homePressed = null;
+        }
+        super.onDestroy();
+    }
 }
