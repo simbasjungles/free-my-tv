@@ -526,6 +526,18 @@ final class Prefs {
     static boolean appFolders() { return sp().getBoolean("appFolders", false); }
     static void setAppFolders(boolean on) { put("appFolders", on); }
 
+    /**
+     * *App options* (Home Settings, off by default): holding OK on an app opens a menu with force stop, clear cache, clear
+     * data and uninstall (AppActions): "apps" in All Apps, "all" there and on the shelf, where the menu also moves the
+     * app. Off, holding OK does what it always did (All Apps: the shelf, or the folders' menu; the shelf: move).
+     */
+    static final String[] APP_OPTIONS = {"off", "apps", "all"};
+    static String appOptions() {
+        String v = sp().getString("appOptions", "off");
+        return v.equals("apps") || v.equals("all") ? v : "off";
+    }
+    static void setAppOptions(String v) { put("appOptions", v); }
+
     /** All Apps' folders, in the order they were made (JSON: [{"name": …, "apps": [package…]}]); none until one is made. */
     static List<Folders.Folder> folders() {
         List<Folders.Folder> out = new ArrayList<>();

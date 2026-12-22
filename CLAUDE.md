@@ -754,6 +754,19 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   `tests/FoldersTest.java`), `Prefs.folders()` keeps them as JSON, saved without a new `Prefs.version` (the home
   screen would start over), and `HomeApps.groupFolders` turns the app list into folder tiles (kind `FOLDER`) plus the
   apps in none. They exist only in All Apps; the shelf and the picks use the packages.
+- App options (`AppActions`; Google TV and Android TV, the ADB ones only where `Capabilities.adb`): *Home Settings* →
+  *App options* (`Prefs.appOptions`: `off`, the default, `apps` or `all`). Off, holding OK does what it always did; on,
+  it opens the app's menu in All Apps (with Folders in All Apps off too), and with `all` on the shelf too, where the
+  menu also has Move and Take off the shelf (else the hold lifts the app to move). *Force stop* (`am force-stop`)
+  and *Clear cache* (`pm clear --cache-only` on Android 14+, before it `CacheTool`, run as the shell with `app_process` as `BtTool` is, calling
+  `deleteApplicationCacheFiles`) follow `HomeMode.mayStop`; *Clear data…* (`pm clear`) only for apps the person
+  installed (never a system app or an updated one), after an in-app dialog with Cancel focused. Stop and clear data
+  refuse, as Recent Apps does, an enabled accessibility service's app, the keyboard and what `neededByTv` keeps;
+  clear data also refuses an app in `HomeMode.wifiOwners` (or any app while the Wi-Fi service doesn't answer). Each
+  runs on its own thread and ends in a toast. *Uninstall…* needs no ADB (any mode, Fire TV too): `ACTION_DELETE` to
+  Android's own confirmation, with `REQUEST_DELETE_PACKAGES`, only for apps the person installed (not an updated
+  preinstalled app, where it would offer to remove the updates) and never ourselves (`AppActions.mayUninstall`).
+  Where nothing but the shelf is on offer, the hold still toggles the shelf at once.
 - What's playing (`NowPlaying`) comes from the apps' media sessions, which Android hands only to an allowed notification
   listener. A listener could read every notification, so ours follows Home Settings' *Now Playing widget* (off by
   default): turning it on allows it through ADB (`HomeMode.nowPlayingAccess`, `cmd notification allow_listener`; the

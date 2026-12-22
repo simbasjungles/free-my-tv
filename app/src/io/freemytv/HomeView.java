@@ -162,7 +162,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         @Override public void click(int id) { if (recentsOpen()) recents.openFocused(); else activate(); }
         @Override public boolean clickable(int id) { int g = (id - 1) / 1000; return g != WIDGETS && g != WATCH_NOTE; }
         @Override public boolean holdable(int id) { return a11yHolds(id); }
-        @Override public void hold(int id) { if (recentsOpen()) recents.closeFocused(); else if (sheetOpen) a11yHold(); else if (canReorder()) startReorder(); else showMenu(); }
+        @Override public void hold(int id) {
+            if (recentsOpen()) recents.closeFocused();
+            else if (sheetOpen) a11yHold();
+            else if (canShelfMenu()) showShelfMenu();
+            else if (canReorder()) startReorder();
+            else showMenu();
+        }
     });
     private final RectF a11yRect = new RectF();
     private final Layer sky, heroLayer, status, platter, tiles, drawerLayer, sheetLayer, toastLayer, menuLayer, recentLayer;
@@ -3338,8 +3344,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
                 // Opens on release, and only if the press happened here: the release of an OK pressed inside another
                 // app opens nothing.
-                // Held (~0.5 s) on a shelf app: move mode; on an app in All Apps: on or off the shelf (with Folders in
-                // All Apps on, its menu, and a folder's); on a Continue Watching card: its menu. A timer, since not
+                // Held (~0.5 s) on a shelf app: move mode (its menu, with App options on the shelf too); on an
+                // app in All Apps: on or off the shelf (its menu, with Folders in All Apps on or where the app options
+                // can run, and a folder's); on a Continue Watching card: its menu. A timer, since not
                 // every remote repeats a held key, or the long-press repeat, whichever comes first; the release after
                 // a hold opens nothing.
                 if (down) {
@@ -3347,7 +3354,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                         okDown = true;
                         okHeld = false;
                         handler.removeCallbacks(holdStart);
-                        holdArmed = sheetOpen ? canHold(gridIndex) : canReorder() || canHold();
+                        holdArmed = sheetOpen ? canHold(gridIndex) : canShelfMenu() || canReorder() || canHold();
                         if (holdArmed) handler.postDelayed(holdStart, HOLD_MS);
                     } else if (okDown && holdArmed && e.isLongPress()) {
                         hold();
@@ -3641,8 +3648,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void hold() {
         if (sheetOpen) {
-            if (Prefs.appFolders()) showAppMenu();
+            if (wantsAppMenu(gridIndex)) showAppMenu();
             else toggleShelf();
+        } else if (canShelfMenu()) {
+            showShelfMenu();
         } else if (canReorder()) {
             startReorder();
         } else if (canHold()) {
@@ -3657,8 +3666,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void a11yHold() {
         if (SystemClock.uptimeMillis() - toggledAt < 1000) return;
         if (okDown) okHeld = true;     // the remote's release must not open the app
-        if (Prefs.appFolders()) showAppMenu();
+        if (wantsAppMenu(gridIndex)) showAppMenu();
         else toggleShelf();
+    }
+
+    /**
+     * Holding OK in All Apps opens a menu with Folders in All Apps on, or on an app with App options on (with only the
+     * shelf to offer, showAppMenu toggles it at once instead); off, the shelf at once, as always.
+     */
+    private boolean wantsAppMenu(int i) {
+        if (Prefs.appFolders()) return true;
+        return !Prefs.appOptions().equals("off") && i < others.size() && others.get(i).kind == HomeApps.APP;
     }
 
     // MARK: - Folders in All Apps
@@ -3705,7 +3723,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     /**
-     * Holding OK in All Apps with Folders in All Apps on: the shelf, and the folders (new, into, out of; rename and
+     * Holding OK in All Apps with Folders in All Apps on, or on an app the options below can act on: the shelf, the
+     * folders (while they're on), and force stop, clear cache and clear data (AppActions). The folders (new, into, out of; rename and
      * delete on a folder). Android's own dialogs, as in Settings: a name is typed with the TV's keyboard.
      */
     private void showAppMenu() {
@@ -3740,15 +3759,24 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         final Context c = getContext().getApplicationContext();
         final String pkg = it.pkg;
+        final boolean withFolders = Prefs.appFolders();
         LOADER.execute(() -> {
             final boolean onShelf = HomeApps.onShelf(c, pkg);   // asks the package manager: not on the UI thread
-            final List<Folders.Folder> folders = Prefs.folders();
+            final boolean clearData = AppActions.mayClearData(c, pkg);
+            final boolean uninstall = AppActions.mayUninstall(c, pkg);
+            final List<Folders.Folder> folders = withFolders ? Prefs.folders() : new ArrayList<>();
             handler.post(() -> {
                 if (!focusedIs(it)) return;   // the focus moved on, or All Apps closed, meanwhile
                 List<String> labels = new ArrayList<>();
                 List<Runnable> actions = new ArrayList<>();
                 labels.add(onShelf ? Ui.tr("Take off the shelf") : Ui.tr("Put on the shelf"));
                 actions.add(() -> { if (focusedIs(it)) toggleShelf(); });
+                if (!withFolders) {
+                    addAppActions(it, clearData, uninstall, labels, actions);
+                    if (labels.size() == 1) toggleShelf();   // nothing else to offer: on or off the shelf at once
+                    else showAppMenu(it.label, labels, actions);
+                    return;
+                }
                 final String in = Folders.folderOf(folders, pkg);
                 if (in != null) {
                     labels.add(Ui.tr("Take out of the folder"));
@@ -3766,7 +3794,140 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 }
                 labels.add(Ui.tr("New folder…"));
                 actions.add(() -> askFolderName("", name -> moveToFolder(pkg, name)));
+                addAppActions(it, clearData, uninstall, labels, actions);
                 showAppMenu(it.label, labels, actions);
+            });
+        });
+    }
+
+    // MARK: - The app options (force stop, clear cache, clear data), in All Apps' menu and the shelf's
+
+    /**
+     * The options this app may have here (AppActions: through the TV's ADB, but Uninstall, which Android's own screen
+     * confirms); clearData and uninstall were read off the UI thread.
+     */
+    private void addAppActions(HomeApps.Item it, boolean clearData, boolean uninstall, List<String> labels,
+            List<Runnable> actions) {
+        final Context c = getContext().getApplicationContext();
+        final String pkg = it.pkg, label = it.label;
+        if (Prefs.appOptions().equals("off")) return;   // Home Settings › App options
+        if (!AppActions.mayStop(c, pkg)) {
+            addUninstall(pkg, label, uninstall, labels, actions);
+            return;
+        }
+        labels.add(Ui.tr("Force stop"));
+        actions.add(() -> runAppAction(() -> AppActions.forceStop(c, pkg, label)));
+        if (AppActions.mayClearCache(c, pkg)) {
+            labels.add(Ui.tr("Clear cache"));
+            actions.add(() -> runAppAction(() -> AppActions.clearCache(c, pkg, label)));
+        }
+        if (clearData) {
+            labels.add(Ui.tr("Clear data…"));
+            actions.add(() -> confirmClearData(pkg, label));
+        }
+        addUninstall(pkg, label, uninstall, labels, actions);
+    }
+
+    private void addUninstall(String pkg, String label, boolean uninstall, List<String> labels, List<Runnable> actions) {
+        if (!uninstall) return;
+        labels.add(Ui.tr("Uninstall…"));
+        actions.add(() -> {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:" + pkg)));
+            } catch (RuntimeException e) {   // no uninstall screen on this TV
+                AppLog.w("uninstall: " + e);
+                showToast(Ui.trf("Couldn't uninstall {app}.", "app", label));
+            }
+        });
+    }
+
+    /** Asks first, with Cancel focused: the app's sign-ins and settings go, and nothing brings them back. */
+    private void confirmClearData(String pkg, String label) {
+        final Context c = getContext().getApplicationContext();
+        AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(Ui.trf("Clear the data of {app}?", "app", label))
+                .setMessage(Ui.tr("This signs you out of it and deletes its settings and downloads, as if it was just installed. This can't be undone."))
+                .setPositiveButton(Ui.tr("Clear data"), (d, which) -> runAppAction(() -> AppActions.clearData(c, pkg, label)))
+                .setNegativeButton(Ui.tr("Cancel"), null)
+                .create();
+        showDialog(dialog);
+        if (appMenu == dialog) {
+            android.widget.Button cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (cancel != null) cancel.requestFocus();
+        }
+    }
+
+    /** On a thread of its own (an ADB call can take seconds); its answer is a toast. Nothing may escape (the watchdog counts it). */
+    private void runAppAction(java.util.function.Supplier<String> action) {
+        new Thread(() -> {
+            String text;
+            try {
+                text = action.get();
+            } catch (RuntimeException e) {
+                AppLog.w("app action: " + e);
+                text = null;
+            }
+            final String shown = text;
+            if (shown != null) handler.post(() -> showToast(shown));
+        }, "app-action").start();
+    }
+
+    /** Holding OK on the shelf opens the app's menu (Home Settings › App options: in All Apps and on the shelf) instead of lifting it. */
+    private boolean canShelfMenu() {
+        return Prefs.appOptions().equals("all") && !sheetOpen && !menuOpen && !reordering && !drawerOpen && zone == Z_SHELF
+                && shelfIndex < shelf.size() && shelfMenuFor(shelf.get(shelfIndex));
+    }
+
+    /** An app has a menu on the shelf; an input or Live TV still lifts to move. */
+    private static boolean shelfMenuFor(HomeApps.Item it) {
+        return it.kind == HomeApps.APP && it.pkg != null;
+    }
+
+    private boolean shelfFocusedIs(HomeApps.Item it) {
+        return !sheetOpen && zone == Z_SHELF && shelfIndex < shelf.size() && shelf.get(shelfIndex) == it;
+    }
+
+    private void showShelfMenu() {
+        handler.removeCallbacks(holdStart);
+        holdArmed = false;
+        if (!canShelfMenu() || appMenu != null && appMenu.isShowing()) return;
+        okHeld = true;
+        final HomeApps.Item it = shelf.get(shelfIndex);
+        final boolean move = canReorder();
+        final Context c = getContext().getApplicationContext();
+        click.open();
+        LOADER.execute(() -> {
+            final boolean clearData = AppActions.mayClearData(c, it.pkg);   // asks the package manager
+            final boolean uninstall = AppActions.mayUninstall(c, it.pkg);
+            handler.post(() -> {
+                if (!shelfFocusedIs(it)) return;   // the focus moved on meanwhile
+                List<String> labels = new ArrayList<>();
+                List<Runnable> actions = new ArrayList<>();
+                if (move) {
+                    labels.add(Ui.tr("Move"));
+                    actions.add(() -> { if (shelfFocusedIs(it)) startReorder(); });
+                }
+                if (!Prefs.shelfRecent()) {   // "Last opened first" fills the shelf itself
+                    labels.add(Ui.tr("Take off the shelf"));
+                    actions.add(() -> takeOffShelf(it));
+                }
+                addAppActions(it, clearData, uninstall, labels, actions);
+                if (labels.isEmpty()) return;
+                showAppMenu(it.label, labels, actions);
+            });
+        });
+    }
+
+    private void takeOffShelf(HomeApps.Item it) {
+        final Context c = getContext().getApplicationContext();
+        LOADER.execute(() -> {
+            List<String> list = new ArrayList<>(HomeApps.shelfPackages(c));
+            if (!list.remove(it.pkg)) return;
+            Prefs.setShelf(list);
+            handler.post(() -> {
+                shelfEdited = true;
+                showToast(Ui.trf("Removed from the shelf: {app}", "app", it.label));
+                reload();
             });
         });
     }
@@ -4305,7 +4466,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return !reordering && !menuOpen && !sheetOpen && lightButtons.size() > 1
                     && i >= 3 && i < 3 + lightButtons.size();
         }
-        if (group == Z_SHELF) {   // TalkBack's long click lifts the app, as holding OK does
+        if (group == Z_SHELF) {   // TalkBack's long click lifts the app or opens its menu, as holding OK does
+            if (Prefs.appOptions().equals("all") && !reordering && !menuOpen && !sheetOpen && i < shelf.size() && shelfMenuFor(shelf.get(i))) return true;
             return !reordering && !menuOpen && !sheetOpen && shelf.size() > 1 && i < shelf.size()
                     && movable(shelf.get(i));
         }
