@@ -470,9 +470,11 @@ final class Prefs {
 
     /**
      * With an Immich server, where My Photos come from: "default" (none of yours: the picks' photos, as without
-     * Immich), "immich" (all its photos) or "album" (photoAlbum, its id; photoAlbumName to show).
+     * Immich), "immich" (all its photos) or "album" (photoAlbum, its id; photoAlbumName to show). Signed in to Plex,
+     * also "plex" (photoAlbum: "" for every photo library, else PlexPhotos.path's choice).
      */
     static String photoSource() { return sp().getString("photoSource", "immich"); }
+    static boolean photosFromPlex() { return "plex".equals(photoSource()); }
     static String photoAlbum() { return sp().getString("photoAlbum", ""); }
     static String photoAlbumName() { return sp().getString("photoAlbumName", ""); }
 

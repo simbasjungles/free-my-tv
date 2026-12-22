@@ -449,7 +449,7 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   The server is one the account owns (one shared with it only when it owns none, and only with that server's own
   token), at the https addresses plex.tv lists, with the usual certificate checks and never plain http. Every failure
   it logs or shows is a `PlexError` or a class name (`Plex.why`): a JSONException's text holds the answer, which may
-  have tokens in it. Turned off in *Continue Watching apps*, nothing is asked of Plex; a server that doesn't answer
+  have tokens in it. Turned off in *Continue Watching apps*, nothing is asked of Plex for it (My Photos from Plex is its own choice); a server that doesn't answer
   rests up to 8 minutes, and one that refuses its token (401 or 403: a share taken back) loses its list and is looked for
   again. Sign out forgets the token on the TV and asks plex.tv to drop it (`DELETE /api/v2/users/signout`, best
   effort, as Trakt's revoke). The row shows the account that typed the code on every Plex Home profile.
@@ -509,7 +509,13 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   at `Photos.MAX` the oldest of Immich's make room (`-immich.jpg` names), a new source's photos replace the previous
   one's as they arrive, and `tools/photos.py`'s are never touched. Redirects are never followed (`x-api-key` would go
   along to another host).
-- *My Photos* (`PhotosActivity`, in `:home`: Home Settings > My Photos > OK, unless an Immich server is set up) is the
+  Signed in to Plex, the same sync can take the photos of the account's own Plex server instead (`Prefs.photosFromPlex`,
+  off until picked in My Photos' list; same names on disk): `Plex.photoServer` refuses a shared server and Plex's relay
+  (`PlexPhotos.refused`; `findServer` saves which it found), `PhotoServer.pick` draws photos at random with read-only
+  GETs, and `download` takes only the JPEG the server resized, never the original. Nothing of the library goes to the
+  log (the imported files are `plex-<n>`). Only in `:home`, where the account is. Default, or signing out, removes them.
+- *My Photos* (`PhotosActivity`, in `:home`: Home Settings > My Photos > OK, unless an Immich server is set up; signed
+  in to Plex, the first choice of the list OK opens) is the
   grid of imported photos. Its choices (the order, the ones left out of the screensaver, the one picked for the home
   screen, seconds per photo, shuffled) are `photos/choices.txt`, beside the photos, written whole and renamed into
   place: the folder's time moves, so `Photos.files()` reads it again in the screensaver's own process too (Android 11

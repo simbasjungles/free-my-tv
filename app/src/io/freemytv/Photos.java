@@ -509,9 +509,9 @@ final class Photos {
         return count;
     }
 
-    // MARK: - Immich's (ImmichPhotos)
+    // MARK: - Immich's, and Plex's (ImmichPhotos)
 
-    /** What ImmichPhotos leaves in the private inbox starts with this; imported, its name ends with IMMICH_END. */
+    /** What ImmichPhotos leaves in the private inbox (Plex's too) starts with this; imported, its name ends with IMMICH_END. */
     static final String IMMICH = "immich-";
     private static final String IMMICH_END = "-immich.jpg";
 

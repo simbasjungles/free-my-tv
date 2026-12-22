@@ -303,7 +303,7 @@ public class SettingsActivity extends Activity {
                         + ":" + hasKey + ":" + pendingAt + ":" + stalled + ":" + busy() + ":" + updatesValue()
                         + ":" + (Trakt.available() ? traktValue() : "") + ":" + (Plex.available() ? watchValue(Plex.PKG) : "")
                         + ":" + System.currentTimeMillis() / 60_000
-                        + ":" + (screen == HOME_SETTINGS ? Photos.files(getContext()).size() : 0) + ":" + BurnIn.step() + ":" + fireService;
+                        + ":" + (screen == HOME_SETTINGS ? Photos.files(getContext()).size() + Plex.photosMessage : "") + ":" + BurnIn.step() + ":" + fireService;
                 if (!stamp.equals(pollStamp)) invalidate();
                 pollStamp = stamp;
                 handler.postDelayed(this, busy() || updating() ? 500 : 2000);
@@ -1302,7 +1302,9 @@ public class SettingsActivity extends Activity {
             int photos = Photos.files(getContext()).size();
             v[PHOTOS_ROW] = photos == 0 ? Ui.tr("photos|None")
                     : Prefs.photos() ? Ui.plural("plural|one:{n} photo|other:{n} photos", photos) : Ui.tr("Off");
-            if (ImmichPhotos.configured(getContext())) v[PHOTOS_ROW] = immichPhotosValue(photos);
+            if (ImmichPhotos.configured(getContext()) || Prefs.photosFromPlex() && Plex.signedIn(getContext())) {
+                v[PHOTOS_ROW] = serverPhotosValue(photos);
+            }
             String clock = Prefs.clockFormat();
             v[CLOCK_ROW] = clock.equals("24") ? Ui.tr("24 hours") : clock.equals("12") ? Ui.tr("12 hours") : Ui.tr("Automatic");
             v[SOUNDS_ROW] = onOff(Prefs.sounds());
@@ -2363,12 +2365,18 @@ public class SettingsActivity extends Activity {
 
         // MARK: - My Photos (sent from a computer: tools/photos.py)
 
-        // MARK: - My Photos from an Immich server (ImmichPhotos)
+        // MARK: - My Photos from an Immich or a Plex server (ImmichPhotos)
 
         private boolean albumsAsked;
+        private boolean plexAlbums;   // the open list of albums is Plex's, else Immich's
 
-        /** My Photos with an Immich server: where they come from, and how many came. */
-        private String immichPhotosValue(int photos) {
+        /** My Photos can come from a server: OK on its row chooses. */
+        private boolean photoServers() {
+            return ImmichPhotos.configured(getContext()) || Plex.signedIn(getContext());
+        }
+
+        /** My Photos from a server: which one, and how many came. */
+        private String serverPhotosValue(int photos) {
             if (!albumsAsked) {
                 albumsAsked = true;
                 ImmichPhotos.loadAlbums(getContext(), this::invalidate);
@@ -2376,20 +2384,53 @@ public class SettingsActivity extends Activity {
             String source = Prefs.photoSource();
             if ("default".equals(source)) return Ui.tr("photos|Default");
             if (!Prefs.photos()) return Ui.tr("Off");   // nothing syncs: OK on a choice turns it on again
-            String from = "album".equals(source) ? Ui.trf("Immich: {album}", "album", Prefs.photoAlbumName()) : Ui.tr("Immich: all");
+            if (Prefs.photosFromPlex() && !Plex.photosMessage.isEmpty()) {
+                return Ui.trf("Couldn't reach the server: {error}", "error", Plex.photosMessage);
+            }
+            String from = Prefs.photosFromPlex()
+                    ? Prefs.photoAlbum().isEmpty() ? Ui.tr("Plex: all") : Ui.trf("Plex: {album}", "album", Prefs.photoAlbumName())
+                    : "album".equals(source) ? Ui.trf("Immich: {album}", "album", Prefs.photoAlbumName()) : Ui.tr("Immich: all");
             return photos == 0 ? from : from + " · " + Ui.plural("plural|one:{n} photo|other:{n} photos", photos);
         }
 
-        /** OK on My Photos with an Immich server: the picks' photos, all of Immich, or one of its albums. */
+        /**
+         * OK on My Photos with a server: Default (with Immich, the picks' photos; else the ones sent to this TV, whose
+         * screen opens from here), all of Immich's or Plex's, or one album.
+         */
         private void openPhotoSources() {
+            boolean immich = ImmichPhotos.configured(getContext());
             List<String[]> list = new ArrayList<>();
+            if (!immich) list.add(new String[] {"open", Ui.tr("My Photos") + "  ›"});
             list.add(new String[] {"default", Ui.tr("photos|Default")});
-            list.add(new String[] {"immich", Ui.tr("Immich: all photos")});
-            list.add(new String[] {"album", Ui.tr("Immich albums") + "  ›"});
-            openChoices(PICK_PHOTOS, list, Prefs.photoSource());
+            if (immich) {
+                list.add(new String[] {"immich", Ui.tr("Immich: all photos")});
+                list.add(new String[] {"album", Ui.tr("Immich albums") + "  ›"});
+            }
+            if (Plex.signedIn(getContext())) {
+                list.add(new String[] {"plex", Ui.tr("Plex: all photos")});
+                list.add(new String[] {"plexalbum", Ui.tr("Plex albums") + "  ›"});
+            }
+            openChoices(PICK_PHOTOS, list, Prefs.photosFromPlex() ? Prefs.photoAlbum().isEmpty() ? "plex" : "plexalbum"
+                    : immich ? Prefs.photoSource() : "default");
+        }
+
+        /** Read each time it opens; the list comes once Plex has answered. */
+        private void openPlexAlbums() {
+            Plex.loadPhotoAlbums(getContext(), (albums, error) -> handler.post(() -> {
+                if (screen != PICKER || pickFor != PICK_PHOTOS) return;
+                if (albums.isEmpty()) {
+                    Toast.makeText(getContext(), Ui.trf("Couldn't reach the server: {error}", "error", error), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                plexAlbums = true;
+                openChoices(PICK_ALBUM, albums, Prefs.photosFromPlex() ? Prefs.photoAlbum() : "");
+                spoken.focusMoved();
+                invalidate();
+            }));
         }
 
         private void openAlbums() {
+            plexAlbums = false;
             List<String[]> list = new ArrayList<>();
             for (ImmichPhotos.Album a : ImmichPhotos.albums) list.add(new String[] {a.id, a.name});
             openChoices(PICK_ALBUM, list, "album".equals(Prefs.photoSource()) ? Prefs.photoAlbum() : "");
@@ -2398,6 +2439,14 @@ public class SettingsActivity extends Activity {
         /** OK in My Photos' lists: applied (the sync starts now), and back to its row. */
         private void pickPhotoSource() {
             String[] choice = choices.get(pickScroll + focus);
+            if (pickFor == PICK_PHOTOS && "open".equals(choice[0])) {
+                activity.startActivity(new Intent(activity, PhotosActivity.class));
+                return;
+            }
+            if (pickFor == PICK_PHOTOS && "plexalbum".equals(choice[0])) {
+                openPlexAlbums();
+                return;
+            }
             if (pickFor == PICK_PHOTOS && "album".equals(choice[0])) {
                 if (!ImmichPhotos.albums.isEmpty()) {
                     openAlbums();
@@ -2414,13 +2463,13 @@ public class SettingsActivity extends Activity {
                 return;
             }
             boolean album = pickFor == PICK_ALBUM;
-            String source = album ? "album" : choice[0], id = album ? choice[0] : "", name = album ? choice[1] : "";
+            String source = album ? plexAlbums ? "plex" : "album" : choice[0], id = album ? choice[0] : "", name = album ? choice[1] : "";
             if (!source.equals(Prefs.photoSource()) || !id.equals(Prefs.photoAlbum())) {
                 Prefs.setPhotoSource(source, id, name);
                 ImmichPhotos.sourceChanged(getContext());
             }
             // Also when it's the same choice: My Photos turned off earlier (before the key came) is on again
-            Prefs.setPhotos(!"default".equals(source));
+            if (!"default".equals(source) || ImmichPhotos.configured(getContext())) Prefs.setPhotos(!"default".equals(source));
             ImmichPhotos.syncIfDue(getContext(), null);   // the new source starts coming now, not at the next home screen
             showSettingsRow(shownRow(PHOTOS_ROW));
         }
@@ -2862,7 +2911,7 @@ public class SettingsActivity extends Activity {
             String title = pickFor == PICK_CITY ? Ui.tr("City")
                     : pickFor == PICK_LANGUAGE ? Ui.tr("Language")
                     : pickFor == PICK_SLEEP ? Ui.tr("Sleep Timer") : pickFor == PICK_PLACE ? Ui.tr("Position")
-                    : pickFor == PICK_PHOTOS ? Ui.tr("My Photos") : pickFor == PICK_ALBUM ? Ui.tr("Immich albums")
+                    : pickFor == PICK_PHOTOS ? Ui.tr("My Photos") : pickFor == PICK_ALBUM ? plexAlbums ? Ui.tr("Plex albums") : Ui.tr("Immich albums")
                     : keyLabels()[pickFor - 1];
             c.drawText(title, LIST_X * k + 30 * k, (LIST_TOP - 24) * k, heading);
             int rows = rowCount();
@@ -2975,6 +3024,7 @@ public class SettingsActivity extends Activity {
             String where = rows < labels.length ? (from + focus + 1) + " / " + labels.length + "  ·  " : "";
             c.drawText(where + (screen == HOME_SETTINGS && full(from + focus) == PHOTOS_ROW ? (ImmichPhotos.configured(getContext())
                     ? Ui.tr("OK chooses where they come from: default, Immich or an album.")
+                    : photoServers() ? Ui.tr("OK chooses where they come from: default, Plex or an album.")
                     : Photos.files(getContext()).isEmpty()
                     ? Ui.tr("OK: send them from your phone.")
                     : Ui.tr("OK opens them; the arrows turn them on or off."))
@@ -3168,7 +3218,7 @@ public class SettingsActivity extends Activity {
             } else if (screen == HOME_SETTINGS && full(pickScroll + focus) == CITY_ROW) {
                 askCity();
                 return;
-            } else if (screen == HOME_SETTINGS && full(pickScroll + focus) == PHOTOS_ROW && ImmichPhotos.configured(getContext())) {
+            } else if (screen == HOME_SETTINGS && full(pickScroll + focus) == PHOTOS_ROW && photoServers()) {
                 openPhotoSources();
             } else if (screen == HOME_SETTINGS && full(pickScroll + focus) == PHOTOS_ROW) {
                 // My Photos: each one, its place, in the screensaver or not, the home screen's (PhotosActivity); with none
