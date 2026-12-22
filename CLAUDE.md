@@ -878,6 +878,9 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   unless the intent names the port (`input_source` = `HDMI1`, as its own source picker sends; the HY300 opens its one
   port either way), and their port reports `INPUT_STATE_CONNECTED_STANDBY` even with a source on: on Allwinner boards
   standby counts as connected.
+  A generic Android screen timeout does not turn off the HY320's lamp, while `KEYCODE_SLEEP` also puts the projector
+  into standby and can stop its fan. Do not use either as a lamp-only idle feature: it needs a projector-specific
+  command that blanks the lamp while keeping the projector running.
   Other HY300s (Amlogic txhd2, Android 13 tested; the build claims to be a Google `redfin`, model `t950s_be311`) have
   the same HTC home screen, but the Home button goes to JmLauncher (`com.jm.jmlauncher`), which ignores the default
   home: it opens the package in `persist.sys.home.selectpkg`, else the HTC one, and with that off and the property
