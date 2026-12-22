@@ -543,17 +543,20 @@
 
   var cardArt = [];   // each card's poster address as drawn
 
+  /** The three tabs are there to be focused: with a TMDB key, and the picks on top. */
+  function tabsOn() { return Data.hasKey() && !Prefs.topClock(); }
+
   function renderCards() {
     // TVmaze's picks (no TMDB key) are one list of shows: "Shows" stands alone as its name, and no tab takes focus.
-    var only = Data.showsOnly();
+    var only = !Prefs.topClock() && Data.showsOnly();
     if (!Data.hasKey() && st.tab !== (only ? 2 : 0)) { st.tab = only ? 2 : 0; st.card = 0; }
-    var list = Data.picks(TAB_KIND[st.tab]);
+    var list = Prefs.topClock() ? [] : Data.picks(TAB_KIND[st.tab]);
     var holder = $('cards');
     setClass(body, 'no-picks', !list.length);
     placeButtons();   // the small clock comes and goes with the picks
-    setClass(body, 'no-key', !Data.hasKey() && !only);   // as on Android: no title or tabs that could never show anything
+    setClass(body, 'no-key', !tabsOn() && !only);   // as on Android: no title or tabs that could never show anything
     setClass(body, 'shows-only', only);
-    if (!Data.hasKey() && st.zone === Z.TOP && st.top < 3) st.top = 3;
+    if (!tabsOn() && st.zone === Z.TOP && st.top < 3) st.top = 3;
     var same = list.length === cards.length;
     // The poster's address too: a style picked in Posters with ratings changes it for the same picks.
     for (var i = 0; same && i < list.length; i++) same = list[i].id === cards[i].id && list[i].backdrop === cards[i].backdrop && list[i].meta === cards[i].meta && Data.poster(list[i], 'w342') === cardArt[i];
@@ -577,7 +580,7 @@
     }
     st.card = Math.min(st.card, Math.max(0, list.length - 1));
     if (!list.length && st.zone === Z.CARDS) st.zone = Z.SHELF;
-    backdrop(list.length ? Data.image(list[st.card].backdrop, 'w300') : '');
+    backdrop(photoOf(st.card));
     updateFocus();
   }
 
@@ -622,6 +625,11 @@
 
   var bgUrl = null, bgFront = 'bgA', bgImg = null;
 
+  /** A card's photo for the background ('' without cards): small, unless Background blur is off. */
+  function photoOf(i) {
+    return cards.length ? Data.image(cards[i].backdrop, Prefs.blur() === 3 ? 'w1280' : 'w300') : '';
+  }
+
   /** The focused pick's photo as the background: drawn tiny and stretched, it's already as soft as a heavy blur. */
   function backdrop(url) {
     if (url === bgUrl) return;
@@ -640,7 +648,8 @@
       // the second would hide the canvas the first had just shown.
       if (bgImg !== img) return;
       var canvas = $(next), ctx = canvas.getContext('2d');
-      canvas.width = 96 >> Prefs.blur();   // 96, 48 or 24 wide: the smaller, the blurrier once stretched
+      // 96, 48 or 24 wide: the smaller, the blurrier once stretched. Off: the photo as it is (up to 1280).
+      canvas.width = Prefs.blur() === 3 ? Math.min(1280, img.width) : 96 >> Prefs.blur();
       canvas.height = Math.round(canvas.width * 9 / 16);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       setClass(canvas, 'on', true);
@@ -657,7 +666,7 @@
   function followSoon() {
     clearTimeout(bgTimer);
     bgTimer = setTimeout(function () {
-      if (cards.length) backdrop(Data.image(cards[Math.min(st.card, cards.length - 1)].backdrop, 'w300'));
+      if (cards.length) backdrop(photoOf(Math.min(st.card, cards.length - 1)));
     }, BG_FOLLOW_MS);
   }
 
@@ -949,7 +958,48 @@
 
   // MARK: - Home Settings
 
+  /** '' for Home Settings, 'quotes' for the Quotes widget's own list (its on/off and its coins), in the same sheet. */
+  var settingsPage = '';
+
+  /** The Quotes widget's list: the widget on or off, then one row per coin (the Dollar only where it can show). */
+  function quoteRows() {
+    var rows = [{label: tr('Quotes widget'), toggle: Prefs.quotes(),
+      step: function () { Prefs.set('quotes', !Prefs.quotes()); Data.settingsChanged(); }}];
+    var count = Data.dollarRow() ? 4 : 3;
+    for (var i = 0; i < count; i++) {
+      (function (i) {
+        rows.push({label: Data.coinName(i), toggle: Prefs.quotes() && Prefs.coin(i), dim: !Prefs.quotes(),
+          step: function () { if (Prefs.quotes()) { Prefs.setCoin(i, !Prefs.coin(i)); Data.settingsChanged(); } }});
+      })(i);
+    }
+    return rows;
+  }
+
+  /** The Quotes widget's row in Home Settings: Off, or the coins it shows (BTC · ETH…). */
+  function quotesValue() {
+    if (!Prefs.quotes()) return tr('Off');
+    var names = ['BTC', 'ETH', 'SOL', tr('Dollar')], on = [];
+    var count = Data.dollarRow() ? 4 : 3;
+    for (var i = 0; i < count; i++) if (Prefs.coin(i)) on.push(names[i]);
+    return on.length ? on.join(' · ') : tr('On');
+  }
+
+  function openQuotes() {
+    settingsPage = 'quotes';
+    st.row = 0;
+    renderSettings();
+  }
+
+  /** Back from the Quotes widget's list: Home Settings, on the row that opened it. */
+  function closeQuotes() {
+    settingsPage = '';
+    renderSettings();
+    for (var i = 0; i < rowsNow.length; i++) if (rowsNow[i].quotes) st.row = i;
+    updateFocus();
+  }
+
   function settingRows() {
+    if (settingsPage === 'quotes') return quoteRows();
     var unit = Prefs.temperature(), theme = Prefs.theme(), clock = Prefs.clockFormat();
     var auto = tr('Automatic'), picked = pickedLanguage();
     var rows = [
@@ -959,8 +1009,13 @@
         step: function (d) { cycle('temperature', ['auto', 'C', 'F'], unit, d); renderPanels(); }},
       {label: tr('Theme'), value: theme === 'light' ? tr('Light') : theme === 'dark' ? tr('Dark') : theme === 'schedule' ? tr('Schedule') : auto,
         step: function (d) { cycle('theme', ['auto', 'light', 'dark', 'schedule'], theme, d); checkNight(); }},
-      {label: tr('Background blur'), value: [tr('blur|Low'), tr('blur|Medium'), tr('blur|High')][Prefs.blur()],
-        step: function (d) { Prefs.set('blur', (Prefs.blur() + (d || 1) + 3) % 3); var u = bgUrl; bgUrl = null; backdrop(u); }},
+      {label: tr('Background blur'), value: [tr('blur|Low'), tr('blur|Medium'), tr('blur|High'), tr('Off')][Prefs.blur()],
+        step: function (d) {
+          Prefs.set('blur', (Prefs.blur() + (d || 1) + 4) % 4);
+          if (!bgUrl) return;
+          bgUrl = null;
+          backdrop(photoOf(Math.min(st.card, cards.length - 1)));
+        }},
       {label: tr('Clock'), value: clock === '24' ? tr('24 hours') : clock === '12' ? tr('12 hours') : auto,
         step: function (d) {
           cycle('clockFormat', ['auto', '24', '12'], clock, d);
@@ -968,8 +1023,12 @@
           renderClock();
           renderPanels();
         }},
+      Data.hasKey() || Prefs.keylessPicks() ? {label: tr('Top of the screen'), value: Prefs.topClock() ? tr('Clock') : tr('Picks'),
+        step: function () { Prefs.set('topClock', !Prefs.topClock()); renderCards(); }} : null,
       {label: tr('Small clock'), toggle: Prefs.cornerClock(),
         step: function () { Prefs.set('cornerClock', !Prefs.cornerClock()); placeButtons(); }},
+      {label: tr('Thick focus frame'), toggle: Prefs.thickFocus(),
+        step: function () { Prefs.set('thickFocus', !Prefs.thickFocus()); applyFrame(); }},
       {label: tr('Dim'), value: dimName(),
         step: function (d) { cycle('dim', ['off', 'low', 'medium', 'high', 'auto'], Prefs.dim(), d); applyDim(); }},
       {label: tr('Screensaver'), value: saverMode() === 'clock' ? tr('Clock') : tr('Photos'),
@@ -979,7 +1038,8 @@
       {label: tr('Cartoons and anime'), toggle: !Prefs.hideAnimation(),
         step: function () { Prefs.set('hideAnimation', !Prefs.hideAnimation()); Data.refresh(); }},
       // Trakt, with the person's own API app in config.properties: OK signs in with a code, or (twice) out.
-      Trakt.available() ? {label: 'Trakt', value: traktValue(), okOnly: true, step: traktOk} : null,
+      Trakt.available() ? {label: 'Trakt', value: accountValue(Trakt, function () { return trf('{url}, code {code}', {url: Trakt.url, code: Trakt.code}); }),
+        okOnly: true, step: function () { accountOk(Trakt, 'Trakt'); }} : null,
       {label: tr('Watch from the screensaver'), toggle: Prefs.saverWatch(),
         step: function () { Prefs.set('saverWatch', !Prefs.saverWatch()); }},
       {label: tr('Weather widget'), toggle: Prefs.weather(),
@@ -988,17 +1048,10 @@
         step: function (d) { if (d >= 0) openCities(); }},
       {label: tr('Forecast'), value: Prefs.forecast() === 'days' ? tr('Next days') : tr('Next hours'),
         step: function (d) { cycle('forecast', ['hours', 'days'], Prefs.forecast(), d); renderPanels(); }},
-      {label: tr('Quotes widget'), toggle: Prefs.quotes(),
-        step: function () { Prefs.set('quotes', !Prefs.quotes()); Data.settingsChanged(); }}
+      // One row for the widget and its coins: OK opens their list.
+      {label: tr('Quotes widget'), value: quotesValue(), opens: true, quotes: true,
+        step: function (d) { if (d >= 0) openQuotes(); }}
     ];
-    var names = ['Bitcoin', 'Ethereum', 'Solana', tr('Dollar')];
-    var count = Data.dollarRow() ? 4 : 3;
-    for (var i = 0; i < count; i++) {
-      (function (i) {
-        rows.push({label: names[i], toggle: Prefs.quotes() && Prefs.coin(i), dim: !Prefs.quotes(),
-          step: function () { if (Prefs.quotes()) { Prefs.setCoin(i, !Prefs.coin(i)); Data.settingsChanged(); } }});
-      })(i);
-    }
     rows.push({label: tr('TMDB key'), value: Prefs.tmdbKey().length >= 4 ? '•••• ' + Prefs.tmdbKey().slice(-4) : tr('Not set'), opens: true, tmdb: true,
       step: function (d) { if (d >= 0) openKey('tmdb'); }});
     // Without a key: shows from TVmaze, off until switched on here, and named since the TV then talks to it.
@@ -1032,10 +1085,20 @@
         })(sv[j].key, sv[j].name);
       }
     }
-    if (nuvio()) {
-      var open = Prefs.openPicks();
-      rows.push({label: tr('Open picks in'), value: open === 'nuvio' ? 'Nuvio' : tr('Streaming apps'),
-        step: function (d) { cycle('openPicks', ['apps', 'nuvio'], open, d); }});
+    var openers = (nuvio() ? ['nuvio'] : []).concat(Data.litefin() ? ['litefin'] : []);
+    if (openers.length) {
+      var open = openers.indexOf(Prefs.openPicks()) >= 0 ? Prefs.openPicks() : 'apps';
+      rows.push({label: tr('Open picks in'), value: open === 'nuvio' ? 'Nuvio' : open === 'litefin' ? 'Litefin' : tr('Streaming apps'),
+        step: function (d) { cycle('openPicks', ['apps'].concat(openers), open, d); Data.jellyfinChanged(); }});
+    }
+    if (open === 'litefin') {
+      var server = Jellyfin.server();
+      rows.push({label: tr('Jellyfin server'), value: server ? server.replace(/^https?:\/\//, '') : tr('Not set'), opens: true, jellyfin: true,
+        step: function (d) { if (d >= 0) openKey('jellyfin'); }});
+      if (server) {
+        rows.push({label: 'Jellyfin', value: accountValue(Jellyfin, function () { return trf('Quick Connect code {code}', {code: Jellyfin.code}); }),
+          okOnly: true, step: function () { accountOk(Jellyfin, 'Jellyfin'); }});
+      }
     }
     rows.push({label: tr('Live TV button'), value: boxLabel(),
       step: function (d) {
@@ -1050,6 +1113,8 @@
         step: function () { Prefs.set('homeReturns', !Prefs.homeReturns()); TV.returnHome(Prefs.homeReturns()); }});
     }
     rows.push({label: tr('Shelf'), value: '›', shelf: true, step: function (d) { if (d >= 0) openShelfEdit(); }});
+    // LG only: its own home screen is what shows when an app opened from here is closed; the service brings us back.
+    if (TV.canComeBack()) rows.push({label: tr('Return to Free My TV'), toggle: Prefs.returnApp(), step: stepReturn});
     rows.push({label: tr('About this TV'), value: '›', about: true, step: function (d) { if (d >= 0) openAbout(); }});
     if (TV.canOpenSettings) rows.push({label: tr('TV Settings'), value: '›', step: function (d) { if (d >= 0) tvSettings(); }});
     rows = rows.filter(function (r) { return !!r; });   // rows a TV or a build doesn't have (Trakt)
@@ -1067,46 +1132,66 @@
     return Data.time(new Date(2000, 0, 1, Math.floor(m / 60), m % 60).getTime());
   }
 
+  /** LG: on only once the TV has let the service read which app is in front (it may ask the person first). */
+  function stepReturn() {
+    if (Prefs.returnApp()) { TV.stopReturn(); Prefs.set('returnApp', false); return; }
+    TV.askReturn(function (ok) {
+      if (ok) Prefs.set('returnApp', true); else toast(tr("The TV didn't allow it."));
+      if (st.zone === Z.SETTINGS) renderSettings();
+    });
+  }
+
   function cycle(name, values, current, d) {
     var i = values.indexOf(current);
     Prefs.set(name, values[(i + (d || 1) + values.length) % values.length]);
   }
 
-  var rowsNow = [], traktLeaving = false, traktLeavingTimer = 0, traktSaid = '';
+  var rowsNow = [], leaving = null, leavingTimer = 0;
 
   /**
-   * The Trakt row's words: the code to type while signing in, then the account's name. How a sign-in went (declined,
+   * An account row's words (Trakt's): the code while signing in, then the account's name. How a sign-in went (declined,
    * the code expired, no connection) is a toast: those lines are wider than the row in most languages.
    */
-  function traktValue() {
-    if (Trakt.code) return trf('{url}, code {code}', {url: Trakt.url, code: Trakt.code});
-    if (Trakt.busy()) return tr('Connecting…');
-    if (Trakt.signedIn()) return traktLeaving ? tr('Sign out') : Trakt.user() || tr('Signed in');
+  function accountValue(account, codeText) {
+    if (account.code) return codeText();
+    if (account.busy()) return tr('Connecting…');
+    if (account.signedIn()) return leaving === account ? tr('Sign out') : account.user() || tr('Signed in');
     return tr('Sign in');
   }
 
+  function watchAccount(account, onChange) {
+    var said = '';
+    account.onChange(function () {
+      onChange();
+      var message = account.message();
+      if (message && message !== said) toast(message);
+      said = message;
+      if (st.zone === Z.SETTINGS) renderSettings();
+    });
+  }
+
   /** The sign-out question is over (answered, the row left, or its toast gone): the row reads the account again. */
-  function traktStays() {
-    clearTimeout(traktLeavingTimer);
-    if (!traktLeaving) return;
-    traktLeaving = false;
+  function accountStays() {
+    clearTimeout(leavingTimer);
+    if (!leaving) return;
+    leaving = null;
     setClass($('toast'), 'on', false);
     if (st.zone === Z.SETTINGS) renderSettings();
   }
 
-  /** OK on the Trakt row: a code to sign in with; signed in, a first OK asks, a second signs out. */
-  function traktOk() {
-    if (!Trakt.signedIn()) { if (!Trakt.busy()) Trakt.signIn(); return; }
-    if (!traktLeaving) {
-      traktLeaving = true;
-      toast(trf("Sign out of {name}? The picks go back to TMDB's alone.", {name: Trakt.user() || 'Trakt'}));
+  /** OK on an account row: a code to sign in with; signed in, a first OK asks, a second signs out. */
+  function accountOk(account, name) {
+    if (!account.signedIn()) { if (!account.busy()) account.signIn(); return; }
+    if (leaving !== account) {
+      accountStays();
+      leaving = account;
+      toast(trf("Sign out of {name}? The picks go back to TMDB's alone.", {name: account.user() || name}));
       // The question lasts as long as its toast: a second OK later (or a click after the pointer came back) asks again.
-      clearTimeout(traktLeavingTimer);
-      traktLeavingTimer = setTimeout(traktStays, 6000);
+      leavingTimer = setTimeout(accountStays, 6000);
       return;
     }
-    traktStays();
-    Trakt.signOut();
+    accountStays();
+    account.signOut();
   }
 
   function renderSettings() {
@@ -1114,7 +1199,7 @@
     box.innerHTML = '';
     var title = el('div', 'title', box);
     sym('settings', title);
-    title.appendChild(document.createTextNode(tr('Home Settings')));
+    title.appendChild(document.createTextNode(settingsPage === 'quotes' ? tr('Quotes widget') : tr('Home Settings')));
     var list = el('div', 'list', box), holder = el('div', 'rows', list);
     rowsNow = settingRows();
     list.style.height = Math.min(rowsNow.length, 7) * 78 + 'px';
@@ -1148,6 +1233,7 @@
   function openSettings() {
     st.zone = Z.SETTINGS;
     st.row = 0;
+    settingsPage = '';
     renderSettings();
     setClass($('settings'), 'open', true);
     updateFocus();
@@ -1335,6 +1421,16 @@
 
   /** What the sheet says and does for keyKind (each text a literal for tools/translate.py). */
   function keyText() {
+    if (keyKind === 'jellyfin') {
+      return {
+        title: tr('Jellyfin server'), removeAsk: tr('Remove the Jellyfin server?'), checking: tr('Checking the server…'),
+        bad: tr("That doesn't look like a server address."), refused: tr("That isn't a Jellyfin server."),
+        unreachable: function (e) { return trf("Couldn't reach the server: {error}", {error: e}); }, saved: tr('Saved. Now sign in on the Jellyfin row.'),
+        placeholder: 'http://192.168.1.20:8096', pref: 'jellyfinServer', onTV: Prefs.jellyfinServerOnTV(), remove: tr('Remove the address'),
+        clean: Jellyfin.address, check: Jellyfin.checkServer, changed: Data.jellyfinChanged,
+        steps: tr("Your Jellyfin server's address, as Litefin shows it. Signed in, the picks are only titles the server has.")
+      };
+    }
     if (keyKind === 'rpdb') {
       return {
         title: tr('RPDB key'), removeAsk: tr('Remove the RPDB key?'), checking: tr('Checking the key with RPDB…'),
@@ -1392,7 +1488,7 @@
     var save = el('div', 'row', holder, tr('Save'));
     forward(el('span', 'value', save));
     hover(save, Z.KEY, 1);
-    if (kt.onTV) hover(el('div', 'row', holder, tr('Remove the key')), Z.KEY, 2);
+    if (kt.onTV) hover(el('div', 'row', holder, kt.remove || tr('Remove the key')), Z.KEY, 2);
     if (keyStatus) setClass(el('div', 'hint', box, keyStatus), 'warn', keyWarn);
     el('div', 'hint steps', box, kt.steps);
     if (inField) openField('keypick');
@@ -1400,7 +1496,7 @@
   }
 
   function openKey(kind) {
-    keyKind = kind === 'watchmode' || kind === 'rpdb' ? kind : 'tmdb';
+    keyKind = kind === 'watchmode' || kind === 'rpdb' || kind === 'jellyfin' ? kind : 'tmdb';
     setClass($('settings'), 'open', false);
     st.zone = Z.KEY;
     st.key = 0;
@@ -1430,7 +1526,7 @@
   }
 
   function saveKey() {
-    var f = fieldOf('keypick'), typed = f ? f.value : '', key = cleanKey(typed);
+    var f = fieldOf('keypick'), typed = f ? f.value : '', key = (keyText().clean || cleanKey)(typed);
     closeField('keypick');
     if (!typed.replace(/\s+/g, '')) { st.key = 0; openField('keypick'); updateFocus(); return; }
     var kt = keyText();
@@ -1654,12 +1750,23 @@
 
   function pickTarget(p) {
     if (!p) return null;
-    // Nuvio's links take a TMDB id: TVmaze's picks (no TMDB key) open their streaming app.
-    var via = Prefs.openPicks() === 'nuvio' && p.source !== 'tvmaze' ? nuvio() : null;
+    // Nuvio's and Litefin's links take a TMDB id: TVmaze's picks (no TMDB key) open their streaming app.
+    var choice = p.source === 'tvmaze' ? 'apps' : Prefs.openPicks();
+    var via = choice === 'nuvio' ? nuvio() : choice === 'litefin' ? Data.litefin() : null;
     var app = via || Data.appFor(p.app);
     if (!app) return null;
+    return {app: app, params: via ? openerParams(choice, p) : null};
+  }
+
+  function openerParams(choice, p) {
+    if (choice === 'litefin') {
+      var params = {tmdbId: p.id, mediaType: p.kind === 'tv' ? 'tv' : 'movie', title: p.title};
+      if (p.jellyfinId) params.itemId = p.jellyfinId;
+      if (p.play) params.play = true;
+      return params;
+    }
     // Nuvio's own link for the title, as on Android (nuvio://tmdb/movie/603); webOS apps get links as contentTarget.
-    return {app: app, params: via ? {contentTarget: 'nuvio://tmdb/' + (p.kind === 'tv' ? 'series' : 'movie') + '/' + p.id} : null};
+    return {contentTarget: 'nuvio://tmdb/' + (p.kind === 'tv' ? 'series' : 'movie') + '/' + p.id};
   }
 
   /**
@@ -1824,17 +1931,17 @@
         else if (dy > 0) { openDrawer(); return; }
         else if (dy < 0) {
           if (cards.length) { st.zone = Z.CARDS; st.card = nearest(cardNodes, centerX(tiles[st.shelf])); }
-          else { st.zone = Z.TOP; st.top = Data.hasKey() ? st.tab : 3; }
+          else { st.zone = Z.TOP; st.top = tabsOn() ? st.tab : 3; }
         }
         break;
       case Z.CARDS:
         if (dx) st.card = Math.max(0, Math.min(cards.length - 1, st.card + dx));
-        else if (dy < 0) { st.zone = Z.TOP; st.top = Data.hasKey() ? st.tab : 3; }   // TVmaze's picks have no tabs
+        else if (dy < 0) { st.zone = Z.TOP; st.top = tabsOn() ? st.tab : 3; }   // TVmaze's picks have no tabs
         else if (shelf.length) { st.zone = Z.SHELF; st.shelf = nearest(tiles, centerX(cardNodes[st.card])); }
         break;
       case Z.TOP:
         if (dx) {
-          st.top = Math.max(Data.hasKey() ? 0 : 3, Math.min(5, st.top + dx));   // without the picks the tabs can't hold focus
+          st.top = Math.max(tabsOn() ? 0 : 3, Math.min(5, st.top + dx));   // without the picks the tabs can't hold focus
           if (st.top < 3) selectTab(st.top);   // as on Apple TV: focusing a tab selects it
         } else if (dy > 0) {
           if (cards.length) { st.zone = Z.CARDS; st.card = Math.min(cards.length - 1, st.top < 3 ? 0 : cards.length - 1); }
@@ -1850,7 +1957,7 @@
         if (g >= 0 && g < others.length && (dx === 0 || Math.floor(g / 5) === Math.floor(st.grid / 5))) st.grid = g;
         break;
       case Z.SETTINGS:
-        if (dy) { st.row = Math.max(0, Math.min(rowsNow.length - 1, st.row + dy)); traktStays(); }   // off the row: no sign-out pending
+        if (dy) { st.row = Math.max(0, Math.min(rowsNow.length - 1, st.row + dy)); accountStays(); }   // off the row: no sign-out pending
         else if (dx && rowsNow[st.row]) {
           var r = rowsNow[st.row];
           // A row that opens a list opens toward its chevron, which points left when mirrored.
@@ -1888,6 +1995,7 @@
     if (st.zone === Z.CITY) { closeCities(false); return; }
     if (st.zone === Z.KEY) { if (keyAsking) askRemoveKey(false); else closeKey(); return; }
     if (st.zone === Z.ABOUT) { closeAbout(); return; }
+    if (st.zone === Z.SETTINGS && settingsPage === 'quotes') { closeQuotes(); return; }
     if (sheetOpen()) { closeSheets(); return; }
     if (st.zone === Z.DRAWER) { closeDrawer(); return; }
     if (st.zone !== Z.SHELF && shelf.length) { st.zone = Z.SHELF; updateFocus(); return; }
@@ -1900,7 +2008,7 @@
       if (saverOn || (sheetOpen() !== (zone === Z.APPS || zone === Z.SETTINGS || zone === Z.EDIT || zone === Z.LANG || zone === Z.CITY || zone === Z.KEY || zone === Z.ABOUT))) return;
       if (zone === Z.DRAWER && st.zone !== Z.DRAWER) return;
       if (zone !== Z.DRAWER && st.zone === Z.DRAWER && zone !== Z.SHELF) return;
-      if (zone === Z.TOP && index < 3 && !Data.hasKey()) return;   // the tabs are hidden without the picks
+      if (zone === Z.TOP && index < 3 && !tabsOn()) return;   // the tabs are hidden without the picks
       if (zone === Z.SHELF && st.zone === Z.DRAWER) closeDrawer();
       st.zone = zone;
       if (zone === Z.TOP) { st.top = index; if (index < 3) selectTab(index); }
@@ -1908,7 +2016,7 @@
       else if (zone === Z.SHELF) st.shelf = index;
       else if (zone === Z.DRAWER) st.drawer = index;
       else if (zone === Z.APPS) st.grid = index;
-      else if (zone === Z.SETTINGS) { if (st.row !== index) { st.row = index; traktStays(); } }
+      else if (zone === Z.SETTINGS) { if (st.row !== index) { st.row = index; accountStays(); } }
       else if (zone === Z.EDIT) st.edit = index;
       else if (zone === Z.LANG) st.lang = index;
       else if (zone === Z.CITY) st.city = index;
@@ -1960,15 +2068,18 @@
     return v === 'low' ? 1 : v === 'medium' ? 2 : v === 'high' ? 3 : 0;
   }
 
+  /** Home Settings > Thick focus frame, as a class on the body (home.css). */
+  function applyFrame() { setClass(body, 'thick', Prefs.thickFocus()); }
+
   /** The panel's brightness is a private API: this is a black layer over the picture instead. */
   function applyDim() {
     var level = dimLevel();
     $('dim').className = 'layer' + (level ? ' d' + level : '');
   }
 
-  /** The screensaver's photos: picks with an app on the TV. */
+  /** The screensaver's photos: picks with an app on the TV, or from the Jellyfin server (those name no app). */
   function saverPhotos() {
-    return Data.showcase().filter(function (p) { return p.backdrop && Data.usable(p.app); });
+    return Data.showcase().filter(function (p) { return p.backdrop && (p.source === 'jellyfin' || Data.usable(p.app)); });
   }
 
   function showSaver() {
@@ -2177,18 +2288,14 @@
   function reopened() {
     // LG: with handlesRelaunch the app has to come to the front itself, or opening it again while it runs shows nothing.
     if (window.PalmSystem && window.PalmSystem.activate) window.PalmSystem.activate();
+    TV.stopReturn();   // back in front: the service has nothing left to watch
     reset();
     loadApps(function () { renderShelf(); renderDrawer(); restInDrawer(); Data.refresh(); });
   }
 
   // Trakt: each step of a sign-in shows in its row, and how it ended in a toast; signing in or out brings the picks again.
-  Trakt.onChange(function () {
-    Data.traktChanged();
-    var said = Trakt.message();
-    if (said && said !== traktSaid) toast(said);
-    traktSaid = said;
-    if (st.zone === Z.SETTINGS) renderSettings();
-  });
+  watchAccount(Trakt, Data.traktChanged);
+  watchAccount(Jellyfin, Data.jellyfinChanged);
 
   window.addEventListener('resize', fit);
   document.addEventListener('webOSRelaunch', reopened);   // LG: opened again while running
@@ -2214,6 +2321,7 @@
   fit();
   renderTop();
   applyDim();
+  applyFrame();
   tickClock();
   // Until Inter is in, the small clock has the fallback font's width: measured again then (and on every minute anyway).
   window.addEventListener('load', placeButtons);

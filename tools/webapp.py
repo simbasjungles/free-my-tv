@@ -51,6 +51,8 @@ def read_config(path):
             sys.exit('config.properties: %s must be a number (got "%s")' % (key, v))
         return v
 
+    open_picks_in = values.get('open_picks_in', '').strip().lower()
+
     return {
         'tmdbKey': values.get('tmdb_key', ''),
         'tmdbRegion': values.get('tmdb_region', 'US') or 'US',
@@ -76,16 +78,20 @@ def read_config(path):
         # Samsung: Home pressed in an app opened from here brings Free My TV back. It changes the package's manifest
         # (tizen/build.py), so only a build that asks for it carries it; the release doesn't.
         'homeButton': values.get('samsung_home_button', 'false').lower() == 'true',
+        # Samsung: apps that only point to a broadcaster's HbbTV service (BBC iPlayer, Channel 4, SVT Play) open in the
+        # TV's HbbTV viewer. It adds a privilege to the package's manifest (tizen/build.py), so the release doesn't have it.
+        'hbbtv': values.get('samsung_hbbtv', 'false').lower() == 'true',
         # Samsung: a Smart Hub button in the drawer, for TVs where Free My TV was made the Home app and the Home key
         # therefore no longer opens Smart Hub.
         'smartHub': values.get('samsung_hub_shortcut', 'false').lower() == 'true',
-        'openPicksIn': 'nuvio' if values.get('open_picks_in', '').strip().lower() == 'nuvio' else 'apps',
+        'openPicksIn': open_picks_in if open_picks_in in ('nuvio', 'litefin') else 'apps',
         # 24 or 12 forces the clock; auto follows the language's catalogue.
         'clockFormat': values.get('clock_format', '').strip() if values.get('clock_format', '').strip() in ('24', '12') else 'auto',
         # Optional: the person's RPDB key (ratingposterdb.com): the picks' posters with their IMDb, Metacritic and Rotten Tomatoes scores.
         'rpdbKey': values.get('rpdb_key', '').strip(),
         # Trakt (Home Settings > Trakt): only the Client ID of the person's own API app; no secret (device code with PKCE).
         'traktClientId': values.get('trakt_client_id', '').strip(),
+        'jellyfinServer': values.get('jellyfin_server', '').strip(),
     }
 
 

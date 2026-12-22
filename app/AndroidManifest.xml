@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.freemytv"
-    android:versionCode="7"
-    android:versionName="2.0">
+    android:versionCode="8"
+    android:versionName="2.1">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- On the Hisense projector only, while Android reports local media playback. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- After the TV boots (and after a TV update), checks that Free My TV mode is still as you left it. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- The sleep timer's minutes left over any app (SleepOverlay), when picked; allowed through ADB, as Android TV
@@ -17,6 +19,8 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- Updates from GitHub's releases (Updates): Android's installer still asks before each one. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- The app menu's Uninstall: Android's own confirmation asks first (AppActions.mayUninstall) -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- "Continue watching": what you left half-way in your apps, from Android TV's own Watch Next list. -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <!-- Yandex TV: its source player opens an HDMI port only for apps holding this (a "normal" permission, granted at
@@ -26,6 +30,8 @@
          granted at install; from 12 it is asked for when Status icons is turned on (and only the icon needs it). -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- The Bluetooth panel connects paired headphones (BluetoothPanelActivity, Android 8 to 11 only). -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
 
     <!-- Android 11+: without this list the app can't "see" the other apps (getLeanbackLaunchIntentForPackage
          returns null). The shelf and streaming apps, the live TV apps and, through the <intent>, every TV app
@@ -113,6 +119,9 @@
         </intent>
         <intent>
             <action android:name="com.android.tv.settings.CONNECTED_DEVICES" />
+        </intent>
+        <intent>
+            <action android:name="com.google.android.intent.action.CONNECT_INPUT" />
         </intent>
         <!-- Yandex TV: its live app opens the HDMI ports and plays the channels -->
         <package android:name="com.yandex.tv.live" />
@@ -254,6 +263,17 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:taskAffinity="io.freemytv.panel"
+            android:excludeFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection"
+            android:theme="@style/FreeMyTV.Panel" />
+
+        <!-- The top Bluetooth button's list of paired headphones, where the TV has no Bluetooth screen to open. -->
+        <activity
+            android:name=".BluetoothPanelActivity"
+            android:process=":home"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="io.freemytv.bluetooth"
             android:excludeFromRecents="true"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection"
             android:theme="@style/FreeMyTV.Panel" />

@@ -42,7 +42,10 @@ before you do it, and let them do the taps on the TV.
   (`adbAuthorized`), the switch turns the service on and *Original* also runs its usual steps (the screensaver only
   if it is ours). No remote button is ours there, so the service drops its key filter when it connects (no key waits
   on it). TV Settings is the launcher's own window: opening it from our screens holds the takeover for 6 s
-  (`HomeMode.holdHome`).
+  (`HomeMode.holdHome`), and so does the Amazon Appstore, which hands off to a page of the launcher
+  (`HomeActivity_vNext`, `NAVIGATE_TO_GAMES`; AFTKRT, Fire OS 8.1.8.6, #628). A second Home press within a second and
+  Home inside TV Settings show no window change of the launcher's: its `com.amazon.tv.launcher.HOME_PRESSED` broadcast,
+  sent at every press, brings us back there (#616, tested on an AFTKM), hold or no hold.
   `FireHomeActivity` answers HOME there and is off everywhere else (in the manifest; `App.fireHome` turns it on only on
   Fire OS), so no other TV has two home activities (#467).
 - Never turn off an app that saved a Wi-Fi network: Android deletes its networks and Original can't bring them
@@ -339,7 +342,8 @@ Then, in the code:
   Android's own pieces (`CORE`: with the permission controller or package installer off, a TV may not start again) and
   factory menus (`FACTORY`), and `neededByTv` keeps on, on the TV itself, anything that asks for `TV_INPUT_HARDWARE`
   (the layer under HDMI and the tuner: off, inputs show "No signal") or receives the remote's Input key
-  (`fusion.android.tv.demo` does on several MediaTek boards).
+  (`fusion.android.tv.demo` does on several MediaTek boards and a Philips, #611; it stays on everywhere, since on a JVC
+  it holds the Bluetooth pairing screen and nothing in its dump says so, #615).
 - `HomeApps.SHELF`, `LIVE_TV_APPS` and `HIDDEN`: the shelf apps, the brand's live TV app, apps to hide from All Apps.
 - Build, install, have them switch on the TV, read `adb logcat -s FreeMyTV`, then have them switch back to
   *Original* once and confirm everything returned.
@@ -355,6 +359,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
 `adb shell settings put secure screensaver_components <stock screensaver>`. On an HY300 with JmLauncher, also
 `adb shell setprop persist.sys.home.selectpkg ''`. On TCL, an older version may also have turned off
 `com.tcl.channelplus` and `com.tcl.waterfall.overseas` (Live TV's channel source and TCL Channel): `pm enable` them too.
+On TCL's Android 14 and newer, its held-Volume loop stays until a restart; without the key service it adds nothing.
+To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f /data/local/tmp/freemytv-volume.*`.
 
 ## The code
 
@@ -423,7 +429,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   while Home Settings > Posters with ratings isn't Off: the posters' images, by TMDB id, with RPDB's shared free keys (`RPDB_FREE`) or the person's own; a poster that doesn't load is TMDB's for the next hour, `Data.posterFailed`), your Plex
   server (with a `plex_url`), your Immich server (with `immich_server` and its key), Trakt (with a `trakt_client_id`,
   once the person signs in on the TV), Plex's account and your Plex server (once the person signs in to Plex on the
-  TV), TVmaze (LG and Samsung, only with Home Settings' *Picks without a key* on, `Prefs.keylessPicks`, off by default,
+  TV), your Jellyfin server (LG, with picks opening in Litefin, once the person signs in with Quick Connect:
+  `web/jellyfin.js`), TVmaze (LG and Samsung, only with Home Settings' *Picks without a key* on, `Prefs.keylessPicks`, off by default,
   and no TMDB key: `fetchMaze` in `web/data.js`, shows only, pictures only from static.tvmaze.com and never past 1920
   wide on a `lite` TV) and GitHub's releases (Updates): new sources (such as Stremio) must not add network calls
   without the owner's OK.
@@ -448,9 +455,11 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   effort, as Trakt's revoke). The row shows the account that typed the code on every Plex Home profile.
 - Quotes (`HomeData`, Binance): one currency for the card (`Place.currency()`; converted from USDT, or dollars, where
   Binance lists no pairs in it). On Google TV and Android TV a coin row can be in dollars on its own (#486:
-  `Prefs.coinUnit`, the row's third value in Home Settings, offered only where the card isn't in dollars already): it
+  `Prefs.coinUnit`, the row's third value on the Quotes widget's screen, offered only where the card isn't in dollars already): it
   asks for the coin's USDT pair in the same request, so no new pair or host, and a row whose unit changed shows no
-  number until its new one comes (`checkUnits`).
+  number until its new one comes (`checkUnits`). Home Settings has one row for the widget (on Android `QUOTES_ROW`, the
+  coins it shows); OK opens its own list: the widget on or off, then one row per coin (`SettingsView.QUOTES`, and
+  `settingsPage === 'quotes'` in web/home.js).
 - Trakt (`Trakt`) needs the person's own API app: `trakt_client_id` (the Client ID only: device code
   with PKCE, so no secret is built in). Until they sign in on the Picks screen, nothing talks to `api.trakt.tv`. The
   tokens stay in `:home`'s private `trakt` preferences, are never logged and never follow a redirect, and only `:home`
@@ -488,6 +497,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   Built with `--generic`, the place values are empty and `Place` fills them from the TV's time zone
   (`app/assets/zones.json`, written by `tools/make_zones.py` with `web/zones.js`).
   What the person changes on the TV (`Prefs`: Home Settings, Shelf, Remote Buttons, Sleep Timer) wins over those first values.
+  On LG and Samsung, *Top of the screen* has only *Picks* and *Clock* (`Prefs.topClock`, #89; shown while there are picks
+  to hide): `renderCards` in home.js then draws none, and `tabsOn()` says whether the tabs can take the focus.
   Home Settings' *Dark from* and *Dark until* rows exist only with the Schedule theme: the `*_ROW` constants are the full
   list's numbers, `full()` and `shownRow()` convert from and to the rows on screen (`keyRow()`, `updatesRow()` and the
   focus are always the shown ones).
@@ -504,6 +515,14 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   place: the folder's time moves, so `Photos.files()` reads it again in the screensaver's own process too (Android 11
   to 12L). A name that's no longer a file counts for nothing. The home screen shows a photo only where its top is the
   clock (*Clock*, or the picks without a TMDB key: `Photos.homeShows`), and `Photos.backdrop` drops a build that's no longer the one wanted.
+- *Import photos* (the first button of My Photos' row, `PhotoPage`): after an explanation and OK, a page on the TV for
+  the phone, behind a QR code, as `KeyPage`'s: plain HTTP on `KeyPage.lanAddress` only, a port the system picks, a random
+  token in the path, open only while the code shows (the screen's `onStop` finishes it, and `onDestroy` closes the page)
+  and 30 minutes at most. The page (in the TV's language) has the phone shrink each photo to 2400 px JPEG with a canvas
+  and POST it; the TV takes JPEG only (FF D8 first), 20 MB at most, three requests at a time, and refuses one past
+  `Photos.MAX` counting those still waiting. Each is written hidden (`.phone-….part`) into `Photos.privateInbox`, named
+  `phone-….jpg` once whole, and imported at once as `tools/photos.py`'s are (never made room for by Immich's).
+  Nothing may escape its threads (`:home`'s watchdog). It talks to nothing outside the home network.
 - Plain HTTP only to the user's own network: `build.sh` reads every server setting with `lan_server <key>` (now
   `immich_server`), which refuses an `http://` address that isn't private (10/8, 172.16/12, 192.168/16, `.local`,
   `.lan`, `.home.arpa`, a one-word name) and lists its host in the generated `network_security_config.xml`, the one
@@ -518,14 +537,17 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   answers with the chooser, so the switch takes `stockHome` instead (Original's pick: never where launcherx is installed, nor
   while an earlier switch's work is still off, after a reinstall), without timing its Home button. The boot check does
   the same for a TV switched earlier, only for Google's `tvlauncher`, since it runs by itself (#453: `tvrecommendations`
-  started tvlauncher at wakes on a Philips TPM171E). `Capabilities.screensaver` (`stay_on_while_plugged_in`, read once) says whether
+  started tvlauncher at wakes on a Philips TPM171E). `Capabilities.screensaver` (`stay_on_while_plugged_in` and the
+  framework's `config_dreamsSupported`, each read once; `SaverRule` says which) says whether
   Android can start ours at all: that Philips stays awake and runs its own from its system UI, burn-in protection that must
-  not be turned off or raced (#451); the switch's texts leave the screensaver out there, and its rows are Unavailable.
+  not be turned off or raced (#451), and a CVTE HQS32NKHM's firmware has screensavers off for every app (#588: `dumpsys
+  power` says `mDreamsSupportedConfig=false`; a name that doesn't resolve counts as supported). The switch's texts leave
+  the screensaver out there, and its rows are Unavailable, each with its own reason. Free My TV never patches a firmware.
 - *Export settings* and *Import settings* (Home Settings, `Backup`; Google TV and Android TV only): the choices in
   `Prefs` as `freemytv-settings.json` in the app's external folder, carried by `tools/settings.py <IP> pull|push` (an
   uninstall deletes that folder; where adb can't open it, through `BackupFile`, shell only). `BackupRules` names every
   setting the file may carry and its good values, and nothing else is written or read: never a key or token, the Now
-  Playing and Home Assistant switches, the Live TV button's input id or a running sleep timer. A new choice in `Prefs`
+  Playing and Home Assistant switches, the Live TV button's and At power-on's input ids or a running sleep timer. A new choice in `Prefs`
   goes there, or stays out on purpose. Import makes the TV match the file, takes Remote Buttons only from the same
   remote (`sameRemote`: the same code is another button on another brand), and then does what each row does after a
   change (`SettingsActivity.importSettings`). Export also names what a build takes from `config.properties`.
@@ -554,6 +576,19 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   Android 11 (`RemoteKeys.FILTER_SAFE`): there any key filter makes the TV act on a volume key twice (one press moves
   2 steps and a held key gets stuck, #325; turning off only our service fixed it), so the buttons work only where they
   reach our home screen's window.
+  A held Volume key moves one step with the filter on (#543: TCL's Google TV 14, a 55C805 and an 85C8K; a Xiaomi
+  MiTV-MOOQ1 on Android 10 reports the same): Android asks the window manager about Volume up and down from inside the
+  filter (`KeyboardInterceptor.getEventDelay`), a TV's changes the volume there and keeps the key, so the service never
+  sees it (`onKeyEvent` gets HOME and the app buttons, not VOLUME_UP) and the input dispatcher, which repeats held keys,
+  doesn't either. A remote whose driver repeats by itself (`getevent -l` shows REPEAT lines) keeps moving: each one is a
+  new press. With the service off the system repeats (a step every 0.1 s after 0.4 s). On TCL's Android 14 and newer,
+  `HomeMode.volumeWatch` runs `VolumeWatch`'s loop in adb's shell (`freemytv-volume`, its own session, started and
+  stopped like the Hikeen `wakeWatch`): it reads `getevent -l` and, 0.4 s after a Volume key goes down (the system's
+  delay), sends it with `input keyevent` (0.05 s each, through the window manager, so HDMI-CEC follows; `cmd
+  media_session volume --adj` does nothing there) until the key-up, another key, getevent's end or 60 steps. It adds
+  nothing for a remote that sent REPEAT, nor while the key service isn't enabled (two repeats would double the speed).
+  Another brand joins `VOLUME_TV` once someone holds the key on that TV with the loop running; `adb shell input` skips
+  the filter, so it tests nothing. `tools/test-volume.sh` (run by `tools/check.sh`) plays key events to the loop.
   Vestel (F&U and other store brands; MediaTek, Android TV 14 tested) maps its Netflix button to `KEYCODE_STEM_1`, a
   global key (`dumpsys window policy` lists them) that the key filter sees first, and its YouTube button to
   `KEYCODE_TV_INPUT_COMPOSITE_1` (scan code 484), another global key, for MediaTek's hot-key receiver, which opens
@@ -689,6 +724,14 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   (`Prefs.TV_SHORTCUTS`) and the gear our own small Quick Settings panel (`QuickSettingsActivity`). Leaving Google TV's
   home app on is no way around it there: its Home priority wins over ours. `tools/test-remote.sh` (run by
   `tools/check.sh`) checks which TVs and keys match.
+  Haier's Google TV models (`RemoteKeys.HAIER`, by brand; a MatrixTV EE, MediaTek `merak`, Google TV 14 tested) send
+  the gear as `KEYCODE_NOTIFICATION` (HID usage `0x0c009f`). `TvNotificationPanel` turns it into
+  `TOGGLE_NOTIFICATION_HANDLER_PANEL`, which only launcherx answers: in Free My TV mode the log shows "Not launching
+  notification handler activity" and nothing opens, so on an HDMI input the picture settings were out of reach. Its
+  row (`Prefs.KEY_HAIER_SETTINGS`) opens `QuickPanelActivity` by default, whose Display tile (`DISPLAY_SETTINGS`) is
+  MediaTek's `com.mediatek.tv.settings/.displayandsound.picture.PictureActivity` there; TV Settings and *Nothing* are
+  the other choices. Haier's own launcher (`com.haier.launcher.haiermatrix`) is off on that TV from its setup wizard
+  (`lastDisabledCaller: com.mediatek.tv.oneworld.wizardkt`), not from us.
   `adb shell input keyevent` doesn't test any of these: injected keys skip the accessibility key filter.
 - *Background blur* (Home Settings, `Prefs.blur()`: low, medium as it always was, high) is for a pick's photo only: on
   Android the box radius of its 192×108 frost (`Backdrop.BLUR_RADIUS`; the background is that frost, so the veil and
@@ -725,6 +768,19 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `tests/FoldersTest.java`), `Prefs.folders()` keeps them as JSON, saved without a new `Prefs.version` (the home
   screen would start over), and `HomeApps.groupFolders` turns the app list into folder tiles (kind `FOLDER`) plus the
   apps in none. They exist only in All Apps; the shelf and the picks use the packages.
+- App options (`AppActions`; Google TV and Android TV, the ADB ones only where `Capabilities.adb`): *Home Settings* →
+  *App options* (`Prefs.appOptions`: `off`, the default, `apps` or `all`). Off, holding OK does what it always did; on,
+  it opens the app's menu in All Apps (with Folders in All Apps off too), and with `all` on the shelf too, where the
+  menu also has Move and Take off the shelf (else the hold lifts the app to move). *Force stop* (`am force-stop`)
+  and *Clear cache* (`pm clear --cache-only` on Android 14+, before it `CacheTool`, run as the shell with `app_process` as `BtTool` is, calling
+  `deleteApplicationCacheFiles`) follow `HomeMode.mayStop`; *Clear data…* (`pm clear`) only for apps the person
+  installed (never a system app or an updated one), after an in-app dialog with Cancel focused. Stop and clear data
+  refuse, as Recent Apps does, an enabled accessibility service's app, the keyboard and what `neededByTv` keeps;
+  clear data also refuses an app in `HomeMode.wifiOwners` (or any app while the Wi-Fi service doesn't answer). Each
+  runs on its own thread and ends in a toast. *Uninstall…* needs no ADB (any mode, Fire TV too): `ACTION_DELETE` to
+  Android's own confirmation, with `REQUEST_DELETE_PACKAGES`, only for apps the person installed (not an updated
+  preinstalled app, where it would offer to remove the updates) and never ourselves (`AppActions.mayUninstall`).
+  Where nothing but the shelf is on offer, the hold still toggles the shelf at once.
 - What's playing (`NowPlaying`) comes from the apps' media sessions, which Android hands only to an allowed notification
   listener. A listener could read every notification, so ours follows Home Settings' *Now Playing widget* (off by
   default): turning it on allows it through ADB (`HomeMode.nowPlayingAccess`, `cmd notification allow_listener`; the
@@ -753,10 +809,12 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   (`HomeApps.inputTile`). The TV's inputs are read for the shelf only while the saved list names one; then every
   reload compares them with what the shelf last read (`HomeApps.shelfInputsChanged`) and reads the shelf alone again
   when a name or an icon changed, which mostly happens while another app or the input itself is in front.
-- *At power-on* (Home Settings, `Prefs.powerOn()`: `tv`, the default, `home` or `live`; #396, #346) acts only after a
+- *At power-on* (Home Settings, `Prefs.powerOn()`: `tv`, the default, `home`, `live` or `input`; #396, #346, #598) acts only after a
   full start, never on a wake from standby. `HomeActivity` keeps the uptime of the first time the home screen came up
   in this start (`HomeMode.noteHomeShown`, the file `home-shown` with `Settings.Global.BOOT_COUNT`). `live`: 10 s later,
-  if no key reached our window and it's still in front, it opens what the Live TV button opens (`HomeApps.liveButton`: Live TV, or the HDMI input of *Live TV button*, whose name the row then shows). If the screen went off
+  if no key reached our window and it's still in front, it opens what the Live TV button opens (`HomeApps.liveButton`: Live TV, or the HDMI input of *Live TV button*, whose name the row then shows). `input` is the same with an HDMI input of its own (`Prefs.powerOnInput`, the TV's
+  input id, so it stays out of the settings file as the Live TV button's does; `HomeApps.powerOnItem`): no longer listed
+  by the TV, the home screen stays. If the screen went off
   first (a TV that starts in standby after a power cut, as Android's quiescent boot does: a TCL Smart TV Pro
   reports `ro.boot.bootreason` `cold,quiescent`, #489), the 10 s count again
   when it comes on with our home screen in front; a key or Home before that cancels it, and each outcome is in the
@@ -777,6 +835,9 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   Samsung `placeButtons` in home.js does the same, and again once the font is in. On Google TV and Android TV the row
   has a second value, *On, with the weather* (`Prefs.cornerWeather()`, #605): the condition's symbol and the degrees
   before the time, measured with it (`smallClockWidth`), only while the weather widget is on and has data.
+- The *Bluetooth* top button (`HomeApps.bluetoothScreens`) opens the first of the TV's own screens that answers. The
+  last one, Android TV's `AddAccessoryActivity` (`CONNECT_INPUT`), only pairs a new device: the HY320 (Allwinner H713,
+  Android 11, #643) answers nothing else. A new action there also goes in the manifest's `<queries>`.
 - *Bluetooth audio* (Home Settings, off by default, #448): the paired speakers and headphones as a group of drawer
   tiles (`BluetoothAudio`, `HomeApps.BLUETOOTH`); OK connects or disconnects one. Connecting is a hidden call that needs
   `BLUETOOTH_PRIVILEGED`, which the shell has and the app doesn't, so `BtTool` (a `main()` in our own dex, nothing else
@@ -786,6 +847,16 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   from the caller's Context, which the system refuses to a bare shell process; the row is Unavailable there). Tested on
   one TCL on Google TV 14. Each read starts a process: only while the drawer is open, every 10 s, a minute after one
   that failed, and one press at a time. No discovery, no pairing, A2DP only; names and addresses are never logged.
+- The *Bluetooth* top button opens the TV's own Bluetooth screen (`HomeApps.bluetoothScreen`). Where there is none to
+  open (Android TV 9: *Remotes & accessories* isn't exported) and on Android 8 to 11, it opens `BluetoothPanelActivity`
+  instead (`BluetoothPanelActivity.available`, `Capabilities.NEED_BLUETOOTH_SCREEN`): the paired audio sets in the quick
+  panel's glass, the one playing first, then the ones connected from there most recently (`bluetooth_recent`
+  preferences, by address). OK connects through `BluetoothA2dp`'s hidden `connect` and `setActiveDevice`, which an
+  ordinary app may call up to Android 11 with `BLUETOOTH_ADMIN` (from 12 they need a system permission), then lets the
+  other connected sets go; OK on the connected one calls `disconnect`. A connect that gets no answer in 25 s, or ends
+  disconnected, reads *Is it on and nearby?*. The last row opens Android TV's *Add accessory* (`CONNECT_INPUT`).
+  Nothing is paired, unpaired or changed in settings, and nothing runs while the panel is closed. Tested on a Vu
+  HiSmartTV A4 (Hisense board, Android TV 9).
 - A mouse or an air mouse works on the home screen and in Settings (`onTouchEvent`, `onHoverEvent`,
   `onGenericMotionEvent`; the remote's keys never go through them): a click acts on what's drawn under the pointer, the
   wheel moves like the arrows, and hover moves the focus only when the pointer comes onto another item (a hand's nudge
@@ -835,8 +906,8 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   in front, and the input keeps playing. Only where that activity resolves: Android 8 to 10, and from 11 only where the
   package is visible anyway (it isn't named in `<queries>`, but an activity of it matching the LAUNCHER or
   LEANBACK_LAUNCHER query there would show it; name it when a newer Droidlogic TV has the picker over an input).
-  It has no tuner, so *At power-on* and the Live TV top button count as available when *Live TV button* points at an
-  HDMI input (`Capabilities.NEED_LIVE_BUTTON`).
+  It has no tuner, so the Live TV top button counts as available when *Live TV button* points at an HDMI input
+  (`Capabilities.NEED_LIVE_BUTTON`), and *At power-on* wherever there is live TV or a port (`NEED_POWER_ON`).
   Its input switch only selects the port (`portSelect`), never a device behind it, and a sleeping box isn't in its CEC
   list, so a box behind a soundbar stayed asleep: `cec_wake` (their own build; `Cec`, tested by `tests/CecTest.java`)
   writes a raw <Set Stream Path> to `/dev/cec` (`crw-rw-rw-`) through the TV's ADB (`printf '\x0f\x86\x11\x00' >
@@ -860,6 +931,10 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `CableInputService/HW0`, `TunerInputService/HW0`, in no fixed order), or two of one name (a Cecotec on a Vestel base,
   Android TV 14: `TunerInputService/HW0` antenna, `/HW1` analog, HW1 listed first, #312): Live TV tunes the digital
   antenna's (`HomeApps.tunerRank`: by name, then the lowest HW number), then cable's, then analog's.
+- Xiaomi's MediaTek TV Center (`com.mediatek.wwtv.tvcenter` with Xiaomi's `com.mitv.livetv.nav.TurnkeyUiMainActivity`;
+  MiTV-MOOQ1, Android TV 10 tested) can't read the passthrough URI on a tuner (`doConvertUriToMtkTvChannelInfo(invalid
+  uri)`) and falls back to the last source, HDMI 1 ("No signal"): Live TV sends it the tuner's channel list
+  (`buildChannelsUriForInput`), which tunes the antenna.
 - Sony BRAVIA (`BRAVIA_ATV2_EU`, Android TV 9 tested) lists `DvbOpv1`, the CI+ operator input (hidden and empty there),
   first among its tuners and at the satellite inputs' rank, so Live TV opened an empty channel list for satellite and
   antenna viewers alike (#340). On Sony, Live TV opens Sony's TV app (`com.sony.dtv.tvx`) the way its tile does, and
@@ -914,6 +989,17 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   `.playback.ChannelPlaybackActivity` there. Its home screen's Music section can't be reached: the catalogue lives in
   `com.yandex.tv.home` (off in our mode), and `com.yandex.tv.music` is only the now-playing screen ("Что-то пошло не
   так" after 10 s with nothing playing). Alice ("Алиса, включи музыку") still plays it.
+  Since an update of Yandex's apps (3.382.15, December 2026) its device owner, `com.yandex.tv.services.platform`
+  (`BrickController`), pins Yandex's home screen when Yandex's config says `pinHomeLauncher` (on where it doesn't
+  say): `com.yandex.tv.home` comes back on 0.4 s after it goes off (log: `Home was disabled while pinned, enabled
+  back`), and Home opens its `HomeActivity` though the HOME role and the preferred activity are ours (a device owner's
+  persistent preferred activity, which the shell can't clear). An accessibility service is no way around it: the same
+  app (`AccessibilityServiceStateManager`) writes `enabled_accessibility_services` back to its config's list at once.
+  So there (`HomeMode.YANDEX`) `homeWatch`, a loop in adb's shell started and stopped with the Hikeen wake watch
+  (`freemytv-home`; `pgrep -f 'freemytv-hom[e]'`), reads ActivityTaskManager's `START` lines and opens our home screen
+  when HOME starts that activity (HOME only: the package also has Yandex's player and pages); ours is up 0.1-0.2 s
+  later. The switch and the boot check still turn the package off, in case the pin goes away. Tested on the
+  YNDX-00092 with Home pressed from three apps, through a copy renamed `io.freemytv.test` (that TV has the release).
 - Realtek TVs on Hikeen boards (Romsat `D50A114D-U-T2-S`, KIVI; Android 9 tested; their `com.hikeen.*` apps tell
   them) force-stop the app in front as they go to standby (a hook in ActivityManager), so the TV woke on Realtek's
   black `FallbackHome` until Home was pressed, and nothing in the app survives the force-stop (#367).
@@ -960,8 +1046,13 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   from a computer (`POST`, 201; without a body it wants `Content-Length: 0`, else 411), but answers 401 to the page
   (origin `file://`, on 127.0.0.1 and on the TV's own address, GET and POST alike); the remote control WebSocket
   (`ws://127.0.0.1:8001/api/v2/channels/samsung.remote.control`, `ed.apps.launch` with the Smart Hub number) gives
-  `ms.channel.timeOut` with no Allow prompt. Untried: a service inside the package talking to the TV's own SDB port,
-  as TizenBrew's does: a new piece of the app, so the owner's call.
+  `ms.channel.timeOut` with no Allow prompt. What works (Vetro found it; tried on a QE55S95F, iPlayer and Channel 4):
+  these packages are a doorway whose metadata names the service's address (`http://samsung.com/tv/metadata/hbbtv.link`),
+  and handing only that address to the TV's viewer (`org.tizen.hbbtv`, data `hbbtv`) opens it (`hbbtvLink`,
+  `samsungHbbtv`). `getAppMetaData` needs the `application.info` privilege, a line in the manifest every TV reads, so
+  it's in their own build only (`samsung_hbbtv=true`, `manifest_for` in `tizen/build.py`), never in the release until
+  older TVs have installed and updated such a build. `tests/WebHbbtvTest.js` runs it on a stand-in TV; with *Home
+  button* on, whether the TV's server knows that viewer (and Home then brings Free My TV back) isn't known.
   `web/tv.js` is the TV's side: on LG, Luna (`listLaunchPoints`, `launch`, the inputs; where webOS 6 and newer deny `listLaunchPoints`
   to Developer Mode apps, the list comes from the TV's remote control API on `ws://127.0.0.1:3000` once the TV has
   allowed it (it asks once; a "no" isn't asked again; firmware that gives the page its own origin,
@@ -970,6 +1061,13 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   call to the service when its socket fails before opening: newer firmware resets plain connections on 3000 (a 2024
   set, #355; a 2025 75UA841CPSA) and answers the same API over TLS on 3001 with the TV's own certificate, which the
   service tries after plain 3000 (#529; run against a stand-in only, no one has seen the prompt on such a TV yet).
+  The service also runs *Return to Free My TV* (`returnWatch`, `Prefs.returnApp`, off by default, #432): while an app
+  opened from the shelf or a pick is open it asks that API every 2 s for the app in front (one question at a time) and
+  opens Free My TV again when it's `com.webos.app.home`, for 15 minutes at most; the row exists only on a TV already
+  paired (`TV.canComeBack`), and `READ_RUNNING_APPS` is asked for only when it's turned on or running, so the pairing
+  everyone else answered doesn't change. A key given for the app list alone may be refused at once for the second
+  permission: `returnWatch` then asks again without the key, which makes the TV ask the person (not seen on a TV yet). `tests/WebReturnTest.js` runs it on a stand-in; its author ran an earlier form
+  on one webOS 7.6 TV.
   Icons listed there are https on that certificate: one that doesn't load falls back to our logo, then the name), and until then from
   `getAppLoadStatus` over a list of known app ids, which shows the logo bundled in `web/icons/` where there is one, otherwise the name on the brand's color;
   one app per id: a site pinned to LG's home screen is a launch point under the browser's id, and the app's own

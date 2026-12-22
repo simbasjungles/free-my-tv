@@ -24,8 +24,11 @@ function frame(text) {
   return Buffer.concat([buffer(n < 126 ? [0x81, 0x80 | n] : [0x81, 0xfe, n >> 8, n & 0xff]), mask, data]);
 }
 
-/** done({clientKey, payload}), {refused: true} when the person said no on the TV, or null. */
-function call(uri, clientKey, done) {
+/**
+ * done({clientKey, payload}), {refused: true} when the person said no on the TV, or null. `permission`: what the key is
+ * asked for, the app list's unless given.
+ */
+function call(uri, clientKey, done, permission) {
   var socket = null, finished = false;
   var timer = setTimeout(function () { finish(null); }, 90000);   // time to answer the TV's prompt
   function finish(result) {
@@ -78,7 +81,7 @@ function call(uri, clientKey, done) {
         open = true;
         buf = buf.slice(end + 4);
         var payload = {forcePairing: false, pairingType: 'PROMPT',
-          manifest: {manifestVersion: 1, appVersion: '1.0', permissions: ['READ_INSTALLED_APPS']}};
+          manifest: {manifestVersion: 1, appVersion: '1.0', permissions: ['READ_INSTALLED_APPS'].concat(permission || [])}};
         if (clientKey) payload['client-key'] = clientKey;
         send({type: 'register', id: 'register', payload: payload});
       }
@@ -112,6 +115,87 @@ function call(uri, clientKey, done) {
   }
   attempt(false);
 }
+
+/*
+ * Home Settings > Return to Free My TV (#432, off until turned on): closing an app opened from Free My TV shows the TV's
+ * own home screen, and the page is suspended by then. This service isn't, so while such an app is open it asks the
+ * remote control API every 2 s which app is in front, and when that's the TV's home screen it opens Free My TV again.
+ * It ends when Free My TV is back in front, when the person moves on to another app, at a third try within a minute
+ * (they want the TV's own home), or 15 minutes after the app was opened. It asks instead of subscribing:
+ * getForegroundAppInfo answers `subscribed: true` and never sends an update (webOS 7.6, tested in #432).
+ */
+var FRONT = 'com.webos.applicationManager/getForegroundAppInfo', RUNNING = 'READ_RUNNING_APPS';
+var TV_HOME = 'com.webos.app.home', SELF = String(require('./package.json').name).replace(/\.service$/, '');
+var watch = null;
+
+function stopWatch() {
+  if (!watch) return;
+  var activity = watch.activity;
+  clearInterval(watch.timer);
+  watch = null;
+  if (activity) try { service.activityManager.complete(activity, function () {}); } catch (e) {}
+}
+
+function look() {
+  var w = watch;
+  if (!w || w.asking) return;   // one question at a time: the TV may be asking the person to allow it
+  if (Date.now() > w.until) { stopWatch(); return; }
+  w.asking = true;
+  call(FRONT, w.key, function (result) {
+    w.asking = false;
+    if (watch !== w) return;
+    if (result && result.refused) { stopWatch(); return; }
+    if (!result || !result.payload || result.payload.returnValue === false) {
+      if (++w.missed >= 5) stopWatch();   // the TV won't say: not asked every 2 s for 15 minutes
+      return;
+    }
+    w.missed = 0;
+    var front = result.payload.appId;
+    if (!front) return;
+    if (front === w.app) w.seen = true;
+    else if (front === SELF) {   // back, or the app never came up (15 s for it to open)
+      if (w.seen || Date.now() - w.at > 15000) stopWatch();
+    } else if (front === TV_HOME) {
+      w.tries = Date.now() - w.last < 60000 ? w.tries + 1 : 1;
+      w.last = Date.now();
+      if (w.tries > 2) { stopWatch(); return; }
+      w.seen = true;
+      w.until = Date.now() + 30000;   // enough for the page to come up
+      service.call('luna://com.webos.applicationManager/launch', {id: SELF}, function () {});
+    } else stopWatch();   // another app: they moved on
+  }, RUNNING);
+}
+
+/** {ask, clientKey}: may it read the app in front? {appId, clientKey}: watches that app. {}: stops. */
+service.register('returnWatch', function (message) {
+  var p = message.payload || {};
+  stopWatch();
+  if (p.ask) {
+    // The key was given for the app list. A TV that holds it to that says no by itself, at once and with nothing on
+    // screen: asked again without the key, it asks the person. A "no" that took longer was the person's, and stands.
+    var at = Date.now();
+    (function ask(key) {
+      call(FRONT, key, function (result) {
+        var ok = !!(result && result.payload && result.payload.returnValue !== false);
+        if (!ok && key && Date.now() - at < 1500) { ask(''); return; }
+        message.respond(ok ? {returnValue: true, clientKey: result.clientKey} : {returnValue: false, errorText: 'Not allowed'});
+      }, RUNNING);
+    })(p.clientKey);
+    return;
+  }
+  if (p.appId && p.clientKey) {
+    var w = watch = {app: p.appId, key: p.clientKey, at: Date.now(), until: Date.now() + 15 * 60000, last: 0, tries: 0, missed: 0,
+      seen: false, asking: false, activity: null, timer: setInterval(look, 2000)};
+    // The TV ends an idle service after a few seconds; an open activity keeps it.
+    try {
+      service.activityManager.create('returnWatch', function (activity) {
+        if (watch === w) w.activity = activity;
+        else service.activityManager.complete(activity, function () {});
+      });
+    } catch (e) {}
+  }
+  message.respond({returnValue: true});
+});
 
 service.register('ssap', function (message) {
   var p = message.payload || {};

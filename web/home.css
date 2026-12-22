@@ -682,6 +682,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .flat #home, .flat #drawer, .flat #cards, .flat .card, .flat #tiles, .flat .tile { will-change: transform; }
 .flat #top { will-change: opacity; }
 
+/* Home Settings > Thick focus frame (#630): white, edged in black, so it shows on the day sky and on the night one. The
+   ids put it over the no-shadow rules above; a frame blurs nothing, so it costs those TVs little. */
+.thick #tiles .tile.focus, .thick #apps .cell.focus .face { box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.6), 0 0 0 11px #FFF, 0 0 0 14px rgba(0, 0, 0, 0.6) !important; }
+
 /*
  * MARK: - Right to left (Arabic)
  * home.js puts what it places (shelf, cards, drawer, buttons) at distances from the start edge, which is the right one

@@ -83,6 +83,10 @@ expect(prefs({clockFormat: 'noon'}).clockFormat(), 'auto', 'not a clock');
 expect(prefs({}).cornerClock(), false, 'no small clock until picked');
 expect(prefs({cornerClock: true}).cornerClock(), true, 'the small clock turned on');
 expect(prefs({cornerClock: 'on'}).cornerClock(), false, 'not a boolean');
+expect(prefs({}).topClock(), false, 'the picks on top until the clock is picked');
+expect(prefs({topClock: true}).topClock(), true, 'the clock on top');
+expect(prefs({}).thickFocus(), false, 'no thick focus frame until picked');
+expect(prefs({thickFocus: true}).thickFocus(), true, 'the thick focus frame turned on');
 
 // hide_services is where the Picks from switches start; a switch changed on the TV wins from then on.
 var hide = {hideServices: ['netflix', 'appletv']};
@@ -289,11 +293,12 @@ expect(nightAt({theme: 'dark', darkFrom: 780, darkUntil: 1020}, 12, 0), true, 'D
 expect(nightAt({theme: 'light', darkFrom: 780, darkUntil: 1020}, 14, 0), false, 'Light ignores the times');
 expect(nightAt({theme: 'auto', darkFrom: 780, darkUntil: 1020}, 14, 0), false, 'Automatic ignores the times (6:00 and 18:00 without a forecast)');
 
-// Background blur: low, medium (the canvas as it always was) or high; anything else is medium.
+// Background blur: low, medium (the canvas as it always was), high or off; anything else is medium.
 expect(prefs({}).blur(), 1, 'medium until picked');
 expect(prefs({blur: 0}).blur(), 0, 'low');
 expect(prefs({blur: 2}).blur(), 2, 'high');
-expect(prefs({blur: 3}).blur(), 1, 'no fourth level');
+expect(prefs({blur: 3}).blur(), 3, 'off');
+expect(prefs({blur: 4}).blur(), 1, 'no fifth level');
 expect(prefs({blur: -1}).blur(), 1, 'no negative level');
 expect(prefs({blur: 'high'}).blur(), 1, 'not a number');
 // The canvas the photo is stretched from (home.js): 96, 48 or 24 wide, 16:9.
@@ -307,6 +312,13 @@ expect(prefs({shelf: ['a', 'b']}).shelf().join(','), 'a,b', 'the saved shelf');
 expect(prefs({shelf: ['b', 'a', 'b', 'b', 'c', 'a']}).shelf().join(','), 'b,a,c', 'repeats come back once, in order');
 expect(prefs({shelf: ['a', 7, null, 'b']}).shelf().join(','), 'a,b', 'only ids');
 expect(prefs({shelf: 'a'}).shelf(), null, 'a shelf that is not a list');
+
+// Open picks in (LG): the streaming apps, Nuvio or Litefin; config.properties' choice until one is made on the TV.
+expect(prefs({}).openPicks(), 'apps', 'the streaming apps by default');
+expect(prefs({}, {openPicksIn: 'nuvio'}).openPicks(), 'nuvio', 'open_picks_in=nuvio');
+expect(prefs({}, {openPicksIn: 'litefin'}).openPicks(), 'litefin', 'open_picks_in=litefin');
+expect(prefs({}, {openPicksIn: 'stremio'}).openPicks(), 'apps', 'an app it cannot open picks in');
+expect(prefs({openPicks: 'apps'}, {openPicksIn: 'litefin'}).openPicks(), 'apps', 'the choice made on the TV wins');
 
 if (failures) process.exit(1);
 console.log('WebPrefsTest: all checks passed.');
