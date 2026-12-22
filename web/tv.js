@@ -572,7 +572,18 @@ var TV = (function () {
           if (s.type === 'HDMI' && s.number >= 1 && s.number <= 4) list[s.number].connected = true;
         }
       }
-      done(list);
+      // The name the TV has for the device on each port (editName: "PlayStation 5", from HDMI-CEC or a name given in
+      // the source menu), from the disconnected list too, since a console in rest mode is listed there; a console's
+      // tile gets the gamepad. Seen on a 2023 UN58CU7700 (Tizen 9.0), whose ports otherwise all read "HDMI n".
+      samsungSources(function (all) {
+        for (var k = 0; all && k < all.length; k++) {
+          var a = all[k], name = a.editName;
+          if (a.type !== 'HDMI' || !(a.number >= 1 && a.number <= 4) || !name || /^hdmi\s*\d*$/i.test(name)) continue;
+          list[a.number].label = name;
+          if (/playstation|\bps[2-5]\b|xbox|nintendo|switch|console|steam|game/i.test(name)) list[a.number].symbol = 'gamepad';
+        }
+        done(list);
+      }, true);
     });
   }
 
