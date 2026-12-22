@@ -171,6 +171,23 @@ stays, and Free My TV opens with a long press of a number key.
    it's in LG's app list on the home screen). Developer Mode lasts about 40 days; *EXTEND* in that app renews it, or
    `python3 webos/renew.py <IP>` from the computer that installed it, on a schedule if they like (if it runs out, the TV
    removes developer apps, and installing again brings it back). `--uninstall` removes Free My TV.
+   *Home button* (Home Settings, `Prefs.homeReturns`, off by default; `TV.canReturnHome` on every LG) makes Free My
+   TV the home screen: the page calls the service's `returnHome`, which keeps the watch *Return to Free My TV* starts
+   for one app (`startWatch`, below) running for every app and across power-off. It has its own key (`fmtv.homeKey`: the
+   TV gives a key what was allowed when it was paired and never prompts again for it, so the app list's `fmtv.ssapKey`
+   gets 401). Free My TV opens when `com.webos.app.home` or no app (`""`) comes to the front, at most 5 times in 30 s
+   with no other app in between (a Free My TV that doesn't stay leaves the person LG's home); an input
+   (`com.webos.app.livetv`, `hdmiN`) goes straight from app to app. *TV home screen* in the drawer (`TV.smartHub` on LG,
+   only while it's on) holds it until another app comes up. There is one watch at a time: while the Home button is on,
+   *Return to Free My TV* is neither armed nor offered.
+   A persistent activity (`io.freemytv.home`) starts the service at power-on. `webos-service` completes an activity when
+   its message is answered, which deletes it, so `returnHome` completes it first with `restart: true`; it then fires
+   every 5 minutes too, a no-op while watching. The activity manager only starts 33 s after a cold boot (LG's home is up
+   at 15 s) and nothing of a Developer Mode app runs before it, so Free My TV is in front at about 40 s; triggers on
+   other services, `getDetails` and `list` are denied. With the TV's Quick Start+ on, off is a sleep the service
+   survives, and Free My TV is back in a second. After a power cut the TV's boot manager opens Live TV, an input like any
+   other: nothing is launched over it until Home. Tried on a 2025 OLED65G57LW (webOS 25, 43.21.96) only; a set that
+   never sends an update (webOS 7.6, #432) is asked every 2 s instead, run against a stand-in only.
 7. **Empty shelf on webOS 3** (user agent Chrome 38): the app can't list the TV's apps there (`listLaunchPoints`
    denied, no `getAppLoadStatus`, and the remote control API answers `invalid origin` to file:// pages). Run
    `python3 webos/apps.py <IP>`: the TV asks them once to allow it, then build and install again. It writes
@@ -1062,11 +1079,14 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   set, #355; a 2025 75UA841CPSA) and answers the same API over TLS on 3001 with the TV's own certificate, which the
   service tries after plain 3000 (#529; run against a stand-in only, no one has seen the prompt on such a TV yet).
   The service also runs *Return to Free My TV* (`returnWatch`, `Prefs.returnApp`, off by default, #432): while an app
-  opened from the shelf or a pick is open it asks that API every 2 s for the app in front (one question at a time) and
-  opens Free My TV again when it's `com.webos.app.home`, for 15 minutes at most; the row exists only on a TV already
+  opened from the shelf or a pick is open it keeps one connection to that API, which tells it the app in front, and
+  opens Free My TV again when it's `com.webos.app.home` or none (`""`, about a second earlier on webOS 25). Some TVs never
+  send an update (webOS 7.6): until the first one comes it also asks every 2 s, one question at a time, on the same
+  connection. It answers the TV's pings (without them the TV hangs up after about 38 s) and connects again when the
+  connection drops. The row exists only on a TV already
   paired (`TV.canComeBack`), and `READ_RUNNING_APPS` is asked for only when it's turned on or running, so the pairing
   everyone else answered doesn't change. A key given for the app list alone may be refused at once for the second
-  permission: `returnWatch` then asks again without the key, which makes the TV ask the person (not seen on a TV yet). `tests/WebReturnTest.js` runs it on a stand-in; its author ran an earlier form
+  permission: `returnWatch` then asks again without the key, which makes the TV ask the person (not seen on a TV yet). `tests/WebReturnTest.js` runs it on a stand-in (`tests/webos-service.js`); its author ran an earlier form
   on one webOS 7.6 TV.
   Icons listed there are https on that certificate: one that doesn't load falls back to our logo, then the name), and until then from
   `getAppLoadStatus` over a list of known app ids, which shows the logo bundled in `web/icons/` where there is one, otherwise the name on the brand's color;

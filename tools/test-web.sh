@@ -13,6 +13,7 @@ node tests/WebInputsTest.js
 node tests/WebKidsTest.js
 node tests/WebHomeButtonTest.js
 node tests/WebHubTest.js
+node tests/WebosHomeButtonTest.js
 node tests/WebTitleLinkTest.js
 node tests/WebHbbtvTest.js
 node tests/WebReturnTest.js

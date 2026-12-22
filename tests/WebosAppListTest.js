@@ -133,7 +133,7 @@ function service(plain, secure, payload, done) {
         seen.secure.secure = true;
         return seen.secure;
       }};
-      if (what === 'webos-service') return function () { this.register = function (name, h) { handler = h; }; };
+      if (what === 'webos-service') return function () { this.register = function (name, h) { if (name === 'ssap') handler = h; }; };
       if (what === './package.json') return {name: 'io.freemytv.service'};
       throw new Error('service.js asked for ' + what);
     }

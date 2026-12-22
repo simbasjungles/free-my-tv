@@ -16,12 +16,13 @@ function buffer(x) {   // Buffer.from is missing before Node 4.5
   return Buffer.from ? Buffer.from(x) : new Buffer(x);
 }
 
-/** A client's text frame: masked, as the protocol asks. */
-function frame(text) {
+/** A client's frame (text unless op says otherwise): masked, as the protocol asks. */
+function frame(text, op) {
   var data = buffer(text), n = data.length;
   var mask = buffer([Math.random() * 256 | 0, Math.random() * 256 | 0, Math.random() * 256 | 0, Math.random() * 256 | 0]);
   for (var i = 0; i < n; i++) data[i] ^= mask[i % 4];
-  return Buffer.concat([buffer(n < 126 ? [0x81, 0x80 | n] : [0x81, 0xfe, n >> 8, n & 0xff]), mask, data]);
+  var head = 0x80 | (op || 0x1);
+  return Buffer.concat([buffer(n < 126 ? [head, 0x80 | n] : [head, 0xfe, n >> 8, n & 0xff]), mask, data]);
 }
 
 /**
@@ -29,24 +30,40 @@ function frame(text) {
  * asked for, the app list's unless given.
  */
 function call(uri, clientKey, done, permission) {
-  var socket = null, finished = false;
+  var finished = false;
   var timer = setTimeout(function () { finish(null); }, 90000);   // time to answer the TV's prompt
+  var link = connect(clientKey, ['READ_INSTALLED_APPS'].concat(permission || []), {
+    registered: function (key) {
+      clientKey = key;
+      link.send({type: 'request', id: 'call', uri: 'ssap://' + uri});
+    },
+    message: function (m) {
+      if (m.id === 'call' || m.type === 'error') finish(m.type === 'error' ? null : {clientKey: clientKey, payload: m.payload});
+    },
+    refused: function () { finish({refused: true}); },
+    closed: function () { finish(null); }
+  });
   function finish(result) {
     if (finished) return;
     finished = true;
     clearTimeout(timer);
-    if (socket) socket.destroy();
+    link.close();
     done(result);
   }
-  function onMessage(m, send) {
-    if (m.type === 'registered') {
-      clientKey = m.payload['client-key'];
-      send({type: 'request', id: 'call', uri: 'ssap://' + uri});
-    } else if (m.id === 'call') {
-      finish(m.type === 'error' ? null : {clientKey: clientKey, payload: m.payload});
-    } else if (m.type === 'error') {
-      finish(m.id === 'register' ? {refused: true} : null);
-    }
+}
+
+function connect(clientKey, permissions, on) {
+  var socket = null, over = false;
+  function end(handler) {
+    if (over) return;
+    over = true;
+    if (socket) socket.destroy();
+    handler();
+  }
+  function onMessage(m) {
+    if (m.type === 'registered') on.registered(m.payload['client-key']);
+    else if (m.type === 'error' && m.id === 'register') end(on.refused);
+    else on.message(m);
   }
   /** One attempt: plain 3000, or the same API over TLS 3001 where newer firmware resets plain connections. */
   function attempt(secure) {
@@ -55,14 +72,11 @@ function call(uri, clientKey, done, permission) {
         : net.connect(3000, '127.0.0.1');
     var buf = buffer([]), open = false, text = '', moved = false;
     socket = sock;
-    function send(obj) {
-      sock.write(frame(JSON.stringify(obj)));
-    }
     function next() {
-      if (finished || moved) return;
+      if (over || moved) return;
       moved = true;
       sock.destroy();
-      if (secure) finish(null);
+      if (secure) end(on.closed);
       else attempt(true);
     }
     function start() {
@@ -75,18 +89,18 @@ function call(uri, clientKey, done, permission) {
     sock.on('data', function (chunk) {
       buf = Buffer.concat([buf, chunk]);
       if (!open) {
-        var end = buf.toString('binary').indexOf('\r\n\r\n');
-        if (end < 0) return;
+        var headEnd = buf.toString('binary').indexOf('\r\n\r\n');
+        if (headEnd < 0) return;
         if (!/^HTTP\/1\.1 101/.test(buf.toString('utf8', 0, 12))) { next(); return; }
         open = true;
-        buf = buf.slice(end + 4);
+        buf = buf.slice(headEnd + 4);
         var payload = {forcePairing: false, pairingType: 'PROMPT',
-          manifest: {manifestVersion: 1, appVersion: '1.0', permissions: ['READ_INSTALLED_APPS'].concat(permission || [])}};
+          manifest: {manifestVersion: 1, appVersion: '1.0', permissions: permissions}};
         if (clientKey) payload['client-key'] = clientKey;
         send({type: 'register', id: 'register', payload: payload});
       }
       // The server's frames: unmasked, a message possibly in several (continuation frames until FIN).
-      while (buf.length >= 2) {
+      while (!over && buf.length >= 2) {
         var fin = buf[0] & 0x80, op = buf[0] & 0x0f, n = buf[1] & 0x7f, off = 2;
         if (n === 126) {
           if (buf.length < 4) return;
@@ -100,76 +114,52 @@ function call(uri, clientKey, done, permission) {
         if (buf.length < off + n) return;
         var data = buf.slice(off, off + n);
         buf = buf.slice(off + n);
-        if (op === 8) { finish(null); return; }
+        if (op === 8) { end(on.closed); return; }
+        if (op === 9) { socket.write(frame(data, 0xa)); continue; }
         if (op !== 1 && op !== 0) continue;
         text += data.toString('utf8');
         if (!fin) continue;
         var m = null;
         try { m = JSON.parse(text); } catch (e) {}
         text = '';
-        if (m) onMessage(m, send);
+        if (m) onMessage(m);
       }
     });
-    sock.on('error', function () { if (open) finish(null); else next(); });
-    sock.on('close', function () { if (open) finish(null); else next(); });
+    sock.on('error', function () { if (open) end(on.closed); else next(); });
+    sock.on('close', function () { if (open) end(on.closed); else next(); });
+  }
+  function send(obj) {
+    if (!over) socket.write(frame(JSON.stringify(obj)));
   }
   attempt(false);
+  return {send: send, close: function () { end(function () {}); }};
 }
 
 /*
  * Home Settings > Return to Free My TV (#432, off until turned on): closing an app opened from Free My TV shows the TV's
- * own home screen, and the page is suspended by then. This service isn't, so while such an app is open it asks the
- * remote control API every 2 s which app is in front, and when that's the TV's home screen it opens Free My TV again.
- * It ends when Free My TV is back in front, when the person moves on to another app, at a third try within a minute
- * (they want the TV's own home), or 15 minutes after the app was opened. It asks instead of subscribing:
- * getForegroundAppInfo answers `subscribed: true` and never sends an update (webOS 7.6, tested in #432).
+ * own home screen, and the page is suspended by then. This service isn't, so while such an app is open the remote
+ * control API tells it which app is in front, and when that's the TV's home screen it opens Free My TV again.
+ * Some TVs never send an update (webOS 7.6, tested in #432): until the first one comes it also asks every 2 s.
  */
 var FRONT = 'com.webos.applicationManager/getForegroundAppInfo', RUNNING = 'READ_RUNNING_APPS';
-var TV_HOME = 'com.webos.app.home', SELF = String(require('./package.json').name).replace(/\.service$/, '');
+var SERVICE_ID = String(require('./package.json').name), SELF = SERVICE_ID.replace(/\.service$/, '');
+var TV_HOME = 'com.webos.app.home', HOME_ACTIVITY = SELF + '.home';
+var UPDATES = 'updates', QUESTION = 'question';
+var ASK_MS = 2000;
+var APP_OPENS_MS = 15000;
+var SETTLE_MS = 3000;
+var OPENS_MAX = 5;
+var OPENS_WINDOW_MS = 30000;
+var RECONNECT_MS = 5000;
+var CONNECT_TRIES = 12;
+
 var watch = null;
-
-function stopWatch() {
-  if (!watch) return;
-  var activity = watch.activity;
-  clearInterval(watch.timer);
-  watch = null;
-  if (activity) try { service.activityManager.complete(activity, function () {}); } catch (e) {}
-}
-
-function look() {
-  var w = watch;
-  if (!w || w.asking) return;   // one question at a time: the TV may be asking the person to allow it
-  if (Date.now() > w.until) { stopWatch(); return; }
-  w.asking = true;
-  call(FRONT, w.key, function (result) {
-    w.asking = false;
-    if (watch !== w) return;
-    if (result && result.refused) { stopWatch(); return; }
-    if (!result || !result.payload || result.payload.returnValue === false) {
-      if (++w.missed >= 5) stopWatch();   // the TV won't say: not asked every 2 s for 15 minutes
-      return;
-    }
-    w.missed = 0;
-    var front = result.payload.appId;
-    if (!front) return;
-    if (front === w.app) w.seen = true;
-    else if (front === SELF) {   // back, or the app never came up (15 s for it to open)
-      if (w.seen || Date.now() - w.at > 15000) stopWatch();
-    } else if (front === TV_HOME) {
-      w.tries = Date.now() - w.last < 60000 ? w.tries + 1 : 1;
-      w.last = Date.now();
-      if (w.tries > 2) { stopWatch(); return; }
-      w.seen = true;
-      w.until = Date.now() + 30000;   // enough for the page to come up
-      service.call('luna://com.webos.applicationManager/launch', {id: SELF}, function () {});
-    } else stopWatch();   // another app: they moved on
-  }, RUNNING);
-}
+var tvSendsUpdates = false;
 
 /** {ask, clientKey}: may it read the app in front? {appId, clientKey}: watches that app. {}: stops. */
 service.register('returnWatch', function (message) {
   var p = message.payload || {};
-  stopWatch();
+  if (watch && watch.app) stopWatch();
   if (p.ask) {
     // The key was given for the app list. A TV that holds it to that says no by itself, at once and with nothing on
     // screen: asked again without the key, it asks the person. A "no" that took longer was the person's, and stands.
@@ -183,19 +173,159 @@ service.register('returnWatch', function (message) {
     })(p.clientKey);
     return;
   }
-  if (p.appId && p.clientKey) {
-    var w = watch = {app: p.appId, key: p.clientKey, at: Date.now(), until: Date.now() + 15 * 60000, last: 0, tries: 0, missed: 0,
-      seen: false, asking: false, activity: null, timer: setInterval(look, 2000)};
-    // The TV ends an idle service after a few seconds; an open activity keeps it.
-    try {
-      service.activityManager.create('returnWatch', function (activity) {
-        if (watch === w) w.activity = activity;
-        else service.activityManager.complete(activity, function () {});
-      });
-    } catch (e) {}
-  }
+  if (!watch && p.appId && p.clientKey) startWatch(p.clientKey, p.appId);
   message.respond({returnValue: true});
 });
+
+/** {on: true, clientKey}: the Home button, a watch for every app and across power-off. {hold}: leaves the TV's home until an app opens. */
+service.register('returnHome', function (message) {
+  var p = message.payload || {};
+  if (message.activity) service.activityManager.complete(message.activity, {restart: true}, function () {});
+  if (p.on !== true) {
+    if (watch && !watch.app) stopWatch();
+    service.call('luna://com.webos.service.activitymanager/cancel', {activityName: HOME_ACTIVITY}, function () {});
+    message.respond({returnValue: true});
+    return;
+  }
+
+  if (watch && watch.app) stopWatch();
+  if (!watch) startWatch(p.clientKey, null);
+  if (p.hold) watch.held = true;
+  if (watch.ready) message.respond({returnValue: true, clientKey: watch.key});
+  else watch.waiting.push(message);
+});
+
+function startWatch(clientKey, app) {
+  var w = watch = {key: clientKey, app: app, startedAt: Date.now(), seen: false, front: null, ready: false, tries: 0, link: null,
+    asking: true, askTimer: null, waiting: [], held: false, openedAt: 0, opens: [], keepAlive: null};
+  service.activityManager.create(SELF + '.watch', function (activity) {
+    if (watch === w) w.keepAlive = activity;
+    else service.activityManager.complete(activity, function () {});
+  });
+  if (!tvSendsUpdates) w.askTimer = setInterval(function () { askFront(w); }, ASK_MS);
+  connectWatch(w);
+}
+
+function connectWatch(w) {
+  var subscribed = false;
+  w.asking = true;
+  w.link = connect(w.key, ['READ_INSTALLED_APPS', RUNNING], {
+    registered: function (key) {
+      w.key = key;
+      w.link.send({type: 'subscribe', id: UPDATES, uri: 'ssap://' + FRONT});
+    },
+    message: function (m) {
+      var app = m.payload && m.payload.appId;
+      if (m.id === QUESTION) {
+        w.asking = false;
+        if (typeof app === 'string' && app !== w.front) onForeground(w, app);
+        return;
+      }
+      if (m.id !== UPDATES) return;
+      if (m.type === 'error') { giveUp(w, {returnValue: true, refused: true}); return; }
+      if (subscribed && app !== w.front) stopAsking(w);
+      subscribed = true;
+      if (!w.ready) onReady(w);
+      w.asking = false;
+      if (typeof app === 'string') onForeground(w, app);
+    },
+    refused: function () { giveUp(w, {returnValue: true, refused: true}); },
+    closed: function () {
+      if (watch !== w) return;
+      if (!w.ready && ++w.tries >= CONNECT_TRIES) {
+        giveUp(w, {returnValue: false, errorText: 'No answer from the remote control API'});
+        return;
+      }
+      setTimeout(function () { if (watch === w) connectWatch(w); }, RECONNECT_MS);
+    }
+  });
+}
+
+function onReady(w) {
+  w.ready = true;
+  if (!w.app) keepAtPowerOn(w.key);
+  answerWaiting(w, {returnValue: true, clientKey: w.key});
+}
+
+function keepAtPowerOn(clientKey) {
+  service.call('luna://com.webos.service.activitymanager/create', {
+    activity: {name: HOME_ACTIVITY, description: 'Free My TV: Home button', type: {persist: true, background: true},
+      schedule: {interval: '5m'},
+      callback: {method: 'luna://' + SERVICE_ID + '/returnHome', params: {on: true, clientKey: clientKey}}},
+    start: true, replace: true
+  }, function () {});
+}
+
+function giveUp(w, answer) {
+  answerWaiting(w, answer);
+  stopWatch();
+}
+
+function answerWaiting(w, answer) {
+  var waiting = w.waiting;
+  w.waiting = [];
+  for (var i = 0; i < waiting.length; i++) waiting[i].respond(answer);
+}
+
+function askFront(w) {
+  if (w.asking) return;
+
+  w.asking = true;
+  w.link.send({type: 'request', id: QUESTION, uri: 'ssap://' + FRONT});
+}
+
+function stopAsking(w) {
+  tvSendsUpdates = true;
+  clearInterval(w.askTimer);
+}
+
+function onForeground(w, app) {
+  w.front = app;
+  if (w.app && isOver(w, app)) { stopWatch(); return; }
+  if (!shouldOpen(w, app)) return;
+
+  w.seen = true;
+  w.openedAt = Date.now();
+  w.opens.push(w.openedAt);
+  service.call('luna://com.webos.applicationManager/launch', {id: SELF}, function () {});
+}
+
+function isOver(w, app) {
+  if (app === w.app) {
+    w.seen = true;
+    return false;
+  }
+  if (app !== SELF && app !== TV_HOME && app !== '') return true;
+  if (!w.seen) return Date.now() - w.startedAt > APP_OPENS_MS;
+  return app === SELF;
+}
+
+function shouldOpen(w, app) {
+  if (app !== TV_HOME && app !== '') {
+    w.openedAt = 0;
+    if (app !== SELF) {
+      w.held = false;
+      w.opens = [];
+    }
+    return false;
+  }
+  if (w.held || (app === '' && w.app && !w.seen)) return false;
+
+  var now = Date.now();
+  if (now - w.openedAt < SETTLE_MS) return false;
+  w.opens = w.opens.filter(function (at) { return now - at < OPENS_WINDOW_MS; });
+  return w.opens.length < OPENS_MAX;
+}
+
+function stopWatch() {
+  var w = watch;
+  if (!w) return;
+
+  watch = null;
+  clearInterval(w.askTimer);
+  if (w.link) w.link.close();
+  if (w.keepAlive) service.activityManager.complete(w.keepAlive, function () {});
+}
 
 service.register('ssap', function (message) {
   var p = message.payload || {};
