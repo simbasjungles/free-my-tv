@@ -567,7 +567,7 @@
     for (var c = 0; c < list.length; c++) {
       var p = list[c], card = el('div', 'card', holder);
       var img = el('div', 'img', card);
-      // Narrow: the poster (the backdrop cropped without one); the wide card fades its backdrop in over it, loaded then.
+      // Narrow: the poster (the backdrop cropped without one); the wide card shows its backdrop over it.
       var poster = el('div', 'layer', img);
       var art = Data.poster(p, 'w342');
       cardArt.push(art);
@@ -604,7 +604,8 @@
   /**
    * The card with focus (st.card, also while focus is elsewhere) is the wide one, the others narrow; past the third the
    * row scrolls a card at a time (the holder slides), and the cards at the edges lose their text. Only the holder's
-   * transform and the backdrop's opacity animate: the widths change at once (older TVs).
+   * transform animates: the widths change at once (older TVs), and the photo with them. Faded in, it left the poster
+   * stretched across the wide card for a moment, a flash at every press.
    */
   function layoutCards() {
     var holder = $('cards'), nodes = holder.children, left = 80, scroll = Math.max(0, st.card - 2) * 360;
@@ -614,9 +615,12 @@
       n.style.width = w + 'px';
       setClass(n, 'wide', wide);
       setClass(n, 'edge', at < 0 || at > 1740);
-      if (wide && !n.getAttribute('data-back') && cards[i]) {
+      // The photos of the cards a press or two away too, so a card that turns wide has its own at once.
+      if (Math.abs(i - st.card) <= (TV.lite ? 1 : 2) && !n.getAttribute('data-back') && cards[i]) {
         n.setAttribute('data-back', '1');
-        n.querySelector('.back').style.backgroundImage = 'url(' + Data.image(cards[i].backdrop, 'w1280') + ')';
+        // The small one (the background's) shows under the large one until that is there.
+        n.querySelector('.back').style.backgroundImage = 'url(' + Data.image(cards[i].backdrop, 'w1280') + '), url(' +
+          Data.image(cards[i].backdrop, 'w300') + ')';
       }
       left += w + 40;
     }

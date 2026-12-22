@@ -262,11 +262,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   background-size: cover;
   background-position: center top;
 }
-.card .back {
-  opacity: 0;
-  -webkit-transition: opacity 0.3s;
-  transition: opacity 0.3s;
-}
+/* No fade: the card's width changes at once, and the poster under it would show stretched meanwhile. */
+.card .back { opacity: 0; }
 .card.wide .back { opacity: 1; }
 .card .img::after {
   content: '';
