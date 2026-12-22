@@ -18,7 +18,9 @@ import java.nio.ByteOrder;
  * "tock"), writes it once as a WAV in the cache and plays it quietly through SoundPool. It only plays on the home
  * screen, never inside apps.
  * SoundPool.play is a call to the audio server (5 to 16 ms on a KTC TV's MediaTek, Android 11), once per key: played
- * on the UI thread it made the first frames of a focus move stutter, so it plays from a thread of its own.
+ * on the UI thread it made the first frames of a focus move stutter, so it plays from a thread of its own. The pool is
+ * made there too, and only while the sounds are on: building it talks to the audio server, which the home screen's
+ * start used to wait for.
  */
 final class Click {
     private static final int RATE = 48_000;
@@ -26,42 +28,58 @@ final class Click {
     private int move, open;
     private final HandlerThread thread = new HandlerThread("click", Process.THREAD_PRIORITY_BACKGROUND);
     private final Handler handler;
+    private final Context app;
+    /** Only the click thread reads and writes these two. */
+    private boolean failed, released;
 
     Click(Context c) {
+        app = c.getApplicationContext();
         thread.start();
         handler = new Handler(thread.getLooper());
+        if (Prefs.sounds()) handler.post(this::load);
+    }
+
+    /** On the click thread: the pool and its two sounds, once (also when the sounds are turned on later). */
+    private void load() {
+        if (pool != null || failed || released) return;
         try {
-            pool = new SoundPool.Builder().setMaxStreams(3).setAudioAttributes(new AudioAttributes.Builder()
+            SoundPool p = new SoundPool.Builder().setMaxStreams(3).setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
-            move = pool.load(wav(c, "click-move.wav", 1450f, 0.009f, 0.030f), 1);
-            open = pool.load(wav(c, "click-open.wav", 880f, 0.022f, 0.090f), 1);
+            move = p.load(wav(app, "click-move.wav", 1450f, 0.009f, 0.030f), 1);
+            open = p.load(wav(app, "click-open.wav", 880f, 0.022f, 0.090f), 1);
+            pool = p;
         } catch (IOException | RuntimeException e) {
             AppLog.w("click sound unavailable: " + e.getMessage());
-            release();
+            failed = true;
         }
     }
 
     void move() {
-        if (pool == null || !Prefs.sounds()) return;
-        handler.post(() -> {
-            SoundPool p = pool;
-            if (p != null) p.play(move, 0.14f, 0.14f, 1, 0, 1f);
-        });
+        play(true, 0.14f);
     }
 
     void open() {
-        if (pool == null || !Prefs.sounds()) return;
+        play(false, 0.18f);
+    }
+
+    private void play(boolean moving, float volume) {
+        if (!Prefs.sounds()) return;
         handler.post(() -> {
+            load();
             SoundPool p = pool;
-            if (p != null) p.play(open, 0.18f, 0.18f, 1, 0, 1f);
+            if (p != null && !released) p.play(moving ? move : open, volume, volume, 1, 0, 1f);
         });
     }
 
     void release() {
-        SoundPool p = pool;
-        pool = null;
-        if (p != null) handler.post(p::release);   // after the plays already queued, never during one
+        // After the plays already queued, never during one
+        handler.post(() -> {
+            released = true;
+            SoundPool p = pool;
+            pool = null;
+            if (p != null) p.release();
+        });
         thread.quitSafely();
     }
 

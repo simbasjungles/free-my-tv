@@ -11,6 +11,9 @@ public class App extends Application {
         Prefs.init(this);
         Place.init(this);
         fireHome();
+        // The home screen's fonts (seven of them, read from the APK) load while Android is still bringing its window
+        // up; HomeActivity's own Ui.init waits for them if they aren't done yet.
+        if (Trakt.inHome()) new Thread(() -> Ui.init(this), "fonts").start();
     }
 
     /**

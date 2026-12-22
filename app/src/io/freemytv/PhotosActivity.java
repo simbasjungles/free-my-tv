@@ -28,7 +28,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * My Photos (Home Settings > My Photos > OK): every photo in a grid, in the screensaver's order. On a photo, OK opens
@@ -77,7 +76,7 @@ public class PhotosActivity extends Activity {
         private final Activity activity;
         private final float k;
         private final Handler main = new Handler(Looper.getMainLooper());
-        private final ExecutorService worker = Executors.newSingleThreadExecutor();
+        private final ExecutorService worker = Background.single("my-photos");
         private final LruCache<String, Thumb> thumbs = new LruCache<String, Thumb>(12 * 1024 * 1024) {
             @Override protected int sizeOf(String key, Thumb t) { return t.bitmap.getByteCount(); }
             @Override protected void entryRemoved(boolean evicted, String key, Thumb old, Thumb now) {
