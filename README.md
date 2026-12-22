@@ -337,6 +337,8 @@ Free My TV runs on Google TV and Android TV: TCL, Sony, Hisense, Philips, Xiaomi
 
 **Fire TV:** Amazon's home screen keeps the Home button, so there *Free My TV* mode turns nothing off: its accessibility service brings Free My TV back each time Home opens Amazon's home screen. Turn it on once in the TV's *Settings* → *Accessibility* → *Free My TV* (the *Home Screen* choice reminds you while it's off; there it also sees which app is in front, nothing on the screen). *Original* gives the Home button back to Amazon. The screensaver stays Amazon's, and the options that go through the TV's ADB (Sleep Timer, the Now Playing widget) stay unavailable where a Fire TV's ADB doesn't answer the app.
 
+**A TV whose firmware runs no screensavers (some CVTE TVs, for one):** Android starts a screensaver only where the firmware allows them, and some firmware turns them off for every app (`adb shell dumpsys power` says `mDreamsSupportedConfig=false` there). Free My TV's never starts on such a TV, so the switch works as everywhere, but *Home Settings* shows the screensaver as *Unavailable*, with the reason, and the texts don't promise it. Free My TV doesn't change a TV's firmware. What one owner changed by hand on a debuggable CVTE set to get the screensaver there, at their own risk, is written up in issue #588.
+
 **Any other TV:** plug a Google TV streamer into HDMI and free that one. Same steps, same home screen.
 
 **A different brand or model:** ask Claude. Free My TV is made to be adapted by AI. Open the folder in Claude Code and say *"set it up for my Sony"*: it reads your TV, finds its home screen and its promo apps, updates the lists below and walks you through a test. [CLAUDE.md](CLAUDE.md) tells it how.

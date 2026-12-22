@@ -535,9 +535,12 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   answers with the chooser, so the switch takes `stockHome` instead (Original's pick: never where launcherx is installed, nor
   while an earlier switch's work is still off, after a reinstall), without timing its Home button. The boot check does
   the same for a TV switched earlier, only for Google's `tvlauncher`, since it runs by itself (#453: `tvrecommendations`
-  started tvlauncher at wakes on a Philips TPM171E). `Capabilities.screensaver` (`stay_on_while_plugged_in`, read once) says whether
+  started tvlauncher at wakes on a Philips TPM171E). `Capabilities.screensaver` (`stay_on_while_plugged_in` and the
+  framework's `config_dreamsSupported`, each read once; `SaverRule` says which) says whether
   Android can start ours at all: that Philips stays awake and runs its own from its system UI, burn-in protection that must
-  not be turned off or raced (#451); the switch's texts leave the screensaver out there, and its rows are Unavailable.
+  not be turned off or raced (#451), and a CVTE HQS32NKHM's firmware has screensavers off for every app (#588: `dumpsys
+  power` says `mDreamsSupportedConfig=false`; a name that doesn't resolve counts as supported). The switch's texts leave
+  the screensaver out there, and its rows are Unavailable, each with its own reason. Free My TV never patches a firmware.
 - *Export settings* and *Import settings* (Home Settings, `Backup`; Google TV and Android TV only): the choices in
   `Prefs` as `freemytv-settings.json` in the app's external folder, carried by `tools/settings.py <IP> pull|push` (an
   uninstall deletes that folder; where adb can't open it, through `BackupFile`, shell only). `BackupRules` names every
