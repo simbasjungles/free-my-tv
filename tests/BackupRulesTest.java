@@ -24,7 +24,7 @@ public final class BackupRulesTest {
         check(ok("cards", 3) && ok("cards", 6) && !ok("cards", 2) && !ok("cards", 7) && !ok("cards", "4"), "cards stay in range");
         check(ok("sleepPlace", 0) && ok("sleepPlace", 8) && !ok("sleepPlace", 9) && !ok("sleepPlace", -1),
                 "sleep place stays in range");
-        check(ok("sounds", true) && !ok("sounds", "true") && !ok("sounds", 1), "booleans are booleans");
+        check(ok("sounds", true) && ok("powerOnWake", false) && !ok("sounds", "true") && !ok("sounds", 1), "booleans are booleans");
         check(ok("coin0", false) && ok("coin9", true) && !ok("coin10", true) && !ok("coin", true), "coins are coin0 to coin9");
         check(ok("shelf", "netflix,youtube") && ok("shelf", "") && !ok("shelf", "a b") && !ok("shelf", "a;rm"),
                 "lists are plain words");
@@ -42,7 +42,7 @@ public final class BackupRulesTest {
             check(!ok(secret, "x") && !ok(secret, true) && !ok(secret, 1), secret + " must never be in a file");
         }
         check(BackupRules.managed().contains("shelf") && BackupRules.managed().contains("watchOff")
-                && BackupRules.managed().size() == 16 + 6 + 14 + 10 + 3 + 2, "the managed list");
+                && BackupRules.managed().size() == 17 + 6 + 14 + 10 + 3 + 2, "the managed list");
         check(ok("theme", "schedule") && ok("darkFrom", 1140) && ok("darkUntil", 0) && !ok("darkUntil", 1440)
                 && !ok("darkFrom", -30) && !ok("darkFrom", "1140"), "the Schedule theme and its two times");
         check(ok("blur", 0) && ok("blur", 3) && !ok("blur", 4) && !ok("blur", "high"), "background blur is 0 to 3");

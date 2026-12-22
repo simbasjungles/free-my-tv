@@ -462,6 +462,11 @@ final class Prefs {
 
     static void setPowerOnDelay(int seconds) { put("powerOnDelay", seconds); }
 
+    /** Whether the At power-on source should also open when the TV wakes from standby. */
+    static boolean powerOnWake() { return sp().getBoolean("powerOnWake", false); }
+
+    static void setPowerOnWake(boolean on) { put("powerOnWake", on); }
+
     /** Home Settings > Live TV button: the TV input (its id) the Live TV button opens instead, or "" for Live TV. */
     static String liveButton() { return sp().getString("liveButton", ""); }
 

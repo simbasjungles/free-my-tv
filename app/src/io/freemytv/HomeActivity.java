@@ -76,7 +76,7 @@ public class HomeActivity extends Activity {
      * the screen comes on with the home screen in front. Volatile: cec_wake's thread reads them.
      */
     private volatile boolean resumed, liveWaits, liveDark;
-    private boolean lastInputWake;
+    private boolean powerOnWakePending;
 
     /** Live TV, unless a key came first or something else is in front by then. */
     private final Runnable powerOnLive = () -> {
@@ -196,8 +196,8 @@ public class HomeActivity extends Activity {
             return;
         }
         if (home != null) home.resume();
-        if (lastInputWake && "last".equals(Prefs.powerOn()) && home != null) {
-            lastInputWake = false;
+        if (powerOnWakePending && Prefs.powerOnWake() && Prefs.powerOnOpens() && home != null) {
+            powerOnWakePending = false;
             liveWaits = true;
             startPowerOnLive();
         }
@@ -216,7 +216,8 @@ public class HomeActivity extends Activity {
             liveDark = power != null && !power.isInteractive();
         }
         PowerManager power = getSystemService(PowerManager.class);
-        lastInputWake = !liveWaits && "last".equals(Prefs.powerOn()) && power != null && !power.isInteractive();
+        powerOnWakePending = !liveWaits && Prefs.powerOnWake() && Prefs.powerOnOpens()
+                && power != null && !power.isInteractive();
         if (home != null) home.pause();
         super.onPause();
     }
