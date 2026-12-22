@@ -72,7 +72,7 @@ public class HomeActivity extends Activity {
 
     /**
      * liveWaits: At power-on "Live TV" is still to come in this start. liveDark: the screen went off while it waited (a
-     * TV that starts in standby after a power cut, as Android's quiescent boot does, #489): the 10 s start again when
+     * TV that starts in standby after a power cut, as Android's quiescent boot does, #489): the configured delay starts again when
      * the screen comes on with the home screen in front. Volatile: cec_wake's thread reads them.
      */
     private volatile boolean resumed, liveWaits, liveDark;
@@ -82,7 +82,7 @@ public class HomeActivity extends Activity {
         if (!liveWaits) return;
         if (!resumed) {
             if (liveDark) {
-                AppLog.w("at power-on: the screen is off, Live TV 10 s after it comes on");
+                AppLog.w("at power-on: the screen is off, Live TV " + powerOnDelayDescription() + " after it comes on");
                 return;
             }
             liveWaits = false;
@@ -106,15 +106,20 @@ public class HomeActivity extends Activity {
         return Prefs.powerOnDelay() * 1_000L;
     }
 
+    private String powerOnDelayDescription() {
+        int seconds = Prefs.powerOnDelay();
+        return seconds == 0 ? "immediately" : seconds + " s";
+    }
+
     /**
-     * At power-on "Live TV" (or an HDMI input): 10 s after the home screen comes up, unless a key comes first. With cec_wake (their own
+     * At power-on "Live TV" (or an HDMI input): after the configured delay once the home screen comes up, unless a key comes first. With cec_wake (their own
      * build), the box behind the input is woken at once instead, a "Turning on…" screen stays over the home screen
      * so it doesn't come up and then vanish, and the input opens when the box answers (30 s at most). Not while the
      * screen is off (a start in standby, #489): the box would turn the TV on; it's woken when the screen comes on.
      */
     private void startPowerOnLive() {
         if (HomeMode.cecWakeFrame() == null) {
-            AppLog.w("at power-on: Live TV in 10 s, unless a key comes first");
+            AppLog.w("at power-on: Live TV " + powerOnDelayDescription() + ", unless a key comes first");
             home.postDelayed(powerOnLive, powerOnDelayMs());
             return;
         }
