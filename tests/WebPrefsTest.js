@@ -308,5 +308,12 @@ expect(prefs({shelf: ['b', 'a', 'b', 'b', 'c', 'a']}).shelf().join(','), 'b,a,c'
 expect(prefs({shelf: ['a', 7, null, 'b']}).shelf().join(','), 'a,b', 'only ids');
 expect(prefs({shelf: 'a'}).shelf(), null, 'a shelf that is not a list');
 
+// Open picks in (LG): the streaming apps, Nuvio or Litefin; config.properties' choice until one is made on the TV.
+expect(prefs({}).openPicks(), 'apps', 'the streaming apps by default');
+expect(prefs({}, {openPicksIn: 'nuvio'}).openPicks(), 'nuvio', 'open_picks_in=nuvio');
+expect(prefs({}, {openPicksIn: 'litefin'}).openPicks(), 'litefin', 'open_picks_in=litefin');
+expect(prefs({}, {openPicksIn: 'stremio'}).openPicks(), 'apps', 'an app it cannot open picks in');
+expect(prefs({openPicks: 'apps'}, {openPicksIn: 'litefin'}).openPicks(), 'apps', 'the choice made on the TV wins');
+
 if (failures) process.exit(1);
 console.log('WebPrefsTest: all checks passed.');
