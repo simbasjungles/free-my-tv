@@ -294,7 +294,9 @@ final class RecentApps {
         fill.setShader(null);
         fill.setColor(Ui.alpha(0xFF000000, (backdrop != null ? 0.55f : 0.85f) * a));
         c.drawRect(0, 0, w, h, fill);
-        label(c, Ui.tr("Recent Apps"), 108 * k, 108 * k, Ui.alpha(0xFFFFFFFF, a), 37 * k, Paint.Align.LEFT);
+        boolean rtl = Ui.isRtl();   // right to left (Arabic) the whole screen mirrors
+        label(c, Ui.tr("Recent Apps"), (rtl ? 1920 - 108 : 108) * k, 108 * k, Ui.alpha(0xFFFFFFFF, a), 37 * k,
+                rtl ? Paint.Align.RIGHT : Paint.Align.LEFT);
         if (cards.isEmpty()) {
             label(c, emptyText(), CENTER_X * k, CENTER_Y * k, Ui.alpha(0xFFFFFFFF, 0.6f * a), 28 * k, Paint.Align.CENTER);
             return;
@@ -326,6 +328,7 @@ final class RecentApps {
         float s = interpolate(SCALE, ad), w = CARD_W * s, h = CARD_H * s;
         float left = interpolate(LEFT, ad);
         float x0 = d >= 0 ? left : 1920 - (left + w);   // to the left they mirror
+        if (Ui.isRtl()) x0 = 1920 - (x0 + w);   // right to left, the list runs the other way
         float top = CENTER_Y - h / 2 - 260 * Ui.clamp(card.gone.value);   // a closing card rises
         out.set(x0 * k, top * k, (x0 + w) * k, (top + h) * k);
         return s;
@@ -365,7 +368,9 @@ final class RecentApps {
             rim.setColor(Ui.alpha(0xFFFFFFFF, 0.5f * alpha * (1 - ad * 2)));
             c.drawRoundRect(r, rad, rad, rim);
         }
-        label(c, card.item.label, r.left + 12 * k, r.top - 16 * k, Ui.alpha(0xFFFFFFFF, 0.9f * alpha), 22 * k, Paint.Align.LEFT);
+        boolean rtl = Ui.isRtl();
+        label(c, card.item.label, rtl ? r.right - 12 * k : r.left + 12 * k, r.top - 16 * k,
+                Ui.alpha(0xFFFFFFFF, 0.9f * alpha), 22 * k, rtl ? Paint.Align.RIGHT : Paint.Align.LEFT);
     }
 
     private static float interpolate(float[] table, float at) {
@@ -387,11 +392,12 @@ final class RecentApps {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                if (down && focus > 0) focus--;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: {
+                // Right to left, ← goes further down the list.
+                int step = (e.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) != Ui.isRtl() ? 1 : -1;
+                if (down && focus + step >= 0 && focus + step < cards.size()) focus += step;
                 return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (down && focus < cards.size() - 1) focus++;
-                return true;
+            }
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (down && e.getRepeatCount() == 0) closeFocused();   // one app a press: held, it went on to the next
                 return true;

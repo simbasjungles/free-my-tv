@@ -128,14 +128,15 @@ final class Ui {
     private static final String[][] REGIONS = {
         {"pt", "BR"}, {"es", "ES"}, {"de", "DE"}, {"fr", "FR"}, {"it", "IT"}, {"nl", "NL"}, {"pl", "PL"}, {"sv", "SE"},
         {"da", "DK"}, {"nb", "NO"}, {"fi", "FI"}, {"cs", "CZ"}, {"sk", "SK"}, {"hu", "HU"}, {"ro", "RO"}, {"tr", "TR"}, {"ru", "RU"}, {"uk", "UA"},
-        {"el", "GR"}, {"ja", "JP"}, {"ko", "KR"}, {"hi", "IN"}, {"id", "ID"}, {"vi", "VN"}, {"th", "TH"},
+        {"el", "GR"}, {"ja", "JP"}, {"ko", "KR"}, {"hi", "IN"}, {"id", "ID"}, {"vi", "VN"}, {"th", "TH"}, {"ar", "SA"},
     };
     /**
-     * Languages written right to left. The LG and Samsung app mirrors its screen for them (web/strings.js); HomeView
-     * and the settings aren't mirrored yet, so here their catalogues (Arabic's, shared with the web app) aren't
-     * offered: not in the settings' list, and "auto" on a TV in one of them stays in English, as before.
+     * Languages written right to left: HomeView, Recent Apps and the settings' rows mirror for them (#590), as the LG
+     * and Samsung app does (web/strings.js). All Apps, the menus, the clock and the screensaver stay left to right.
      */
     private static final List<String> RTL = Arrays.asList("ar", "he", "fa", "ur");
+    /** Whether the language in use is written right to left; set with the language, read while drawing. */
+    private static volatile boolean rtl;
 
     /** The text for this English key in the current language (the English itself when there is none). */
     static String tr(String english) {
@@ -207,7 +208,7 @@ final class Ui {
         return locale;
     }
 
-    /** "en" and every language with a catalogue that this app can lay out (not the right-to-left ones), sorted by code. */
+    /** "en" and every language with a catalogue, sorted by code. */
     static String[] languages() {
         String[] l = languages;
         if (l != null) return l;
@@ -218,9 +219,7 @@ final class Ui {
             String[] files = c == null ? null : c.getAssets().list("i18n");
             for (String f : files == null ? new String[0] : files) {
                 if (!f.endsWith(".json") || f.equals("en.json")) continue;
-                String code = f.substring(0, f.length() - 5);
-                int dash = code.indexOf('-');
-                if (!RTL.contains(base(dash < 0 ? code : code.substring(0, dash)))) found.add(code);
+                found.add(f.substring(0, f.length() - 5));
             }
         } catch (IOException e) {
             AppLog.w("i18n: " + e.getMessage());
@@ -229,6 +228,11 @@ final class Ui {
         l = found.toArray(new String[0]);
         if (c != null) languages = l;
         return l;
+    }
+
+    /** Whether the language in use is written right to left (Arabic): the screens mirror. Allocates nothing. */
+    static boolean isRtl() {
+        return rtl;
     }
 
     /** The language's own name, capitalized: "Português", "Deutsch", "Français", "日本語". */
@@ -262,6 +266,8 @@ final class Ui {
         locale = localeOf(lang);
         plurals = PluralRules.forLocale(locale);
         language = lang;
+        int dash = lang.indexOf('-');
+        rtl = RTL.contains(base(dash < 0 ? lang : lang.substring(0, dash)));
         DATE_PATTERNS.clear();
         TIME_PATTERNS.clear();
         generation++;

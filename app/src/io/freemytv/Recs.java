@@ -1008,7 +1008,8 @@ final class Recs {
         if (lang.equals("es")) return "ES".equals(java.util.Locale.getDefault().getCountry()) ? "es-ES" : "es-MX";
         if (lang.equals("de")) return "de-DE";   // TMDB's de-AT and de-CH have few translations of their own
         if (lang.indexOf('-') > 0) return lang;
-        return lang + "-" + Ui.locale().getCountry();
+        String country = Ui.locale().getCountry();
+        return country.isEmpty() ? lang : lang + "-" + country;   // a TV in plain "ar": "ar", never "ar-"
     }
 
     /** A list of just one of `list`, the one this hour's period points at (empty for an empty list). */

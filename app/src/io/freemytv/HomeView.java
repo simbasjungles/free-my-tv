@@ -987,7 +987,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float kk = width / 1920f;
         sky.layout(0, 0, width, height);
         place(heroLayer, -bleed, 0);
-        place(status, statusWide ? 0 : width - status.getMeasuredWidth(), 0);
+        place(status, statusWide || rtl() ? 0 : width - status.getMeasuredWidth(), 0);
         place(platter, 0, Math.round(750 * kk));
         place(tiles, 0, Math.round(790 * kk));
         place(drawerLayer, 0, Math.round(470 * kk));
@@ -1743,10 +1743,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float right = CONTENT_R * k, top = CAPSULE_TOP * k;
         float left = right - pad - buttons - (info > 0 ? info + 12 * k : pad);
         capsuleRect.set(left, top, right, top + CAPSULE_H * k);
-        float x = right - pad - buttons, cy = capsuleRect.centerY();
+        float x = rtl() ? right - pad - b : right - pad - buttons, cy = capsuleRect.centerY();
         for (int i = 0; i < n; i++) {
             statusRects[i].set(x, cy - b / 2, x + b, cy + b / 2);
-            x += b + gap;
+            x += rtl() ? -(b + gap) : b + gap;
         }
         statusDirty = true;
     }
@@ -1808,11 +1808,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         platterRect.set(left - pad, top, left + width + pad, top + th + 2 * pad);
         snap(platterRect);
         shelfFirst = Math.max(0, Math.min(shelfFirst, shelf.size() - n));
-        float x = left - shelfFirst * (tw + gap), y = top + pad;
+        // Right to left, the first app is at the right and the list goes on to the left.
+        float step = rtl() ? -(tw + gap) : tw + gap;
+        float x = (rtl() ? left + width - tw : left) - shelfFirst * step, y = top + pad;
         for (int i = 0; i < shelf.size(); i++) {
             tileRects[i].set(x, y, x + tw, y + th);
             snap(tileRects[i]);
-            x += tw + gap;
+            x += step;
         }
         crispLogos.clear();
     }
@@ -1822,7 +1824,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         int n = Math.min(shelf.size(), shelfVisible);
         int first = Math.max(0, Math.min(Math.max(shelfFirst, shelfIndex - n + 1), Math.min(shelfIndex, shelf.size() - n)));
         if (first == shelfFirst || tileRects.length == 0) return;
-        float dx = (shelfFirst - first) * (tileRects[0].width() + TILE_GAP * k);
+        float dx = (shelfFirst - first) * (tileRects[0].width() + TILE_GAP * k) * (rtl() ? -1 : 1);
         for (int i = 0; i < tileRects.length; i++) {
             tileRects[i].offset(dx, 0);
             if (!snap && i < tileSlide.length) tileSlide[i].value -= dx;
@@ -1964,9 +1966,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (line != null) {
             float cap = clock ? playingClockCap : playingTabCap, gap = cap * 0.6f;
             float base = clock ? L_QUOTES_BASE * k : (L_TABBAR_TOP + L_TABBAR_H / 2) * k + cap / 2;
-            float x = clock ? MARGIN * k : right - playingTabWidth - gap - NowPlaying.barsWidth(cap);
-            NowPlaying.drawBars(c, x, base, cap, text, SystemClock.uptimeMillis() < barsUntil, barRect);
-            c.drawText(line, x + NowPlaying.barsWidth(cap) + gap, base, text);
+            float bars = NowPlaying.barsWidth(cap);
+            if (rtl() && !clock) {   // at the left: the text, then the bars at its right (its start)
+                c.drawText(line, MARGIN * k, base, text);
+                NowPlaying.drawBars(c, MARGIN * k + playingTabWidth + gap, base, cap, text,
+                        SystemClock.uptimeMillis() < barsUntil, barRect);
+            } else {
+                float x = clock ? MARGIN * k : right - playingTabWidth - gap - bars;
+                NowPlaying.drawBars(c, x, base, cap, text, SystemClock.uptimeMillis() < barsUntil, barRect);
+                c.drawText(line, x + bars + gap, base, text);
+            }
             text.setColor(textColor);
             return;
         }
@@ -1985,9 +1994,19 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float cap = q.cap, gap = (clock ? 8 : 6) * k, spacing = (clock ? 32 : 24) * k;
         float total = spacing * (n - 1);
         for (int i = 0; i < n; i++) total += q.glyphs[i] + gap + q.widths[i];
-        float x = clock ? MARGIN * k : right - total;
+        boolean mirror = rtl() && !clock;   // right to left, the row is at the left, mirrored: price, then logo
+        float x = clock || mirror ? MARGIN * k : right - total;
         int coinColor = clock ? text.getColor() : Ui.alpha(tone(0xB38E8E93, 0x8CFFFFFF), fade);
-        for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            int i = mirror ? n - 1 - j : j;
+            if (mirror) {
+                c.drawText(q.values[i], x, base, text);
+                x += q.widths[i] + gap;
+                float at = x + q.glyphs[i] / 2;
+                Glyphs.coin(getContext(), c, HomeData.COINS[coins[i]], at, base - cap / 2, cap, coinColor);
+                x += q.glyphs[i] + spacing;
+                continue;
+            }
             Glyphs.coin(getContext(), c, HomeData.COINS[coins[i]], x + q.glyphs[i] / 2, base - cap / 2, cap, coinColor);
             x += q.glyphs[i] + gap;
             c.drawText(q.values[i], x, base, text);
@@ -1996,7 +2015,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         text.setColor(textColor);
         String stale = HomeData.staleness(data.pricesAt, 5 * 60_000L);
         if (stale.isEmpty()) return;
-        if (clock) c.drawText(stale, x - spacing + 24 * k + staleQuote.measureText(stale), base, staleQuote);
+        if (clock || mirror) c.drawText(stale, x - spacing + 24 * k + staleQuote.measureText(stale), base, staleQuote);
         else c.drawText(stale, right - total - 24 * k, base, staleQuote);
     }
 
@@ -2259,18 +2278,26 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         int groups = Math.max(1, (drawerInputs > 0 ? 1 : 0) + (drawerBt > drawerInputs ? 1 : 0) + (drawerHome > drawerBt ? 1 : 0)
                 + (n > drawerHome ? 1 : 0));
         float tw = Math.min(230 * k, (right - left - Math.max(0, n - groups) * gap - (groups - 1) * groupGap) / Math.max(1, n));
-        float x = left, top = ROW_TOP * k;
+        // Right to left, the tiles start at the right and the weather card is the right one.
+        float dir = rtl() ? -1 : 1;
+        float x = rtl() ? right - tw : left, top = ROW_TOP * k;
         for (int i = 0; i < n; i++) {
-            if ((i == drawerInputs || i == drawerBt || i == drawerHome) && i > 0) x += groupGap - gap;
+            if ((i == drawerInputs || i == drawerBt || i == drawerHome) && i > 0) x += (groupGap - gap) * dir;
             drawerRects[i].set(x, top, x + tw, top + ROW_H * k);
             snap(drawerRects[i]);
-            x += tw + gap;
+            x += (tw + gap) * dir;
         }
         float cardsTop = CARDS_TOP * k, split = left + (right - left) * 0.585f;
         boolean wx = Prefs.weather(), qt = Prefs.quotes() && HomeData.active().length > 0;
         // A card that is off gives its room to the other one.
-        weatherCard.set(left, cardsTop, qt ? split - 16 * k : right, cardsTop + CARDS_H * k);
-        quotesCard.set(wx ? split + 16 * k : left, cardsTop, right, cardsTop + CARDS_H * k);
+        if (rtl()) {
+            split = right - (split - left);
+            weatherCard.set(qt ? split + 16 * k : left, cardsTop, right, cardsTop + CARDS_H * k);
+            quotesCard.set(left, cardsTop, wx ? split - 16 * k : right, cardsTop + CARDS_H * k);
+        } else {
+            weatherCard.set(left, cardsTop, qt ? split - 16 * k : right, cardsTop + CARDS_H * k);
+            quotesCard.set(wx ? split + 16 * k : left, cardsTop, right, cardsTop + CARDS_H * k);
+        }
         snap(weatherCard);
         snap(quotesCard);
         // The symbols at their sizes at rest and focused: drawing them never scales one.
@@ -2909,6 +2936,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private float titleRight;   // where the top title ends (0: none), so toasts don't cover it
+    private float titleLeft;    // right to left, where it starts (0: none)
 
     private void drawToast(Canvas c) {
         if (toast == null) return;
@@ -2920,6 +2948,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         float toastTop = 64 * k - (1 - a) * 16 * k;
         // Centered, unless that covers the title (a long one, such as Continue Watching): then just right of it.
         float left = Math.max((w - tw) / 2f - padX, Math.min(titleRight + 40 * k, w - tw - 2 * padX - MARGIN * k));
+        if (titleLeft > 0) {   // right to left: just left of the title
+            float right = Math.min((w + tw) / 2f + padX, Math.max(titleLeft - 40 * k, tw + 2 * padX + MARGIN * k));
+            left = right - tw - 2 * padX;
+        }
         tmp.set(left, toastTop, left + tw + 2 * padX, toastTop + th + 2 * padY);
         int save = c.saveLayerAlpha(tmp.left - 4, tmp.top - 4, tmp.right + 4, tmp.bottom + 4, Math.round(255 * a));
         scene.glass(c, tmp, Math.min(tmp.height() / 2, 32 * k), SMOKE, 0.55f, 0, 0, 0.02f, 1);
@@ -3293,7 +3325,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (!continueMode()) return -1;
         for (int i = 0; i < watching.size(); i++) {
             watchRect(i, hitBox);
-            if (hitBox.left > w || hitBox.right <= watchLeftEdge()) continue;
+            if (!watchShown(hitBox)) continue;
             if (!hitBox.contains(x, y)) continue;
             return still && Math.max(0, Math.min(i - 2, watching.size() - 3)) != watchScroll.target ? -1 : i;
         }
@@ -3449,6 +3481,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             moveGrid(dx, dy);
             return;
         }
+        if (rtl()) dx = -dx;   // the rows run right to left: → goes back in the list
         if (moveLight(dx, dy)) return;
         switch (zone) {
             case Z_SHELF:
@@ -4128,7 +4161,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (down) shiftReorder(e.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
+                if (down) shiftReorder((e.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1) * (rtl() ? -1 : 1));
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
             case KeyEvent.KEYCODE_DPAD_DOWN:
@@ -4686,19 +4719,21 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (lTab == null) return;
         // Text tabs; the focus pill extends 26 px past the text (the first tab's text starts at the margin).
         float pad = 26 * k, tabTop = L_TABBAR_TOP * k, tabBottom = (L_TABBAR_TOP + L_TABBAR_H) * k;
-        float x = MARGIN * k - pad;
+        // Right to left, everything mirrors: the tabs from the right margin, the round buttons at the left.
+        float x = rtl() ? CONTENT_R * k + pad : MARGIN * k - pad;
         for (int i = 0; i < 3; i++) {
             float tw = Math.max(lTabOn.measureText(tabs()[i]), lTab.measureText(tabs()[i]));
-            topRects[i].set(x, tabTop, x + tw + 2 * pad, tabBottom);
+            if (rtl()) topRects[i].set(x - tw - 2 * pad, tabTop, x, tabBottom);
+            else topRects[i].set(x, tabTop, x + tw + 2 * pad, tabBottom);
             snap(topRects[i]);
-            x = topRects[i].right + 4 * k;
+            x = rtl() ? topRects[i].left - 4 * k : topRects[i].right + 4 * k;
         }
-        float b = L_BUTTON * k, right = CONTENT_R * k, cy = L_BUTTON_CY * k;
+        float b = L_BUTTON * k, edge = rtl() ? MARGIN * k + b : CONTENT_R * k, cy = L_BUTTON_CY * k;
         smallClockW = smallClockWidth();
-        if (smallClockW > 0) right -= smallClockW + 16 * k;   // the small clock takes the far right
+        if (smallClockW > 0) edge += rtl() ? smallClockW + 16 * k : -(smallClockW + 16 * k);   // the small clock takes the far end
         for (int i = lightButtons.size() - 1; i >= 0; i--) {
-            topRects[3 + i].set(right - b, cy - b / 2, right, cy + b / 2);
-            right -= b + L_BUTTON_GAP * k;
+            topRects[3 + i].set(edge - b, cy - b / 2, edge, cy + b / 2);
+            edge += rtl() ? b + L_BUTTON_GAP * k : -(b + L_BUTTON_GAP * k);
         }
         float top = L_CARDS_TOP * k, ch = L_CARD_H * k, g = L_CARD_GAP * k, left = MARGIN * k, tall = L_TALL_W * k;
         for (HomeApps.Item it : lightButtons) {
@@ -4718,12 +4753,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** The cards side by side: the one at cardIndex wide, the others tall, sliding as `cardOpen` moves. */
     private void layoutCards() {
         float top = L_CARDS_TOP * k, ch = L_CARD_H * k, g = L_CARD_GAP * k, tall = L_TALL_W * k;
-        float wide = (CONTENT_R - MARGIN) * k - 2 * tall - 2 * g, x = MARGIN * k - cardScroll.value * (tall + g);
+        float wide = (CONTENT_R - MARGIN) * k - 2 * tall - 2 * g;
+        float x = rtl() ? CONTENT_R * k + cardScroll.value * (tall + g) : MARGIN * k - cardScroll.value * (tall + g);
         for (int i = 0; i < Recs.MAX_CARDS; i++) {
             float w = Math.max(tall * 0.5f, tall + (wide - tall) * cardOpen[i].value);
-            cardRects[i].set(x, top, x + w, top + ch);
+            if (rtl()) cardRects[i].set(x - w, top, x, top + ch);
+            else cardRects[i].set(x, top, x + w, top + ch);
             snap(cardRects[i]);
-            x += w + g;
+            x += rtl() ? -(w + g) : w + g;
         }
     }
 
@@ -4812,7 +4849,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** The small clock, with the weather before it when there is some ("☾ 19°  23:55"). */
     private void drawSmallClock(Canvas c, float cy) {
-        float x = CONTENT_R * k - smallClockW, base = cy + smallClockCap / 2;
+        float x = rtl() ? MARGIN * k : CONTENT_R * k - smallClockW, base = cy + smallClockCap / 2;
         if (!smallTemp.isEmpty()) {
             Symbols.draw(getContext(), c, smallSymbol, x + smallSymbolW / 2, cy, smallSymbolSize(), lSmallClock.getColor());
             x += smallSymbolW + SMALL_WX_GAP * k;
@@ -4877,8 +4914,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** Card i's place on screen (without its focus growth), scrolled with the row. */
     private void watchRect(int i, RectF out) {
         float step = (WatchArt.W + WATCH_GAP) * k;
-        float x = MARGIN * k + i * step - watchScroll.value * step, y = L_CARDS_TOP * k;
+        float along = i * step - watchScroll.value * step, y = L_CARDS_TOP * k;
+        float x = rtl() ? (CONTENT_R - WatchArt.W) * k - along : MARGIN * k + along;   // right to left: from the right
         out.set(x, y, x + WatchArt.W * k, y + WatchArt.H * k);
+    }
+
+    /** Whether a card of the row is on screen, not scrolled past the margin where the row starts. */
+    private boolean watchShown(RectF r) {
+        return rtl() ? r.right >= -bleed && r.left < (CONTENT_R + 32) * k : r.left <= w + bleed && r.right > watchLeftEdge();
     }
 
     /** Each card's title and details line ("Netflix · S2 E5 · 23 min left"), cut to the card's width once per list. */
@@ -4911,7 +4954,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (watching.isEmpty()) {
             if (!watchLoaded) return;   // not read yet: saying "nothing" now could be wrong
             String text = emptyWatchText();
-            c.drawText(text, MARGIN * k, (L_CARDS_TOP + 60) * k, lCardMeta);
+            float x = rtl() ? CONTENT_R * k - lCardMeta.measureText(text) : MARGIN * k;
+            c.drawText(text, x, (L_CARDS_TOP + 60) * k, lCardMeta);
             return;
         }
         if (watchTitles == null || watchTextsK != k || watchTextsGen != Ui.generation) prepareWatchTexts();
@@ -4920,7 +4964,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // Cards scrolled past the left margin slide out under this edge instead of leaving a sliver there (the first
         // card's focus growth and shadow still fit).
         c.save();
-        c.clipRect(watchLeftEdge(), 0, w + bleed, h);
+        if (rtl()) c.clipRect(-bleed, 0, (CONTENT_R + 32) * k, h);
+        else c.clipRect(watchLeftEdge(), 0, w + bleed, h);
         for (int i = 0; i < watching.size(); i++) if (i != top) drawWatchCard(c, i);
         if (top >= 0) drawWatchCard(c, top);
         c.restore();
@@ -4957,7 +5002,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** Like a pick's card (same focus, shadow, sheen and rim), with the progress bar on the picture. */
     private void drawWatchCard(Canvas c, int i) {
         watchRect(i, cell);
-        if (cell.left > w + bleed || cell.right <= watchLeftEdge()) return;   // scrolled off screen
+        if (!watchShown(cell)) return;   // scrolled off screen
         WatchNext.Item it = watching.get(i);
         float v = watchFocus[i].value, f = Ui.clamp(v), s = 1 + 0.05f * v;
         float bw = cell.width(), bh = cell.height(), r0 = 18 * k, r = r0 * s;
@@ -5413,14 +5458,22 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void drawLightTop(Canvas c) {
         applyTone();
         if (clockMode()) {
-            titleRight = 0;
+            titleRight = titleLeft = 0;
             drawClock(c);
             if (HomeData.coinCount() > 0 || playingTab != null) drawQuotes(c);
             return;
         }
         String hello = picksMode() ? Ui.tr("For You") : Ui.tr("Continue Watching");
-        c.drawText(hello, MARGIN * k - Ui.leftBearing(lTitle, hello), L_TITLE_BASE * k, lTitle);
-        titleRight = MARGIN * k + lTitle.measureText(hello);
+        if (rtl()) {   // at the right margin
+            float tw = lTitle.measureText(hello);
+            c.drawText(hello, CONTENT_R * k - tw, L_TITLE_BASE * k, lTitle);
+            titleRight = 0;
+            titleLeft = CONTENT_R * k - tw;
+        } else {
+            c.drawText(hello, MARGIN * k - Ui.leftBearing(lTitle, hello), L_TITLE_BASE * k, lTitle);
+            titleRight = MARGIN * k + lTitle.measureText(hello);
+            titleLeft = 0;
+        }
         if (!picksMode()) {
             if (continueMode()) drawWatchRow(c);
             if (HomeData.coinCount() > 0 || playingTab != null) drawQuotes(c);
@@ -5613,7 +5666,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (f > 0.01f) {
                 String label = it.label;
                 float half = lTip.measureText(label) / 2;
-                float x = Math.min(r.centerX(), CONTENT_R * k - half);
+                float x = Math.max(MARGIN * k + half, Math.min(r.centerX(), CONTENT_R * k - half));
                 lTip.setAlpha(Math.round(255 * f));
                 c.drawText(label, x, r.bottom + (40 + 4 * f) * k, lTip);
             }
@@ -5625,6 +5678,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // No buttons: the countdown keeps left of the small clock.
         float right = (lightButtons.isEmpty() ? CONTENT_R * k - smallClockW : topRects[3].left) - 28 * k;
         float tw = lQuote.measureText(sleepText), size = lQuote.getTextSize();
+        if (rtl()) {   // right of the round buttons: the text, then the moon at its right
+            float left = (lightButtons.isEmpty() ? MARGIN * k + smallClockW : topRects[3].right) + 28 * k;
+            c.drawText(sleepText, left, cy + Ui.halfCap(lQuote), lQuote);
+            Symbols.draw(getContext(), c, "bedtime", left + tw + size * 0.9f, cy, size, lQuote.getColor());
+            return;
+        }
         c.drawText(sleepText, right - tw, cy + Ui.halfCap(lQuote), lQuote);
         Symbols.draw(getContext(), c, "bedtime", right - tw - size * 0.9f, cy, size, lQuote.getColor());
     }
@@ -5634,9 +5693,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (!Prefs.statusIcons()) return;
         float height = L_STATUS * k, gap = L_STATUS_GAP * k;
         int color = Ui.alpha(tone(L_INK, 0xEBFFFFFF), 0.85f);
-        float x = MARGIN * k;
+        float x = MARGIN * k, dir = rtl() ? -1 : 1;
+        if (rtl()) x = CONTENT_R * k;   // right to left: from the right margin, going left
         // The top title ("For You", or "Continue Watching") is on this line too: the icons start after it, not on it.
-        if (!clockMode()) x += lTitle.measureText(picksMode() ? Ui.tr("For You") : Ui.tr("Continue Watching")) + gap;
+        if (!clockMode()) {
+            x += (lTitle.measureText(picksMode() ? Ui.tr("For You") : Ui.tr("Continue Watching")) + gap) * dir;
+        }
         if (network != 0) x = drawStatusIcon(c, network == 2 ? "ethernet" : "wifi", x, height, gap, color);
         if (bluetoothConnected) x = drawStatusIcon(c, "bluetooth", x, height, gap, color);
         if (usbConnected) drawStatusIcon(c, "usb", x, height, gap, color);
@@ -5649,12 +5711,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return 1;
     }
 
-    /** Draws a status icon left-aligned at `left`; returns where the next one starts. */
-    private float drawStatusIcon(Canvas c, String name, float left, float height, float gap, int color) {
+    /** Draws a status icon from `start` (its left edge, or its right one right to left); returns where the next starts. */
+    private float drawStatusIcon(Canvas c, String name, float start, float height, float gap, int color) {
         float size = Symbols.pointSizeForHeight(getContext(), name, height * statusScale(name));
         float width = Symbols.width(getContext(), name, size);
-        Symbols.draw(getContext(), c, name, left + width / 2, L_BUTTON_CY * k, size, color);
-        return left + width + gap;
+        if (rtl()) {
+            Symbols.draw(getContext(), c, name, start - width / 2, L_BUTTON_CY * k, size, color);
+            return start - width - gap;
+        }
+        Symbols.draw(getContext(), c, name, start + width / 2, L_BUTTON_CY * k, size, color);
+        return start + width + gap;
     }
 
     private boolean moveLight(int dx, int dy) {
@@ -5759,6 +5825,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     /** Rounds a shape's edges to whole pixels (crisp at rest; a scale animation moves them again). */
     private static void snap(RectF r) {
         r.set(Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom));
+    }
+
+    /** Arabic: the home screen mirrors (All Apps, the menus and the clock don't). */
+    private static boolean rtl() {
+        return Ui.isRtl();
     }
 
     private static float smoothstep(float e0, float e1, float x) {
