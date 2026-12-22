@@ -497,6 +497,8 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   Built with `--generic`, the place values are empty and `Place` fills them from the TV's time zone
   (`app/assets/zones.json`, written by `tools/make_zones.py` with `web/zones.js`).
   What the person changes on the TV (`Prefs`: Home Settings, Shelf, Remote Buttons, Sleep Timer) wins over those first values.
+  On LG and Samsung, *Top of the screen* has only *Picks* and *Clock* (`Prefs.topClock`, #89; shown while there are picks
+  to hide): `renderCards` in home.js then draws none, and `tabsOn()` says whether the tabs can take the focus.
   Home Settings' *Dark from* and *Dark until* rows exist only with the Schedule theme: the `*_ROW` constants are the full
   list's numbers, `full()` and `shownRow()` convert from and to the rows on screen (`keyRow()`, `updatesRow()` and the
   focus are always the shown ones).

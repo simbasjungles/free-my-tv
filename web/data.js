@@ -80,6 +80,8 @@ var Prefs = (function () {
     saverWatch: function () { return pick('saverWatch', false) === true; },
     /** The time at the end of the top buttons' row while the picks show (Home Settings > Small clock, off by default). */
     cornerClock: function () { return pick('cornerClock', false) === true; },
+    /** Home Settings > Top of the screen: the picks, or the big clock in their place, as on Android (#89). */
+    topClock: function () { return pick('topClock', false) === true; },
     /** Thick focus frame: a white frame around the focused app, on the shelf and in All Apps (#630, off by default). */
     thickFocus: function () { return pick('thickFocus', false) === true; },
     /** What the screensaver shows: 'photos' (the picks' photos, as it always has) or 'clock' (a clock and the weather). */

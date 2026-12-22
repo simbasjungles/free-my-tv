@@ -543,17 +543,20 @@
 
   var cardArt = [];   // each card's poster address as drawn
 
+  /** The three tabs are there to be focused: with a TMDB key, and the picks on top. */
+  function tabsOn() { return Data.hasKey() && !Prefs.topClock(); }
+
   function renderCards() {
     // TVmaze's picks (no TMDB key) are one list of shows: "Shows" stands alone as its name, and no tab takes focus.
-    var only = Data.showsOnly();
+    var only = !Prefs.topClock() && Data.showsOnly();
     if (!Data.hasKey() && st.tab !== (only ? 2 : 0)) { st.tab = only ? 2 : 0; st.card = 0; }
-    var list = Data.picks(TAB_KIND[st.tab]);
+    var list = Prefs.topClock() ? [] : Data.picks(TAB_KIND[st.tab]);
     var holder = $('cards');
     setClass(body, 'no-picks', !list.length);
     placeButtons();   // the small clock comes and goes with the picks
-    setClass(body, 'no-key', !Data.hasKey() && !only);   // as on Android: no title or tabs that could never show anything
+    setClass(body, 'no-key', !tabsOn() && !only);   // as on Android: no title or tabs that could never show anything
     setClass(body, 'shows-only', only);
-    if (!Data.hasKey() && st.zone === Z.TOP && st.top < 3) st.top = 3;
+    if (!tabsOn() && st.zone === Z.TOP && st.top < 3) st.top = 3;
     var same = list.length === cards.length;
     // The poster's address too: a style picked in Posters with ratings changes it for the same picks.
     for (var i = 0; same && i < list.length; i++) same = list[i].id === cards[i].id && list[i].backdrop === cards[i].backdrop && list[i].meta === cards[i].meta && Data.poster(list[i], 'w342') === cardArt[i];
@@ -1020,6 +1023,8 @@
           renderClock();
           renderPanels();
         }},
+      Data.hasKey() || Prefs.keylessPicks() ? {label: tr('Top of the screen'), value: Prefs.topClock() ? tr('Clock') : tr('Picks'),
+        step: function () { Prefs.set('topClock', !Prefs.topClock()); renderCards(); }} : null,
       {label: tr('Small clock'), toggle: Prefs.cornerClock(),
         step: function () { Prefs.set('cornerClock', !Prefs.cornerClock()); placeButtons(); }},
       {label: tr('Thick focus frame'), toggle: Prefs.thickFocus(),
@@ -1926,17 +1931,17 @@
         else if (dy > 0) { openDrawer(); return; }
         else if (dy < 0) {
           if (cards.length) { st.zone = Z.CARDS; st.card = nearest(cardNodes, centerX(tiles[st.shelf])); }
-          else { st.zone = Z.TOP; st.top = Data.hasKey() ? st.tab : 3; }
+          else { st.zone = Z.TOP; st.top = tabsOn() ? st.tab : 3; }
         }
         break;
       case Z.CARDS:
         if (dx) st.card = Math.max(0, Math.min(cards.length - 1, st.card + dx));
-        else if (dy < 0) { st.zone = Z.TOP; st.top = Data.hasKey() ? st.tab : 3; }   // TVmaze's picks have no tabs
+        else if (dy < 0) { st.zone = Z.TOP; st.top = tabsOn() ? st.tab : 3; }   // TVmaze's picks have no tabs
         else if (shelf.length) { st.zone = Z.SHELF; st.shelf = nearest(tiles, centerX(cardNodes[st.card])); }
         break;
       case Z.TOP:
         if (dx) {
-          st.top = Math.max(Data.hasKey() ? 0 : 3, Math.min(5, st.top + dx));   // without the picks the tabs can't hold focus
+          st.top = Math.max(tabsOn() ? 0 : 3, Math.min(5, st.top + dx));   // without the picks the tabs can't hold focus
           if (st.top < 3) selectTab(st.top);   // as on Apple TV: focusing a tab selects it
         } else if (dy > 0) {
           if (cards.length) { st.zone = Z.CARDS; st.card = Math.min(cards.length - 1, st.top < 3 ? 0 : cards.length - 1); }
@@ -2003,7 +2008,7 @@
       if (saverOn || (sheetOpen() !== (zone === Z.APPS || zone === Z.SETTINGS || zone === Z.EDIT || zone === Z.LANG || zone === Z.CITY || zone === Z.KEY || zone === Z.ABOUT))) return;
       if (zone === Z.DRAWER && st.zone !== Z.DRAWER) return;
       if (zone !== Z.DRAWER && st.zone === Z.DRAWER && zone !== Z.SHELF) return;
-      if (zone === Z.TOP && index < 3 && !Data.hasKey()) return;   // the tabs are hidden without the picks
+      if (zone === Z.TOP && index < 3 && !tabsOn()) return;   // the tabs are hidden without the picks
       if (zone === Z.SHELF && st.zone === Z.DRAWER) closeDrawer();
       st.zone = zone;
       if (zone === Z.TOP) { st.top = index; if (index < 3) selectTab(index); }

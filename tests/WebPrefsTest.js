@@ -83,6 +83,8 @@ expect(prefs({clockFormat: 'noon'}).clockFormat(), 'auto', 'not a clock');
 expect(prefs({}).cornerClock(), false, 'no small clock until picked');
 expect(prefs({cornerClock: true}).cornerClock(), true, 'the small clock turned on');
 expect(prefs({cornerClock: 'on'}).cornerClock(), false, 'not a boolean');
+expect(prefs({}).topClock(), false, 'the picks on top until the clock is picked');
+expect(prefs({topClock: true}).topClock(), true, 'the clock on top');
 expect(prefs({}).thickFocus(), false, 'no thick focus frame until picked');
 expect(prefs({thickFocus: true}).thickFocus(), true, 'the thick focus frame turned on');
 
