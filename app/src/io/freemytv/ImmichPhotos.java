@@ -202,7 +202,7 @@ final class ImmichPhotos {
             if (plex != null) {
                 id = "plex-" + i;   // the import logs this name: nothing of the library is in it
                 try {
-                    path = plex.pick(album, MIN_SIDE);
+                    path = plex.pick(album, MIN_SIDE, small ? 1280 : 1920, small ? 720 : 1080);
                 } catch (IOException e) {   // the server stopped answering: the next sync goes on
                     failed++;
                     AppLog.w("plex photos: " + e.getMessage());
@@ -227,7 +227,7 @@ final class ImmichPhotos {
             // away (and, with nothing imported, made again every 30 minutes)
             if (Photos.count(app) >= Photos.MAX && Photos.fromImmich(app).isEmpty()) break;
             try {
-                if (plex != null) plex.download(path, small ? 1280 : 1920, small ? 720 : 1080, part);
+                if (plex != null) plex.download(path, part);
                 else download(path, part);
                 // Room only now that the new one is here: a download that fails takes nothing away
                 boolean full = Photos.count(app) >= Photos.MAX;

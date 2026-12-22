@@ -19,6 +19,16 @@ final class PlexPhotos {
         return choice.charAt(0) == 's' ? "/library/sections/" + id + "/all?type=13" : "/library/metadata/" + id + "/children";
     }
 
+    /**
+     * The square the server fits a pw × ph photo in so that it covers w × h, never enlarged. A square, as the server may
+     * turn the photo upright: in a w × h box a phone's portrait came 607 pixels wide, and the import refused it.
+     */
+    static int box(int pw, int ph, int w, int h) {
+        if (pw <= 0 || ph <= 0) return Math.max(w, h);
+        double scale = Math.min(1, Math.max((double) w / pw, (double) h / ph));
+        return (int) Math.ceil(Math.max(pw, ph) * scale);
+    }
+
     /** The server's resized photo is a JPEG: anything else (the original of a kind it can't resize) is skipped. */
     static boolean jpeg(byte[] b) {
         return b.length > 2 && b[0] == (byte) 0xFF && b[1] == (byte) 0xD8 && b[2] == (byte) 0xFF;

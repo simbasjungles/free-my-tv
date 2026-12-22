@@ -713,6 +713,7 @@ final class Plex {
         private final String uri, token;
         private final Map<String, Integer> counts = new HashMap<>();
         private final Set<String> seen = new HashSet<>();
+        private final Set<String> drawn = new HashSet<>();   // places in the lists already drawn
         private final Random random = new Random();
 
         private PhotoServer(Context c, String uri, String token) throws IOException {
@@ -748,11 +749,11 @@ final class Plex {
         }
 
         /**
-         * A photo at random from the choice ("": every library), for download; null when this draw gave none (one
-         * already drawn, a video, one under `minSide`). A draw that lands on an album goes on inside it: albums hold
+         * The address of a photo at random from the choice ("": every library), as the server resizes it to cover w × h;
+         * null when this draw gave none (one already drawn, a video, one under `minSide`). A draw that lands on an album goes on inside it: albums hold
          * albums, and a server that ignores type=13 lists a library's folders.
          */
-        String pick(String choice, int minSide) throws IOException {
+        String pick(String choice, int minSide, int w, int h) throws IOException {
             String path = PlexPhotos.path(choice);
             if (choice.isEmpty()) {
                 int all = 0;
@@ -766,7 +767,10 @@ final class Plex {
             for (int depth = 0; path != null && depth < 8; depth++) {
                 int total = count(path);
                 if (total <= 0) return null;
+                // Again while it's one already drawn: an album of 45 gives its 40
                 int at = random.nextInt(total);
+                for (int i = 0; i < 50 && drawn.contains(path + "@" + at); i++) at = random.nextInt(total);
+                if (drawn.contains(path + "@" + at)) return null;
                 JSONArray list = items(get(path, at, 1));
                 // One item, or the whole list from a server that ignores the page
                 JSONObject m = list == null ? null : list.optJSONObject(list.length() > at ? at : 0);
@@ -776,21 +780,23 @@ final class Plex {
                     path = PlexPhotos.path("a" + m.optString("ratingKey"));
                     continue;
                 }
+                drawn.add(path + "@" + at);
                 if (!"photo".equals(m.optString("type")) || !seen.add(m.optString("ratingKey"))) return null;
                 JSONObject first = media.optJSONObject(0);
                 JSONArray parts = first == null ? null : first.optJSONArray("Part");
                 JSONObject part = parts == null ? null : parts.optJSONObject(0);
                 String key = part == null ? "" : part.optString("key");
-                int w = first == null ? 0 : first.optInt("width"), h = first == null ? 0 : first.optInt("height");
-                return !key.startsWith("/library/") || w > 0 && h > 0 && Math.min(w, h) < minSide ? null : key;
+                int pw = first == null ? 0 : first.optInt("width"), ph = first == null ? 0 : first.optInt("height");
+                if (!key.startsWith("/library/") || pw > 0 && ph > 0 && Math.min(pw, ph) < minSide) return null;
+                int box = PlexPhotos.box(pw, ph, w, h);
+                return "/photo/:/transcode?width=" + box + "&height=" + box + "&minSize=0&upscale=0&url=" + URLEncoder.encode(key, "UTF-8");
             }
             return null;
         }
 
-        /** The photo as a JPEG the server made to cover w × h: never the original. */
-        void download(String key, int w, int h, File to) throws IOException {
-            byte[] b = fetch(c, "GET", uri + "/photo/:/transcode?width=" + w + "&height=" + h + "&minSize=1&upscale=0&url="
-                    + URLEncoder.encode(key, "UTF-8"), token, "image/jpeg", 30_000, MAX_BYTES);
+        /** The photo pick chose, as the JPEG the server made: never the original. */
+        void download(String path, File to) throws IOException {
+            byte[] b = fetch(c, "GET", uri + path, token, "image/jpeg", 30_000, MAX_BYTES);
             if (!PlexPhotos.jpeg(b)) throw new PlexError("not a JPEG");
             try (OutputStream out = new FileOutputStream(to)) {
                 out.write(b);
