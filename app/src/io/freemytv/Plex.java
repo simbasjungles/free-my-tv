@@ -819,7 +819,8 @@ final class Plex {
                 while (from.size() < paths.size()) from.add(i);
             }
             List<Photo> found = new ArrayList<>();
-            int pages = 0;
+            int pages = 0, read = 0;
+            AppLog.w("plex photos: reading the dates");   // minutes, with a large library
             for (int i = 0; i < paths.size(); i++) {   // grows with the albums found on the way
                 String path = paths.get(i);
                 for (int start = 0; pages < SCAN_PAGES; ) {
@@ -852,10 +853,12 @@ final class Plex {
                         found.add(p);
                     }
                     start += n;
+                    read += n;
                     // n > SCAN_PAGE: a server that ignores the page gave the whole list
                     if (n == 0 || n > SCAN_PAGE || start >= answer.optJSONObject("MediaContainer").optInt("totalSize", n < SCAN_PAGE ? 0 : Integer.MAX_VALUE)) break;
                 }
             }
+            AppLog.w("plex photos: " + found.size() + " of " + read + " from this time of year");
             Collections.shuffle(found, random);
             Collections.sort(found, (a, b) -> Integer.compare(a.near, b.near));
             int[] turns = new int[chosen.length];
