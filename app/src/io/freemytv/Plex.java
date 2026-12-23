@@ -778,7 +778,10 @@ final class Plex {
          * with nothing left to draw, or no longer on the server, leaves its turns to the others.
          */
         Photo pick(String choices, int minSide, int w, int h) throws IOException {
-            if (left == null) left = new ArrayList<>(Arrays.asList(choices.split(",")));
+            if (left == null) {
+                left = new ArrayList<>(Arrays.asList(choices.split(",")));
+                Collections.shuffle(left, random);   // with more choices than photos in a sync, not always the same ones
+            }
             if (left.isEmpty()) return null;
             String choice = left.get(turn++ % left.size());
             try {
