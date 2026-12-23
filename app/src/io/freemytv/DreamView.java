@@ -771,6 +771,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     // MARK: - Photo caption (bottom left)
 
     private void recordCaption(Slide s) {
+        s.caption.setPosition(0, 0, w, h);
         Canvas c = s.caption.beginRecording(w, h);
         try {
             if (s.pick.photo != null) {
@@ -800,7 +801,6 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         } finally {
             s.caption.endRecording();
         }
-        s.caption.setPosition(0, 0, w, h);
     }
 
     /** The title whose caption shows, if it has an app on the TV; null for your photos and the clock. */
