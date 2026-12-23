@@ -29,6 +29,18 @@ final class PlexPhotos {
         return (int) Math.ceil(Math.max(pw, ph) * scale);
     }
 
+    /** Days between a photo's date ("2019-12-24", any year) and this day of the year, across New Year too; -1 without one. */
+    static int daysApart(String taken, int month, int day) {
+        if (!taken.matches("[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]).*")) return -1;
+        int apart = Math.abs(dayOfYear(Integer.parseInt(taken.substring(5, 7)), Integer.parseInt(taken.substring(8, 10)))
+                - dayOfYear(month, day));
+        return Math.min(apart, 366 - apart);
+    }
+
+    private static int dayOfYear(int month, int day) {
+        return java.time.LocalDate.of(2000, month, 1).getDayOfYear() + day;
+    }
+
     /** The server's resized photo is a JPEG: anything else (the original of a kind it can't resize) is skipped. */
     static boolean jpeg(byte[] b) {
         return b.length > 2 && b[0] == (byte) 0xFF && b[1] == (byte) 0xD8 && b[2] == (byte) 0xFF;

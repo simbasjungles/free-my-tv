@@ -56,7 +56,7 @@ final class Recs {
         String tag;             // Trakt: "Up next: S2 E5", "On your watchlist"…, first in the meta; else null
         int mine;               // Trakt: PROGRESS, LIKED (watchlist, recommended) or 0 (TMDB's)
         boolean detailed;
-        java.io.File photo;     // one of your own photos (Photos): no title, no caption
+        java.io.File photo;     // one of your own photos (Photos): no title; meta is its date and album
     }
 
     interface Listener { void onRecs(); }

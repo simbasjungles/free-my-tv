@@ -275,6 +275,10 @@ A server given as `http://` must be on your own network (a private address like 
 
 Signed in to Plex on the TV (*Home Settings* → *Continue Watching apps* → *Plex* → *Sign in*), *Home Settings* → *My Photos* can also take photos from your Plex server's photo libraries: *Plex: all photos*, or *Plex albums* for the libraries and albums you tick there (OK ticks, Back saves; each one gets its turn, so a small album shows beside a big one). Off until you pick one. They come as Immich's do: up to 40 at random every 6 hours, when the home screen opens (at least 1080 pixels on their short side), and the photos you sent yourself always stay. The server resizes each one for the TV; the original is never downloaded.
 
+*Plex: only from this time of year*, in the same list, keeps to photos taken around today's date in any year: Christmas photos at Christmas. The ones within a week of it come first, then within two weeks and a month; with none that close, they're random as usual. Each time new ones come, they replace the ones before. The app reads the dates of all the photos you chose from, which can take a minute or two with a large library.
+
+The screensaver says when a photo was taken and, for Plex's, which album it's in. Photos you send yourself show their date when the file has one.
+
 Only a server your account owns, at its own address: never one shared with you, nor through Plex's relay. *Default* stops it and takes those photos off the TV, and so does signing out of Plex. While you're signed in, *My Photos* at the top of that list opens the grid.
 
 ### Your Plex library (optional)

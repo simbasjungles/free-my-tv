@@ -35,7 +35,7 @@ public final class BackupRulesTest {
         check(ok("appOptions", "off") && ok("appOptions", "all") && !ok("appOptions", true) && !ok("appOptions", "shelf"),
                 "App options is off, apps or all");
         for (String secret : new String[] {"tmdbKey", "watchmodeKey", "access", "refresh", "nowPlaying", "homeAssistant",
-                "liveButton", "powerOnInput", "photoSource", "photoAlbum", "sleepAt", "sleepFrom", "watchHidden", "key"}) {
+                "liveButton", "powerOnInput", "photoSource", "photoAlbum", "photoSeason", "sleepAt", "sleepFrom", "watchHidden", "key"}) {
             check(!ok(secret, "x") && !ok(secret, true) && !ok(secret, 1), secret + " must never be in a file");
         }
         check(BackupRules.managed().contains("shelf") && BackupRules.managed().contains("watchOff")

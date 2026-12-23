@@ -26,6 +26,13 @@ public final class PlexPhotosTest {
         check(PlexPhotos.box(1200, 1100, 1920, 1080) == 1200, "never enlarged");
         check(PlexPhotos.box(0, 0, 1920, 1080) == 1920, "a photo whose size Plex doesn't say");
 
+        check(PlexPhotos.daysApart("2019-12-25", 12, 23) == 2 && PlexPhotos.daysApart("2026-12-23", 12, 23) == 0, "any year");
+        check(PlexPhotos.daysApart("2020-01-02", 12, 30) == 3 && PlexPhotos.daysApart("2020-12-30", 1, 2) == 3, "across New Year");
+        check(PlexPhotos.daysApart("2020-02-29", 3, 1) == 1 && PlexPhotos.daysApart("2020-06-24", 12, 24) == 183, "a leap day, half a year");
+        for (String none : new String[] {"", "2019", "2019-13-01", "2019-00-10", "2019-12-32", "Christmas"}) {
+            check(PlexPhotos.daysApart(none, 12, 23) == -1, "no date: " + none);
+        }
+
         check(PlexPhotos.jpeg(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0}), "a JPEG");
         check(!PlexPhotos.jpeg(new byte[] {(byte) 0x89, 'P', 'N', 'G'}) && !PlexPhotos.jpeg(new byte[0]), "anything else isn't");
 

@@ -170,7 +170,7 @@ final class ImmichPhotos {
 
     /** What My Photos come from now, to tell when it changed. */
     private static String source() {
-        return Prefs.photoSource() + ":" + Prefs.photoAlbum();
+        return Prefs.photoSource() + ":" + Prefs.photoAlbum() + ":" + Prefs.photoSeason();
     }
 
     private static int sync(Context app) throws Exception {
@@ -186,6 +186,9 @@ final class ImmichPhotos {
         if (!inbox.isDirectory() && !inbox.mkdirs()) throw new IOException("can't create " + inbox);
         // The previous source's photos, oldest first: one goes for each new one, the rest once a sync finished whole
         File changed = changed(app);
+        // Around today's date, each sync takes the place of the one before: Christmas goes when Christmas does
+        boolean season = plex != null && Prefs.photoSeason();
+        if (season) touch(changed, System.currentTimeMillis());
         List<File> previous = new ArrayList<>();
         if (changed.exists()) {
             for (File f : Photos.fromImmich(app)) if (Photos.importedAt(f) < changed.lastModified()) previous.add(f);
@@ -198,17 +201,19 @@ final class ImmichPhotos {
                 failed++;
                 break;
             }
-            String id, path;
+            String id, path = null;
+            Plex.Photo photo = null;
             if (plex != null) {
                 id = "plex-" + i;   // the import logs this name: nothing of the library is in it
                 try {
-                    path = plex.pick(album, MIN_SIDE, small ? 1280 : 1920, small ? 720 : 1080);
+                    int w = small ? 1280 : 1920, h = small ? 720 : 1080;
+                    photo = season ? plex.pickAround(album, MIN_SIDE, w, h) : plex.pick(album, MIN_SIDE, w, h);
                 } catch (IOException e) {   // the server stopped answering: the next sync goes on
                     failed++;
                     AppLog.w("plex photos: " + e.getMessage());
                     break;
                 }
-                if (path == null) continue;
+                if (photo == null) continue;
             } else {
                 JSONObject a = found.getJSONObject(i);
                 id = a.optString("id");
@@ -227,8 +232,12 @@ final class ImmichPhotos {
             // away (and, with nothing imported, made again every 30 minutes)
             if (Photos.count(app) >= Photos.MAX && Photos.fromImmich(app).isEmpty()) break;
             try {
-                if (plex != null) plex.download(path, part);
-                else download(path, part);
+                if (plex != null) {
+                    plex.download(photo, part);
+                    Photos.tag(part, photo.taken, photo.album);
+                } else {
+                    download(path, part);
+                }
                 // Room only now that the new one is here: a download that fails takes nothing away
                 boolean full = Photos.count(app) >= Photos.MAX;
                 if (full && !makeRoom(app, previous)) break;   // all of them are tools/photos.py's

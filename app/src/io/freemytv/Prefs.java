@@ -478,6 +478,10 @@ final class Prefs {
     static String photoAlbum() { return sp().getString("photoAlbum", ""); }
     static String photoAlbumName() { return sp().getString("photoAlbumName", ""); }
 
+    /** Plex's photos only from around today's date, of any year (else completely at random). */
+    static boolean photoSeason() { return sp().getBoolean("photoSeason", false); }
+    static void setPhotoSeason(boolean on) { put("photoSeason", on); }
+
     static void setPhotoSource(String source, String album, String name) {
         sp().edit().putString("photoSource", source).putString("photoAlbum", album).putString("photoAlbumName", name).apply();
         version++;
