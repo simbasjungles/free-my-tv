@@ -232,6 +232,7 @@
  "OK adds or removes (up to {n}). The last one opened comes first.": "OK lisää tai poistaa (enintään {n}). Viimeksi avattu tulee ensin.",
  "OK adds or removes (up to {n}). ← → change the order.": "OK lisää tai poistaa (enintään {n}). ← → muuttavat järjestystä.",
  "OK adds or removes a button. ← → change the order.": "OK lisää tai poistaa painikkeen. ← → muuttavat järjestystä.",
+ "OK adds or removes an album. Back: done.": "OK lisää tai poistaa albumin. Takaisin: valmis.",
  "OK adds or removes an app. The last one opened comes first.": "OK lisää tai poistaa sovelluksen. Viimeksi avattu tulee ensin.",
  "OK adds or removes an app. ← → change the order.": "OK lisää tai poistaa sovelluksen. ← → muuttavat järjestystä.",
  "OK changes the value.": "OK muuttaa arvoa.",

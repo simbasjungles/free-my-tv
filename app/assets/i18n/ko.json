@@ -232,6 +232,7 @@
  "OK adds or removes (up to {n}). The last one opened comes first.": "OK로 추가 또는 제거(최대 {n}개). 마지막으로 연 앱이 맨 앞에 옵니다.",
  "OK adds or removes (up to {n}). ← → change the order.": "OK로 추가 또는 제거(최대 {n}개). ← →로 순서 변경.",
  "OK adds or removes a button. ← → change the order.": "OK로 버튼 추가 또는 제거. ← →로 순서 변경.",
+ "OK adds or removes an album. Back: done.": "OK로 앨범 추가 또는 제거. 뒤로: 완료.",
  "OK adds or removes an app. The last one opened comes first.": "OK로 앱 추가 또는 제거. 마지막으로 연 앱이 맨 앞에 옵니다.",
  "OK adds or removes an app. ← → change the order.": "OK로 앱 추가 또는 제거. ← →로 순서 변경.",
  "OK changes the value.": "OK로 값을 바꿉니다.",

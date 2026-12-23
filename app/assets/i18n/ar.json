@@ -232,6 +232,7 @@
  "OK adds or removes (up to {n}). The last one opened comes first.": "موافق يضيف أو يزيل (حتى {n}). آخر ما فُتح يأتي أولًا.",
  "OK adds or removes (up to {n}). ← → change the order.": "OK للإضافة أو الإزالة (حتى {n}). ← → لتغيير الترتيب.",
  "OK adds or removes a button. ← → change the order.": "OK لإضافة زر أو إزالته. ← → لتغيير الترتيب.",
+ "OK adds or removes an album. Back: done.": "OK لإضافة ألبوم أو إزالته. رجوع: تم.",
  "OK adds or removes an app. The last one opened comes first.": "موافق يضيف تطبيقًا أو يزيله. آخر ما فُتح يأتي أولًا.",
  "OK adds or removes an app. ← → change the order.": "OK لإضافة تطبيق أو إزالته. ← → لتغيير الترتيب.",
  "OK changes the value.": "OK لتغيير القيمة.",

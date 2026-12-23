@@ -232,6 +232,7 @@
  "OK adds or removes (up to {n}). The last one opened comes first.": "OK aggiunge o toglie (fino a {n}). L'ultima aperta va per prima.",
  "OK adds or removes (up to {n}). ← → change the order.": "OK aggiunge o toglie (fino a {n}). ← → cambiano l'ordine.",
  "OK adds or removes a button. ← → change the order.": "OK aggiunge o toglie un pulsante. ← → cambiano l'ordine.",
+ "OK adds or removes an album. Back: done.": "OK aggiunge o toglie un album. Indietro: fatto.",
  "OK adds or removes an app. The last one opened comes first.": "OK aggiunge o toglie un'app. L'ultima aperta va per prima.",
  "OK adds or removes an app. ← → change the order.": "OK aggiunge o toglie un'app. ← → cambiano l'ordine.",
  "OK changes the value.": "OK cambia il valore.",

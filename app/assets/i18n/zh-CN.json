@@ -232,6 +232,7 @@
  "OK adds or removes (up to {n}). The last one opened comes first.": "按 OK 添加或移除（最多 {n} 个）。最近打开的应用排在最前。",
  "OK adds or removes (up to {n}). ← → change the order.": "按 OK 添加或移除（最多 {n} 个）。← → 调整顺序。",
  "OK adds or removes a button. ← → change the order.": "按 OK 添加或移除按钮。← → 调整顺序。",
+ "OK adds or removes an album. Back: done.": "按 OK 添加或移除相册。返回：完成。",
  "OK adds or removes an app. The last one opened comes first.": "按 OK 添加或移除应用。最近打开的应用排在最前。",
  "OK adds or removes an app. ← → change the order.": "按 OK 添加或移除应用。← → 调整顺序。",
  "OK changes the value.": "按 OK 更改数值。",

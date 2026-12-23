@@ -232,6 +232,7 @@
  "OK adds or removes (up to {n}). The last one opened comes first.": "Az OK hozzáad vagy eltávolít (legfeljebb {n}). A legutóbb megnyitott kerül előre.",
  "OK adds or removes (up to {n}). ← → change the order.": "Az OK hozzáad vagy eltávolít (legfeljebb {n}). A ← → módosítja a sorrendet.",
  "OK adds or removes a button. ← → change the order.": "Az OK hozzáad vagy eltávolít egy gombot. A ← → módosítja a sorrendet.",
+ "OK adds or removes an album. Back: done.": "Az OK hozzáad vagy eltávolít egy albumot. Vissza: kész.",
  "OK adds or removes an app. The last one opened comes first.": "Az OK hozzáad vagy eltávolít egy alkalmazást. A legutóbb megnyitott kerül előre.",
  "OK adds or removes an app. ← → change the order.": "Az OK hozzáad vagy eltávolít egy alkalmazást. A ← → módosítja a sorrendet.",
  "OK changes the value.": "Az OK módosítja az értéket.",

@@ -18,6 +18,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -715,6 +716,8 @@ final class Plex {
         private final Set<String> seen = new HashSet<>();
         private final Set<String> drawn = new HashSet<>();   // places in the lists already drawn
         private final Random random = new Random();
+        private List<String> left;   // the choices that still have photos to draw
+        private int turn;
 
         private PhotoServer(Context c, String uri, String token) throws IOException {
             this.c = c;
@@ -755,11 +758,37 @@ final class Plex {
         }
 
         /**
+         * pickFrom each of the choices in turn (Prefs.photoAlbum), so a small album isn't lost beside a big one. One
+         * with nothing left to draw, or no longer on the server, leaves its turns to the others.
+         */
+        String pick(String choices, int minSide, int w, int h) throws IOException {
+            if (left == null) left = new ArrayList<>(Arrays.asList(choices.split(",")));
+            if (left.isEmpty()) return null;
+            String choice = left.get(turn++ % left.size());
+            try {
+                String photo = pickFrom(choice, minSide, w, h);
+                if (allDrawn(choice)) left.remove(choice);
+                return photo;
+            } catch (Gone e) {
+                if (left.size() == 1) throw e;
+                left.remove(choice);
+                return null;
+            }
+        }
+
+        private boolean allDrawn(String choice) throws IOException {
+            String path = choice.startsWith("s") ? library(choice) : PlexPhotos.path(choice);
+            int n = path == null ? 1 : count(path);
+            for (int i = 0; i < n; i++) if (!drawn.contains(path + "@" + i)) return false;
+            return true;
+        }
+
+        /**
          * The address of a photo at random from the choice ("": every library), as the server resizes it to cover w × h;
          * null when this draw gave none (one already drawn, a video, one under `minSide`). A draw that lands on an album goes on inside it: albums hold
          * albums, and a server that ignores type=13 lists a library's folders.
          */
-        String pick(String choice, int minSide, int w, int h) throws IOException {
+        private String pickFrom(String choice, int minSide, int w, int h) throws IOException {
             String path = choice.startsWith("s") ? library(choice) : PlexPhotos.path(choice);
             if (choice.isEmpty()) {
                 int all = 0;
@@ -830,8 +859,13 @@ final class Plex {
     }
 
     /** This file's own failures: their text never has an address, a token or a piece of an answer. */
-    private static final class PlexError extends IOException {
+    private static class PlexError extends IOException {
         PlexError(String message) { super(message); }
+    }
+
+    /** What was asked for isn't on the server any more. */
+    private static final class Gone extends PlexError {
+        Gone() { super("Plex returned HTTP 404"); }
     }
 
     /** Errors never carry the URL; the token is only ever in the header, which a redirect would not get either. */
@@ -859,6 +893,7 @@ final class Plex {
             } catch (IOException e) {
                 throw new PlexError("can't reach Plex (" + e.getClass().getSimpleName() + ")");
             }
+            if (status == 404) throw new Gone();
             if (status < 200 || status >= 300) throw new PlexError("Plex returned HTTP " + status);
             try (InputStream in = conn.getInputStream()) {
                 return readAll(in, max);

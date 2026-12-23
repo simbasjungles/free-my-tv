@@ -232,6 +232,7 @@
  "OK adds or removes (up to {n}). The last one opened comes first.": "OK से जोड़ें या हटाएँ ({n} तक)। आख़िरी बार खोला गया ऐप सबसे पहले आता है।",
  "OK adds or removes (up to {n}). ← → change the order.": "OK से जोड़ें या हटाएँ ({n} तक)। ← → से क्रम बदलें।",
  "OK adds or removes a button. ← → change the order.": "OK से बटन जोड़ें या हटाएँ। ← → से क्रम बदलें।",
+ "OK adds or removes an album. Back: done.": "OK से एल्बम जोड़ें या हटाएँ। बैक: हो गया।",
  "OK adds or removes an app. The last one opened comes first.": "OK से ऐप जोड़ें या हटाएँ। आख़िरी बार खोला गया ऐप सबसे पहले आता है।",
  "OK adds or removes an app. ← → change the order.": "OK से ऐप जोड़ें या हटाएँ। ← → से क्रम बदलें।",
  "OK changes the value.": "OK से मान बदलें।",

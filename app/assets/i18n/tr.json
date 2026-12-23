@@ -232,6 +232,7 @@
  "OK adds or removes (up to {n}). The last one opened comes first.": "OK ekler veya çıkarır (en fazla {n}). Son açılan en başa gelir.",
  "OK adds or removes (up to {n}). ← → change the order.": "OK ekler veya çıkarır (en fazla {n}). ← → sırayı değiştirir.",
  "OK adds or removes a button. ← → change the order.": "OK düğme ekler veya çıkarır. ← → sırayı değiştirir.",
+ "OK adds or removes an album. Back: done.": "OK albüm ekler veya çıkarır. Geri: bitti.",
  "OK adds or removes an app. The last one opened comes first.": "OK bir uygulama ekler veya çıkarır. Son açılan en başa gelir.",
  "OK adds or removes an app. ← → change the order.": "OK bir uygulama ekler veya çıkarır. ← → sırayı değiştirir.",
  "OK changes the value.": "OK değeri değiştirir.",

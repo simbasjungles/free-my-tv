@@ -232,6 +232,7 @@
  "OK adds or removes (up to {n}). The last one opened comes first.": "OKで追加・削除（最大{n}個）。最後に開いたアプリが先頭に。",
  "OK adds or removes (up to {n}). ← → change the order.": "OKで追加・削除（最大{n}個）。← → で順番を変更。",
  "OK adds or removes a button. ← → change the order.": "OKでボタンを追加・削除。← → で順番を変更。",
+ "OK adds or removes an album. Back: done.": "OKでアルバムを追加・削除。戻る：完了。",
  "OK adds or removes an app. The last one opened comes first.": "OKでアプリを追加・削除。最後に開いたアプリが先頭に来ます。",
  "OK adds or removes an app. ← → change the order.": "OKでアプリを追加・削除。← → で順番を変更。",
  "OK changes the value.": "OKで値を変更します。",

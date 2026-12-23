@@ -232,6 +232,7 @@
  "OK adds or removes (up to {n}). The last one opened comes first.": "OK legger til eller fjerner (opptil {n}). Den sist åpnede kommer først.",
  "OK adds or removes (up to {n}). ← → change the order.": "OK legger til eller fjerner (opptil {n}). ← → endrer rekkefølgen.",
  "OK adds or removes a button. ← → change the order.": "OK legger til eller fjerner en knapp. ← → endrer rekkefølgen.",
+ "OK adds or removes an album. Back: done.": "OK legger til eller fjerner et album. Tilbake: ferdig.",
  "OK adds or removes an app. The last one opened comes first.": "OK legger til eller fjerner en app. Den sist åpnede kommer først.",
  "OK adds or removes an app. ← → change the order.": "OK legger til eller fjerner en app. ← → endrer rekkefølgen.",
  "OK changes the value.": "OK endrer verdien.",

@@ -232,6 +232,7 @@
  "OK adds or removes (up to {n}). The last one opened comes first.": "OK — добавить или убрать (до {n}). Последнее открытое идёт первым.",
  "OK adds or removes (up to {n}). ← → change the order.": "OK — добавить или убрать (до {n}). ← → — изменить порядок.",
  "OK adds or removes a button. ← → change the order.": "OK — добавить или убрать кнопку. ← → — изменить порядок.",
+ "OK adds or removes an album. Back: done.": "OK — добавить или убрать альбом. «Назад»: готово.",
  "OK adds or removes an app. The last one opened comes first.": "OK — добавить или убрать приложение. Последнее открытое идёт первым.",
  "OK adds or removes an app. ← → change the order.": "OK — добавить или убрать приложение. ← → — изменить порядок.",
  "OK changes the value.": "Нажмите OK, чтобы изменить значение.",

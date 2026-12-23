@@ -38,6 +38,7 @@ import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -387,7 +388,7 @@ public class SettingsActivity extends Activity {
                     int at = pickScroll + row;
                     if (at >= pickLabels.size()) return "";
                     // "›" (Immich albums opens a list) is only drawn, as in Home Settings
-                    return pickLabels.get(at).replace("›", "").trim() + (at == pickCurrent ? Ui.tr(", selected") : "")
+                    return pickLabels.get(at).replace("›", "").trim() + (checked(at) ? Ui.tr(", selected") : "")
                             + ", " + Ui.trf("{i} of {n}", "i", at + 1, "n", pickLabels.size());
                 }
                 case PICK_FROM: {
@@ -467,6 +468,7 @@ public class SettingsActivity extends Activity {
 
         void pause() {
             commitWatch();
+            commitAlbums();
             Plex.cancelSignIn();   // leaving Settings ends a sign-in still waiting for its code
             if (running && !busy() && memoryMissing()) {   // measured once the home screen is back in front
                 AppLog.w("memory of " + state.optString("mode") + " missing: measuring again");
@@ -1014,7 +1016,8 @@ public class SettingsActivity extends Activity {
                         if (backDown && !e.isCanceled()) {
                             if (screen == HOME_SETTINGS) commitWatch();
                             if (screen == PICKER && pickFor == PICK_ALBUM) {
-                                openPhotoSources();
+                                if (commitAlbums()) showSettingsRow(shownRow(PHOTOS_ROW));
+                                else openPhotoSources();
                             } else if (screen == PICKER && pickFor == PICK_PHOTOS) {
                                 showSettingsRow(shownRow(PHOTOS_ROW));
                             } else if (screen == PICKER && pickFor <= PICK_SLEEP) {
@@ -2368,7 +2371,9 @@ public class SettingsActivity extends Activity {
         // MARK: - My Photos from an Immich or a Plex server (ImmichPhotos)
 
         private boolean albumsAsked;
-        private boolean plexAlbums;   // the open list of albums is Plex's, else Immich's
+        private boolean plexAlbums;   // the open list of albums is Plex's (several can be ticked), else Immich's
+        private final Set<String> ticked = new HashSet<>();   // the Plex albums ticked in it
+        private boolean ticksChanged;
 
         /** My Photos can come from a server: OK on its row chooses. */
         private boolean photoServers() {
@@ -2395,7 +2400,7 @@ public class SettingsActivity extends Activity {
 
         /**
          * OK on My Photos with a server: Default (with Immich, the picks' photos; else the ones sent to this TV, whose
-         * screen opens from here), all of Immich's or Plex's, or one album.
+         * screen opens from here), all of Immich's or Plex's, one Immich album, or Plex albums.
          */
         private void openPhotoSources() {
             boolean immich = ImmichPhotos.configured(getContext());
@@ -2423,7 +2428,11 @@ public class SettingsActivity extends Activity {
                     return;
                 }
                 plexAlbums = true;
-                openChoices(PICK_ALBUM, albums, Prefs.photosFromPlex() ? Prefs.photoAlbum() : "");
+                String[] now = (Prefs.photosFromPlex() ? Prefs.photoAlbum() : "").split(",");
+                ticked.clear();
+                ticked.addAll(Arrays.asList(now));
+                ticksChanged = false;
+                openChoices(PICK_ALBUM, albums, now[0]);
                 spoken.focusMoved();
                 invalidate();
             }));
@@ -2436,7 +2445,32 @@ public class SettingsActivity extends Activity {
             openChoices(PICK_ALBUM, list, "album".equals(Prefs.photoSource()) ? Prefs.photoAlbum() : "");
         }
 
-        /** OK in My Photos' lists: applied (the sync starts now), and back to its row. */
+        /** A picker's row with the check mark: the one in use, or each Plex album ticked. */
+        private boolean checked(int at) {
+            return pickFor == PICK_ALBUM && plexAlbums ? ticked.contains(choices.get(at)[0]) : at == pickCurrent;
+        }
+
+        /**
+         * Leaving the Plex albums: the ticked ones become the source, once for all of them. False when nothing changed,
+         * or none is ticked (the source stays as it was).
+         */
+        private boolean commitAlbums() {
+            if (!ticksChanged) return false;
+            ticksChanged = false;
+            StringBuilder ids = new StringBuilder();
+            String name = "";
+            int n = 0;
+            for (String[] album : choices) {
+                if (!ticked.contains(album[0])) continue;
+                if (n++ == 0) name = album[1];
+                ids.append(n == 1 ? "" : ",").append(album[0]);
+            }
+            if (n == 0) return false;
+            applyPhotoSource("plex", ids.toString(), n == 1 ? name : name + " +" + (n - 1));
+            return true;
+        }
+
+        /** OK in My Photos' lists: applied (the sync starts now), and back to its row; a Plex album is only ticked. */
         private void pickPhotoSource() {
             String[] choice = choices.get(pickScroll + focus);
             if (pickFor == PICK_PHOTOS && "open".equals(choice[0])) {
@@ -2463,7 +2497,16 @@ public class SettingsActivity extends Activity {
                 return;
             }
             boolean album = pickFor == PICK_ALBUM;
-            String source = album ? plexAlbums ? "plex" : "album" : choice[0], id = album ? choice[0] : "", name = album ? choice[1] : "";
+            if (album && plexAlbums) {
+                if (!ticked.remove(choice[0])) ticked.add(choice[0]);
+                ticksChanged = true;
+                return;
+            }
+            applyPhotoSource(album ? "album" : choice[0], album ? choice[0] : "", album ? choice[1] : "");
+            showSettingsRow(shownRow(PHOTOS_ROW));
+        }
+
+        private void applyPhotoSource(String source, String id, String name) {
             if (!source.equals(Prefs.photoSource()) || !id.equals(Prefs.photoAlbum())) {
                 Prefs.setPhotoSource(source, id, name);
                 ImmichPhotos.sourceChanged(getContext());
@@ -2471,7 +2514,6 @@ public class SettingsActivity extends Activity {
             // Also when it's the same choice: My Photos turned off earlier (before the key came) is on again
             if (!"default".equals(source) || ImmichPhotos.configured(getContext())) Prefs.setPhotos(!"default".equals(source));
             ImmichPhotos.syncIfDue(getContext(), null);   // the new source starts coming now, not at the next home screen
-            showSettingsRow(shownRow(PHOTOS_ROW));
         }
 
         private void searchCity(String name) {
@@ -2928,14 +2970,15 @@ public class SettingsActivity extends Activity {
                 if (off) {
                     rowValue.setColor(blend(0x59FFFFFF, 0x591C1C1E, f));
                     c.drawText(Ui.tr("Unavailable"), rowRect.right - 30 * k, rowRect.centerY() + Ui.halfCap(rowLabel), rowValue);
-                } else if (at == pickCurrent) {
+                } else if (checked(at)) {
                     float cw = Symbols.width(getContext(), "check", 26 * k);
                     Symbols.draw(getContext(), c, "check", rowRect.right - 30 * k - cw / 2, rowRect.centerY(), 26 * k, blend(0xFFFFFFFF, INK, f));
                 }
             }
             Paint hint = Ui.text(Ui.regular, 23 * k, 0x8CFFFFFF);
             float hy = (LIST_TOP + 20 + rows * (LIST_ROW_H + LIST_ROW_GAP) + 36) * k;
-            c.drawText((pickScroll + focus + 1) + " / " + pickLabels.size() + "  ·  " + Ui.tr("OK picks, Back cancels."),
+            c.drawText((pickScroll + focus + 1) + " / " + pickLabels.size() + "  ·  " + (pickFor == PICK_ALBUM && plexAlbums
+                    ? Ui.tr("OK adds or removes an album. Back: done.") : Ui.tr("OK picks, Back cancels.")),
                     LIST_X * k + 30 * k, hy, hint);
         }
 

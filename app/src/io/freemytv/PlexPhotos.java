@@ -12,7 +12,7 @@ final class PlexPhotos {
         return !owned ? "it isn't your own" : relay ? "only Plex's relay answered" : null;
     }
 
-    /** The photos of a choice (Prefs.photoAlbum): "s" and a library's key, or "a" and an album's; null for any other. */
+    /** The photos of one choice (of Prefs.photoAlbum's): "s" and a library's key, or "a" and an album's; null for any other. */
     static String path(String choice) {
         if (!choice.matches("[sa][0-9]{1,18}")) return null;
         String id = choice.substring(1);
