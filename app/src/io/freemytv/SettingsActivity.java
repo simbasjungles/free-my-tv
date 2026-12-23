@@ -2413,11 +2413,16 @@ public class SettingsActivity extends Activity {
             }
             if (Plex.signedIn(getContext())) {
                 list.add(new String[] {"plex", Ui.tr("Plex: all photos")});
-                list.add(new String[] {"plexalbum", Ui.tr("Plex albums") + "  ›"});
-                list.add(new String[] {"season", Ui.tr("Plex: only from this time of year")});   // on or off, beside the source
+                boolean some = Prefs.photosFromPlex() && !Prefs.photoAlbum().isEmpty();
+                list.add(new String[] {"plexalbum", Ui.tr("Plex albums") + (some ? " (" + Prefs.photoAlbumName() + ")" : "") + "  ›"});
+                list.add(new String[] {"season", seasonLabel()});   // not a source: how the photos are drawn from it
             }
             openChoices(PICK_PHOTOS, list, Prefs.photosFromPlex() ? Prefs.photoAlbum().isEmpty() ? "plex" : "plexalbum"
                     : immich ? Prefs.photoSource() : "default");
+        }
+
+        private String seasonLabel() {
+            return Prefs.photoSeason() ? Ui.tr("Show Plex photos: from this time of year") : Ui.tr("Show Plex photos: at random");
         }
 
         /** Read each time it opens; the list comes once Plex has answered. */
@@ -2446,9 +2451,8 @@ public class SettingsActivity extends Activity {
             openChoices(PICK_ALBUM, list, "album".equals(Prefs.photoSource()) ? Prefs.photoAlbum() : "");
         }
 
-        /** A picker's row with the check mark: the one in use, each Plex album ticked, or a choice that's on. */
+        /** A picker's row with the check mark: the one in use, or each Plex album ticked. */
         private boolean checked(int at) {
-            if (pickFor == PICK_PHOTOS && "season".equals(choices.get(at)[0])) return Prefs.photoSeason();
             return pickFor == PICK_ALBUM && plexAlbums ? ticked.contains(choices.get(at)[0]) : at == pickCurrent;
         }
 
@@ -2481,6 +2485,7 @@ public class SettingsActivity extends Activity {
             }
             if (pickFor == PICK_PHOTOS && "season".equals(choice[0])) {
                 Prefs.setPhotoSeason(!Prefs.photoSeason());
+                pickLabels.set(pickScroll + focus, seasonLabel());
                 if (Prefs.photosFromPlex()) {
                     ImmichPhotos.sourceChanged(getContext());
                     ImmichPhotos.syncIfDue(getContext(), null);

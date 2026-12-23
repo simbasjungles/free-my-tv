@@ -711,7 +711,7 @@ final class Plex {
     /** One photo of the server's: where its resized JPEG is, and what the screensaver says of it ("" where Plex doesn't know). */
     static final class Photo {
         String path, taken, album;
-        private int near;
+        private int near, turn;
     }
 
     /**
@@ -732,7 +732,7 @@ final class Plex {
         private final Random random = new Random();
         private List<String> left;   // the choices that still have photos to draw
         private int turn;
-        private List<Photo> around;   // those from around today, the nearest dates last
+        private List<Photo> around;   // those from around today, in the order they're given
         private boolean season;       // around had some
 
         private PhotoServer(Context c, String uri, String token) throws IOException {
@@ -799,20 +799,24 @@ final class Plex {
                 season = !around.isEmpty();
             }
             if (!season) return pick(choices, minSide, w, h);
-            return around.isEmpty() ? null : around.remove(around.size() - 1);
+            return around.isEmpty() ? null : around.remove(0);
         }
 
         /**
          * Plex can't be asked for a day of any year, so the choices' lists are read whole, albums within albums too: the
-         * photos taken within a month of today, shuffled, with those within a week last and within two before them.
+         * photos taken within a month of today, from each choice in turn as pick does, with its nearest dates first.
          */
         private List<Photo> aroundToday(String choices, int minSide, int w, int h) throws IOException {
             Calendar today = Calendar.getInstance();
             int month = today.get(Calendar.MONTH) + 1, day = today.get(Calendar.DAY_OF_MONTH);
             List<String> paths = new ArrayList<>();
-            for (String choice : choices.split(",")) {
+            List<Integer> from = new ArrayList<>();   // the choice each path came with
+            String[] chosen = choices.split(",");
+            for (int i = 0; i < chosen.length; i++) {
+                String choice = chosen[i];
                 if (choice.isEmpty()) for (String[] l : libraries) paths.add(library(l[0]));
                 else if (PlexPhotos.path(choice) != null) paths.add(choice.startsWith("s") ? library(choice) : PlexPhotos.path(choice));
+                while (from.size() < paths.size()) from.add(i);
             }
             List<Photo> found = new ArrayList<>();
             int pages = 0;
@@ -833,14 +837,18 @@ final class Plex {
                         if (m == null) continue;
                         if (!m.has("Media")) {
                             String album = PlexPhotos.path("a" + m.optString("ratingKey"));
-                            if (album != null && !paths.contains(album)) paths.add(album);
+                            if (album != null && !paths.contains(album)) {
+                                paths.add(album);
+                                from.add(from.get(i));
+                            }
                             continue;
                         }
                         int days = PlexPhotos.daysApart(m.optString("originallyAvailableAt"), month, day);
                         if (days < 0 || days > 30) continue;
                         Photo p = photo(answer, path, m, minSide, w, h);
                         if (p == null) continue;
-                        p.near = days <= 7 ? 2 : days <= 14 ? 1 : 0;
+                        p.near = days <= 7 ? 0 : days <= 14 ? 1 : 2;
+                        p.turn = from.get(i);
                         found.add(p);
                     }
                     start += n;
@@ -850,6 +858,9 @@ final class Plex {
             }
             Collections.shuffle(found, random);
             Collections.sort(found, (a, b) -> Integer.compare(a.near, b.near));
+            int[] turns = new int[chosen.length];
+            for (Photo p : found) p.turn = turns[p.turn]++;   // from its choice to its place among that choice's
+            Collections.sort(found, (a, b) -> Integer.compare(a.turn, b.turn));
             return found;
         }
 

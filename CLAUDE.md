@@ -512,9 +512,10 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   Signed in to Plex, the same sync can take the photos of the account's own Plex server instead (`Prefs.photosFromPlex`,
   off until picked in My Photos' list; same names on disk): `Plex.photoServer` refuses a shared server and Plex's relay
   (`PlexPhotos.refused`; `findServer` saves which it found), `PhotoServer.pick` draws photos at random with read-only
-  GETs, from each ticked album in turn (`Prefs.photoAlbum`, with commas between), and `download` takes only the JPEG the server resized, never the original. With *Plex: only from this time of year* (`Prefs.photoSeason`), `pickAround` reads
-  the chosen lists whole and keeps to the photos taken within a month of today's date in any year, the nearest first, and
-  each sync replaces the one before. A photo's date and album (`Photos.tag`, `Photos.caption`) travel in the EXIF of its
+  GETs, from each ticked album in turn (`Prefs.photoAlbum`, with commas between), and `download` takes only the JPEG the server resized, never the original. *Show Plex photos* (`Prefs.photoSeason`)
+  says how they're drawn from the ticked albums, which it never changes: *at random*, or *from this time of year*, where
+  `pickAround` reads the chosen lists whole and keeps to the photos taken within a month of today's date in any year, each
+  album in turn, its nearest dates first, and each sync replaces the one before. A photo's date and album (`Photos.tag`, `Photos.caption`) travel in the EXIF of its
   own JPEG, for the screensaver's caption. Nothing of the library goes to the
   log (the imported files are `plex-<n>`). Only in `:home`, where the account is. Default, or signing out, removes them.
 - *My Photos* (`PhotosActivity`, in `:home`: Home Settings > My Photos > OK, unless an Immich server is set up; signed
