@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
  * Android/data/io.freemytv/files/photos, no permission needed) or, where adb can't reach it, through PhotoInbox; the
  * next time the home screen, the screensaver or the settings open, each one is imported once into the app's private
  * folder, turned upright (EXIF), kept whole at the screensaver's size (never cropped: see decode) and re-encoded (which
- * also drops its GPS and other tags), and the original is deleted. While they are on (Home Settings > My Photos), the screensaver shows them
+ * also drops its GPS and other tags, all but the date it was taken: the screensaver says it), and the original is deleted. While they are on (Home Settings > My Photos), the screensaver shows them
  * instead of the picks' photos, in the order they came, and without picks (no TMDB key) one of them is the home
  * screen's background, a new one every hour.
  *
@@ -292,7 +292,7 @@ final class Photos {
         return top.equals(Prefs.TOP_NONE) || top.equals(Prefs.TOP_PICKS) && !Recs.hasKey(c);
     }
 
-    /** For the screensaver: the photos in it as picks (no title, no caption), in your order. */
+    /** For the screensaver: the photos in it as picks (no title; DreamView reads the caption with the photo), in your order. */
     static List<Recs.Pick> picks(Context c) {
         List<Recs.Pick> out = new ArrayList<>();
         if (!on(c)) return out;
@@ -490,6 +490,7 @@ final class Photos {
                         b.compress(Bitmap.CompressFormat.JPEG, 86, os);
                     }
                     b.recycle();
+                    keepTags(src, part, original.startsWith(PLEX));
                     if (!part.renameTo(out)) throw new IOException("can't name " + out.getName());
                     count++;
                 }
@@ -509,11 +510,62 @@ final class Photos {
         return count;
     }
 
-    // MARK: - Immich's (ImmichPhotos)
+    // MARK: - Immich's, and Plex's (ImmichPhotos)
 
-    /** What ImmichPhotos leaves in the private inbox starts with this; imported, its name ends with IMMICH_END. */
+    /** What ImmichPhotos leaves in the private inbox (Plex's too) starts with this; imported, its name ends with IMMICH_END. */
     static final String IMMICH = "immich-";
     private static final String IMMICH_END = "-immich.jpg";
+    /** Plex's: tag() wrote the album in these (another photo's description is often the camera's name). */
+    static final String PLEX = IMMICH + "plex-";
+
+    // MARK: - When it was taken, and its album (in the JPEG's own EXIF, so they come and go with the file)
+
+    /** Writes a photo's date ("2019-12-24") and album into it; "" leaves what it has. Never worth losing the photo for. */
+    static void tag(File f, String taken, String album) {
+        try {
+            ExifInterface exif = new ExifInterface(f.getPath());
+            if (taken.length() >= 10) exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, taken.substring(0, 10).replace('-', ':') + " 00:00:00");
+            // EXIF text is ASCII: encoded, for any other alphabet
+            exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, album.isEmpty() ? null : java.net.URLEncoder.encode(album, "UTF-8"));
+            exif.saveAttributes();
+        } catch (IOException | RuntimeException e) {
+            AppLog.w("photos: no caption: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private static void keepTags(File from, File to, boolean album) {
+        try {
+            ExifInterface old = new ExifInterface(from.getPath());
+            String taken = old.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL);
+            String name = album ? old.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION) : null;
+            if (taken == null && name == null) return;
+            ExifInterface exif = new ExifInterface(to.getPath());
+            exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, taken);
+            exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, name);
+            exif.saveAttributes();
+        } catch (IOException | RuntimeException e) {   // also a kind without EXIF
+            AppLog.w("photos: no caption: " + e.getClass().getSimpleName());
+        }
+    }
+
+    /** "December 24, 2019 · Christmas", as much of it as the photo says; "" for none. Reads the file: not on the UI thread. */
+    static String caption(File f) {
+        String date = "", album = "";
+        try {
+            ExifInterface exif = new ExifInterface(f.getPath());
+            String name = exif.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION);
+            if (name != null) album = java.net.URLDecoder.decode(name, "UTF-8").trim();
+            String taken = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL);
+            if (taken != null) {
+                java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("yyyy:MM:dd", Locale.US);
+                day.setLenient(false);   // a camera without a clock says 0000:00:00
+                date = java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, Ui.locale()).format(day.parse(taken));
+            }
+        } catch (IOException | RuntimeException | java.text.ParseException e) {
+            // what it could read
+        }
+        return date.isEmpty() || album.isEmpty() ? date + album : date + " · " + album;
+    }
 
     /** Imports what's waiting now, on the caller's thread (ImmichPhotos, between two downloads). */
     static int importWaiting(Context c) {

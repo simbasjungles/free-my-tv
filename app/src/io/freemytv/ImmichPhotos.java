@@ -28,6 +28,9 @@ import java.util.concurrent.Executors;
  * has come: at Photos.MAX the oldest of Immich's make room, and after a change of source the previous source's photos
  * go one for each new one. Photos sent with tools/photos.py are never touched. A TV without the key shows My Photos
  * as before, even in a build with a server set: the key sent by hand is what says this TV shows Immich.
+ *
+ * Someone signed in to Plex can pick their Plex server's photos instead (Prefs.photosFromPlex): the same sync and the
+ * same names on disk, with Plex.PhotoServer choosing and resizing them. Only in :home, where the account is.
  */
 final class ImmichPhotos {
     private ImmichPhotos() {}
@@ -110,7 +113,8 @@ final class ImmichPhotos {
             if (mine) touch(changed(app), at);
             else Photos.removeImmich(app);
         });
-        Prefs.setPhotos(mine);
+        // Without Immich, Default only stops Plex: the photos sent to this TV show as before
+        if (mine || configured(app)) Prefs.setPhotos(mine);
     }
 
     /** Its time is when the source last changed (absent: no previous source's photos to replace). */
@@ -136,7 +140,7 @@ final class ImmichPhotos {
 
     /** Starts a sync in the background when one is due (and My Photos is on); `ready` runs on the main thread after. */
     static void syncIfDue(Context c, Runnable ready) {
-        if (!configured(c) || !Prefs.photos() || "default".equals(Prefs.photoSource()) || running) return;
+        if (!(Prefs.photosFromPlex() ? Plex.signedIn(c) : configured(c)) || !Prefs.photos() || "default".equals(Prefs.photoSource()) || running) return;
         Context app = c.getApplicationContext();
         File stamp = new File(app.getFilesDir(), "immich-sync");
         if (Math.abs(System.currentTimeMillis() - stamp.lastModified()) < EVERY_MS) return;   // 0 when never
@@ -144,30 +148,47 @@ final class ImmichPhotos {
         running = true;
         WORKER.execute(() -> {
             int n = 0;
+            String source = source(), from = Prefs.photosFromPlex() ? "plex photos: " : "immich: ";
             try {
                 n = sync(app);
-                AppLog.w("immich: " + n + " photos, " + Photos.files(app).size() + " in all");
+                AppLog.w(from + n + " photos, " + Photos.files(app).size() + " in all");
             } catch (Exception e) {
-                AppLog.w("immich: " + e.getMessage());
+                AppLog.w(from + e.getMessage());
             } finally {
                 touch(stamp, n > 0 ? System.currentTimeMillis() : System.currentTimeMillis() - EVERY_MS + RETRY_MS);
                 claim(app).delete();
                 running = false;
             }
+            if (!source.equals(source())) {   // another one picked meanwhile: it comes now, not in 6 hours
+                //noinspection ResultOfMethodCallIgnored
+                stamp.delete();
+                MAIN.post(() -> syncIfDue(app, ready));
+            }
             if (n > 0 && ready != null) MAIN.post(ready);
         });
     }
 
+    /** What My Photos come from now, to tell when it changed. */
+    private static String source() {
+        return Prefs.photoSource() + ":" + Prefs.photoAlbum() + ":" + Prefs.photoSeason();
+    }
+
     private static int sync(Context app) throws Exception {
-        JSONObject query = new JSONObject().put("size", COUNT * 2).put("type", "IMAGE").put("withExif", true);
-        if ("album".equals(Prefs.photoSource()) && !Prefs.photoAlbum().isEmpty()) {
-            query.put("albumIds", new JSONArray().put(Prefs.photoAlbum()));
+        String source = source(), album = Prefs.photoAlbum();
+        Plex.PhotoServer plex = Prefs.photosFromPlex() ? Plex.photoServer(app) : null;
+        JSONArray found = null;
+        if (plex == null) {
+            JSONObject query = new JSONObject().put("size", COUNT * 2).put("type", "IMAGE").put("withExif", true);
+            if ("album".equals(Prefs.photoSource()) && !album.isEmpty()) query.put("albumIds", new JSONArray().put(album));
+            found = new JSONArray(request("/api/search/random", query.toString()));
         }
-        JSONArray found = new JSONArray(request("/api/search/random", query.toString()));
         File inbox = Photos.privateInbox(app);
         if (!inbox.isDirectory() && !inbox.mkdirs()) throw new IOException("can't create " + inbox);
         // The previous source's photos, oldest first: one goes for each new one, the rest once a sync finished whole
         File changed = changed(app);
+        // Around today's date, each sync takes the place of the one before: Christmas goes when Christmas does
+        boolean season = plex != null && Prefs.photoSeason();
+        if (season) touch(changed, System.currentTimeMillis());
         List<File> previous = new ArrayList<>();
         if (changed.exists()) {
             for (File f : Photos.fromImmich(app)) if (Photos.importedAt(f) < changed.lastModified()) previous.add(f);
@@ -175,23 +196,48 @@ final class ImmichPhotos {
         // Low-memory and 720p TVs take Immich's preview (about 1440 px) rather than decode a 24 MP original
         boolean small = Backdrop.W <= 1280 || HomeApps.lowRam(app);
         int got = 0, failed = 0;
-        for (int i = 0; i < found.length() && got < COUNT; i++) {
-            JSONObject a = found.getJSONObject(i);
-            String id = a.optString("id");
-            if (!"IMAGE".equals(a.optString("type")) || !id.matches("[0-9a-fA-F-]{8,64}")) continue;
-            JSONObject exif = a.optJSONObject("exifInfo");
-            if (exif != null) {
-                int w = exif.optInt("exifImageWidth"), h = exif.optInt("exifImageHeight");
-                if (w > 0 && h > 0 && Math.min(w, h) < MIN_SIDE) continue;
+        for (int i = 0; i < (plex != null ? COUNT * 2 : found.length()) && got < COUNT; i++) {
+            if (!source.equals(source())) {   // another source picked: what came is its previous one's
+                failed++;
+                break;
             }
-            long size = exif == null ? 0 : exif.optLong("fileSizeInByte");
-            boolean original = !small && "image/jpeg".equals(a.optString("originalMimeType")) && size < MAX_ORIGINAL;
+            String id, path = null;
+            Plex.Photo photo = null;
+            if (plex != null) {
+                id = "plex-" + i;   // the import logs this name: nothing of the library is in it
+                try {
+                    int w = small ? 1280 : 1920, h = small ? 720 : 1080;
+                    photo = season ? plex.pickAround(album, MIN_SIDE, w, h) : plex.pick(album, MIN_SIDE, w, h);
+                } catch (IOException e) {   // the server stopped answering: the next sync goes on
+                    failed++;
+                    AppLog.w("plex photos: " + e.getMessage());
+                    break;
+                }
+                if (photo == null) continue;
+            } else {
+                JSONObject a = found.getJSONObject(i);
+                id = a.optString("id");
+                if (!"IMAGE".equals(a.optString("type")) || !id.matches("[0-9a-fA-F-]{8,64}")) continue;
+                JSONObject exif = a.optJSONObject("exifInfo");
+                if (exif != null) {
+                    int w = exif.optInt("exifImageWidth"), h = exif.optInt("exifImageHeight");
+                    if (w > 0 && h > 0 && Math.min(w, h) < MIN_SIDE) continue;
+                }
+                long size = exif == null ? 0 : exif.optLong("fileSizeInByte");
+                boolean original = !small && "image/jpeg".equals(a.optString("originalMimeType")) && size < MAX_ORIGINAL;
+                path = "/api/assets/" + id + (original ? "/original" : "/thumbnail?size=preview");
+            }
             File part = new File(inbox, "." + Photos.IMMICH + id), done = new File(inbox, Photos.IMMICH + id + ".jpg");
             // All 100 are tools/photos.py's, so nothing could make room: stop before a download that would be thrown
             // away (and, with nothing imported, made again every 30 minutes)
             if (Photos.count(app) >= Photos.MAX && Photos.fromImmich(app).isEmpty()) break;
             try {
-                download("/api/assets/" + id + (original ? "/original" : "/thumbnail?size=preview"), part);
+                if (plex != null) {
+                    plex.download(photo, part);
+                    Photos.tag(part, photo.taken, photo.album);
+                } else {
+                    download(path, part);
+                }
                 // Room only now that the new one is here: a download that fails takes nothing away
                 boolean full = Photos.count(app) >= Photos.MAX;
                 if (full && !makeRoom(app, previous)) break;   // all of them are tools/photos.py's
@@ -204,7 +250,7 @@ final class ImmichPhotos {
                 }
             } catch (IOException e) {
                 failed++;
-                AppLog.w("immich: photo skipped: " + e.getMessage());
+                AppLog.w((plex != null ? "plex photos" : "immich") + ": photo skipped: " + e.getMessage());
             } finally {
                 part.delete();
             }

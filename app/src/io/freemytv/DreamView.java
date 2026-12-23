@@ -39,7 +39,7 @@ import java.util.concurrent.Executors;
  *  - bottom left, the photo's caption: the time-of-day label ("TONIGHT"), the title, and genre · runtime · service.
  * Dark scrims only where there is text, stronger where the photo is bright. Any key exits (as on Apple TV); with Watch
  * from the screensaver on (Prefs.saverWatch), OK first opens the title in its app, and the caption says so.
- * With your own photos on (Photos), those instead, without a caption.
+ * With your own photos on (Photos), those instead; their caption is one line, when and in which album (Photos.caption).
  * Without photos (no TMDB key, or before the first fetch): the big clock over the night aurora.
  */
 final class DreamView extends View implements Choreographer.FrameCallback, HomeData.Listener, Recs.Listener {
@@ -345,9 +345,10 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
                     size.inJustDecodeBounds = true;
                     android.graphics.BitmapFactory.decodeFile(file.getPath(), size);
                     whole = !Photos.fills(size.outWidth, size.outHeight);
+                    chosen.meta = Photos.caption(file);
                 }
                 images = Backdrop.photo(file, PW, PH, light, whole ? 0xFF000000 : 0);
-                images[0] = Backdrop.gpu(withScrims(images[0], chosen.photo == null, light[0], light[1]));
+                images[0] = Backdrop.gpu(withScrims(images[0], chosen.photo == null || !chosen.meta.isEmpty(), light[0], light[1]));
             } catch (Exception | OutOfMemoryError e) {
                 AppLog.w("screensaver: photo for “" + (chosen.photo != null ? chosen.photo.getName() : chosen.title) + "”: " + e.getMessage());
             }
@@ -770,9 +771,14 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     // MARK: - Photo caption (bottom left)
 
     private void recordCaption(Slide s) {
+        s.caption.setPosition(0, 0, w, h);
         Canvas c = s.caption.beginRecording(w, h);
         try {
-            if (s.pick.photo != null) return;   // your photos have no caption
+            if (s.pick.photo != null) {
+                c.drawText(TextUtils.ellipsize(s.pick.meta, new TextPaint(metaPaint), TITLE_W * k, TextUtils.TruncateAt.END).toString(),
+                        MARGIN * k, META_BASE * k, metaPaint);
+                return;
+            }
             // With the hint, the caption moves up a line: the hint takes the meta's place, 72 px from the bottom edge.
             boolean hint = Prefs.saverWatch() && s.pick.pkg != null;
             float x = MARGIN * k, metaBase = (META_BASE - (hint ? 44 : 0)) * k, titleBase = metaBase - 58 * k;
@@ -795,7 +801,6 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         } finally {
             s.caption.endRecording();
         }
-        s.caption.setPosition(0, 0, w, h);
     }
 
     /** The title whose caption shows, if it has an app on the TV; null for your photos and the clock. */

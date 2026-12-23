@@ -470,11 +470,17 @@ final class Prefs {
 
     /**
      * With an Immich server, where My Photos come from: "default" (none of yours: the picks' photos, as without
-     * Immich), "immich" (all its photos) or "album" (photoAlbum, its id; photoAlbumName to show).
+     * Immich), "immich" (all its photos) or "album" (photoAlbum, its id; photoAlbumName to show). Signed in to Plex,
+     * also "plex" (photoAlbum: "" for every photo library, else PlexPhotos.path's choices, with commas between).
      */
     static String photoSource() { return sp().getString("photoSource", "immich"); }
+    static boolean photosFromPlex() { return "plex".equals(photoSource()); }
     static String photoAlbum() { return sp().getString("photoAlbum", ""); }
     static String photoAlbumName() { return sp().getString("photoAlbumName", ""); }
+
+    /** Plex's photos only from around today's date, of any year (else completely at random). */
+    static boolean photoSeason() { return sp().getBoolean("photoSeason", false); }
+    static void setPhotoSeason(boolean on) { put("photoSeason", on); }
 
     static void setPhotoSource(String source, String album, String name) {
         sp().edit().putString("photoSource", source).putString("photoAlbum", album).putString("photoAlbumName", name).apply();

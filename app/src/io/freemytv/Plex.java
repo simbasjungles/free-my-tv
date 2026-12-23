@@ -4,18 +4,31 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 
 /**
  * Plex, for someone who signs in on the TV (Home Settings > Continue Watching apps > Plex): Continue Watching reads what
@@ -26,6 +39,8 @@ import java.util.UUID;
  * Signing in is Plex's own TV code: the TV shows four characters, they type them at plex.tv/link. The token stays in
  * :home's private "plex" preferences (as Trakt's), only travels in the X-Plex-Token header, never follows a redirect
  * and never goes to the log. Until they sign in, nothing here talks to Plex.
+ *
+ * My Photos can come from that server's photo libraries too, once picked there (PhotoServer; ImmichPhotos imports them).
  */
 final class Plex {
     private Plex() {}
@@ -212,6 +227,12 @@ final class Plex {
                 }
             }, "plex").start();
         }
+        // Its photos go with the account, and another one that signs in doesn't bring its own unasked
+        photosMessage = "";
+        if (Prefs.photosFromPlex()) {
+            Prefs.setPhotoSource("default", "", "");
+            ImmichPhotos.sourceChanged(c);
+        }
         message = "";
         fetchedAt = 0;
         picturesDownUntil = 0;
@@ -254,7 +275,9 @@ final class Plex {
             if (serverToken.isEmpty()) continue;
             JSONArray connections = s.optJSONArray("connections");
             List<String> uris = new ArrayList<>();
+            int direct = 0;   // how many of them aren't Plex's relay
             for (int pass = 0; pass < 3 && connections != null; pass++) {
+                if (pass == 2) direct = uris.size();
                 for (int i = 0; i < connections.length(); i++) {
                     JSONObject cn = connections.getJSONObject(i);
                     int rank = cn.optBoolean("relay") ? 2 : cn.optBoolean("local") ? 0 : 1;
@@ -271,7 +294,8 @@ final class Plex {
                 synchronized (Plex.class) {
                     if (!token.equals(sp(c).getString("token", ""))) throw new PlexError("signed out meanwhile");
                     sp(c).edit().putString("serverUri", uri).putString("serverId", s.optString("clientIdentifier"))
-                            .putString("serverToken", serverToken).putString("serverName", s.optString("name")).apply();
+                            .putString("serverToken", serverToken).putString("serverName", s.optString("name"))
+                            .putBoolean("serverOwned", s.optBoolean("owned")).putBoolean("serverRelay", uris.indexOf(uri) >= direct).apply();
                 }
                 AppLog.w("plex: server found, " + (uris.indexOf(uri) == 0 ? "first address" : "a later address"));
                 return;
@@ -614,6 +638,321 @@ final class Plex {
         }
     }
 
+    // MARK: - My Photos
+
+    /** Why the last sync got no photos from Plex ("" when it could ask): this file's own words, for My Photos' row. */
+    static volatile String photosMessage = "";
+    /** shortcut: the first albums of a library, by Plex's own order; read them in pages if someone has more. */
+    private static final int ALBUMS_MAX = 500;
+
+    /**
+     * The photo libraries and their albums as {choice, name} (PlexPhotos.path), or why there are none, on Plex's
+     * thread. Asked only when the list is opened: nothing is asked of Plex for photos before that.
+     */
+    static void loadPhotoAlbums(Context c, BiConsumer<List<String[]>, String> done) {
+        Context app = c.getApplicationContext();
+        new Thread(() -> {
+            List<String[]> out = new ArrayList<>();
+            String error = "";
+            try {
+                PhotoServer server = photoServer(app);
+                for (String[] library : server.libraries) {
+                    out.add(library);
+                    JSONArray albums = items(server.get("/library/sections/" + library[0].substring(1) + "/all?type=14", 0, ALBUMS_MAX));
+                    for (int i = 0; albums != null && i < albums.length(); i++) {
+                        JSONObject a = albums.getJSONObject(i);
+                        String choice = "a" + a.optString("ratingKey");
+                        if (a.has("Media") || PlexPhotos.path(choice) == null) continue;   // a photo, where type= is ignored
+                        out.add(new String[] {choice, a.optString("title")});
+                    }
+                }
+            } catch (Exception | OutOfMemoryError e) {
+                out.clear();
+                error = why(e);
+                AppLog.w("plex photos: " + error);
+            }
+            done.accept(out, error);
+        }, "plex").start();
+    }
+
+    /** The account's own server at a direct address, looked for again when the saved one isn't that or doesn't answer. */
+    static PhotoServer photoServer(Context c) throws IOException {
+        try {
+            String account = sp(c).getString("token", "");
+            if (account.isEmpty()) throw new PlexError("signed out");
+            for (boolean looked = false; ; looked = true) {
+                if (looked) findServer(c, account);
+                String uri, token, refused;
+                synchronized (Plex.class) {
+                    SharedPreferences s = sp(c);
+                    uri = s.getString("serverUri", "");
+                    token = s.getString("serverToken", "");
+                    // A server saved by an older version doesn't say: it's looked for again
+                    refused = PlexPhotos.refused(s.getBoolean("serverOwned", false), s.getBoolean("serverRelay", true));
+                }
+                if (uri.isEmpty() || refused != null) {
+                    if (looked) throw new PlexError(refused == null ? "signed out" : refused);
+                    continue;
+                }
+                try {
+                    PhotoServer server = new PhotoServer(c, uri, token);
+                    photosMessage = "";
+                    return server;
+                } catch (IOException e) {
+                    if (looked) throw e;
+                }
+            }
+        } catch (Exception e) {
+            photosMessage = why(e);
+            throw new PlexError(photosMessage);
+        }
+    }
+
+    /** One photo of the server's: where its resized JPEG is, and what the screensaver says of it ("" where Plex doesn't know). */
+    static final class Photo {
+        String path, taken, album;
+        private int near, turn;
+    }
+
+    /**
+     * shortcut: at most 2,000 pages (an album takes at least one) are read for the photos around today; ask Plex for each
+     * year's dates instead if someone has more.
+     */
+    private static final int SCAN_PAGE = 200, SCAN_PAGES = 2000;
+
+    /** The server's photos for one sync, read only. Its address and token are kept, so nothing moves it to a relay midway. */
+    static final class PhotoServer {
+        /** {choice, name} of each photo library. */
+        final List<String[]> libraries = new ArrayList<>();
+        private final Context c;
+        private final String uri, token;
+        private final Map<String, Integer> counts = new HashMap<>();
+        private final Set<String> seen = new HashSet<>();
+        private final Set<String> drawn = new HashSet<>();   // places in the lists already drawn
+        private final Random random = new Random();
+        private List<String> left;   // the choices that still have photos to draw
+        private int turn;
+        private List<Photo> around;   // those from around today, in the order they're given
+        private boolean season;       // around had some
+
+        private PhotoServer(Context c, String uri, String token) throws IOException {
+            this.c = c;
+            this.uri = uri;
+            this.token = token;
+            JSONArray all = items(get("/library/sections", -1, 0));
+            for (int i = 0; all != null && i < all.length(); i++) {
+                JSONObject s = all.optJSONObject(i);
+                if (s == null || !"photo".equals(s.optString("type")) || PlexPhotos.path("s" + s.optString("key")) == null) continue;
+                libraries.add(new String[] {"s" + s.optString("key"), s.optString("title")});
+            }
+            if (libraries.isEmpty()) throw new PlexError("no photo library on it");
+        }
+
+        /** `size` items of a list from `start` on, or all of it (start < 0). */
+        private JSONObject get(String path, int start, int size) throws IOException {
+            String page = start < 0 ? "" : (path.indexOf('?') < 0 ? "?" : "&") + "X-Plex-Container-Start=" + start + "&X-Plex-Container-Size=" + size;
+            try {
+                return new JSONObject(request(c, "GET", uri + path + page, token, 10_000));
+            } catch (JSONException e) {
+                throw new PlexError("Plex's answer isn't JSON");
+            }
+        }
+
+        private int count(String path) throws IOException {
+            Integer known = counts.get(path);
+            if (known != null) return known;
+            JSONObject mc = get(path, 0, 0).optJSONObject("MediaContainer");
+            int n = mc == null ? 0 : mc.optInt("totalSize", mc.optInt("size"));
+            counts.put(path, n);
+            return n;
+        }
+
+        /** A library's photos, or its top albums on a server that lists none by type=13 (pick goes on inside them). */
+        private String library(String choice) throws IOException {
+            String path = PlexPhotos.path(choice);
+            return path == null || count(path) > 0 ? path : path.substring(0, path.indexOf('?'));
+        }
+
+        /**
+         * pickFrom each of the choices in turn (Prefs.photoAlbum), so a small album isn't lost beside a big one. One
+         * with nothing left to draw, or no longer on the server, leaves its turns to the others.
+         */
+        Photo pick(String choices, int minSide, int w, int h) throws IOException {
+            if (left == null) {
+                left = new ArrayList<>(Arrays.asList(choices.split(",")));
+                Collections.shuffle(left, random);   // with more choices than photos in a sync, not always the same ones
+            }
+            if (left.isEmpty()) return null;
+            String choice = left.get(turn++ % left.size());
+            try {
+                Photo photo = pickFrom(choice, minSide, w, h);
+                if (allDrawn(choice)) left.remove(choice);
+                return photo;
+            } catch (Gone e) {
+                if (left.size() == 1) throw e;
+                left.remove(choice);
+                return null;
+            }
+        }
+
+        /** pick, only from around today's date in any year; at random as ever when the choices have none within a month. */
+        Photo pickAround(String choices, int minSide, int w, int h) throws IOException {
+            if (around == null) {
+                around = aroundToday(choices, minSide, w, h);
+                season = !around.isEmpty();
+            }
+            if (!season) return pick(choices, minSide, w, h);
+            return around.isEmpty() ? null : around.remove(0);
+        }
+
+        /**
+         * Plex can't be asked for a day of any year, so the choices' lists are read whole, albums within albums too: the
+         * photos taken within a month of today, from each choice in turn as pick does, with its nearest dates first.
+         */
+        private List<Photo> aroundToday(String choices, int minSide, int w, int h) throws IOException {
+            Calendar today = Calendar.getInstance();
+            int month = today.get(Calendar.MONTH) + 1, day = today.get(Calendar.DAY_OF_MONTH);
+            List<String> paths = new ArrayList<>();
+            List<Integer> from = new ArrayList<>();   // the choice each path came with
+            String[] chosen = choices.split(",");
+            for (int i = 0; i < chosen.length; i++) {
+                String choice = chosen[i];
+                if (choice.isEmpty()) for (String[] l : libraries) paths.add(library(l[0]));
+                else if (PlexPhotos.path(choice) != null) paths.add(choice.startsWith("s") ? library(choice) : PlexPhotos.path(choice));
+                while (from.size() < paths.size()) from.add(i);
+            }
+            List<Photo> found = new ArrayList<>();
+            int pages = 0, read = 0;
+            AppLog.w("plex photos: reading the dates");   // minutes, with a large library
+            for (int i = 0; i < paths.size(); i++) {   // grows with the albums found on the way
+                String path = paths.get(i);
+                for (int start = 0; pages < SCAN_PAGES; ) {
+                    pages++;
+                    JSONObject answer;
+                    try {
+                        answer = get(path, start, SCAN_PAGE);
+                    } catch (Gone e) {
+                        break;   // a deleted album: the others go on
+                    }
+                    JSONArray list = items(answer);
+                    int n = list == null ? 0 : list.length();
+                    for (int j = 0; j < n; j++) {
+                        JSONObject m = list.optJSONObject(j);
+                        if (m == null) continue;
+                        if (!m.has("Media")) {
+                            String album = PlexPhotos.path("a" + m.optString("ratingKey"));
+                            if (album != null && !paths.contains(album)) {
+                                paths.add(album);
+                                from.add(from.get(i));
+                            }
+                            continue;
+                        }
+                        int days = PlexPhotos.daysApart(m.optString("originallyAvailableAt"), month, day);
+                        if (days < 0 || days > 30) continue;
+                        Photo p = photo(answer, path, m, minSide, w, h);
+                        if (p == null) continue;
+                        p.near = days <= 7 ? 0 : days <= 14 ? 1 : 2;
+                        p.turn = from.get(i);
+                        found.add(p);
+                    }
+                    start += n;
+                    read += n;
+                    // n > SCAN_PAGE: a server that ignores the page gave the whole list
+                    if (n == 0 || n > SCAN_PAGE || start >= answer.optJSONObject("MediaContainer").optInt("totalSize", n < SCAN_PAGE ? 0 : Integer.MAX_VALUE)) break;
+                }
+            }
+            AppLog.w("plex photos: " + found.size() + " of " + read + " from this time of year");
+            Collections.shuffle(found, random);
+            Collections.sort(found, (a, b) -> Integer.compare(a.near, b.near));
+            int[] turns = new int[chosen.length];
+            for (Photo p : found) p.turn = turns[p.turn]++;   // from its choice to its place among that choice's
+            Collections.sort(found, (a, b) -> Integer.compare(a.turn, b.turn));
+            return found;
+        }
+
+        private boolean allDrawn(String choice) throws IOException {
+            String path = choice.startsWith("s") ? library(choice) : PlexPhotos.path(choice);
+            int n = path == null ? 1 : count(path);
+            for (int i = 0; i < n; i++) if (!drawn.contains(path + "@" + i)) return false;
+            return true;
+        }
+
+        /**
+         * The address of a photo at random from the choice ("": every library), as the server resizes it to cover w × h;
+         * null when this draw gave none (one already drawn, a video, one under `minSide`). A draw that lands on an album goes on inside it: albums hold
+         * albums, and a server that ignores type=13 lists a library's folders.
+         */
+        private Photo pickFrom(String choice, int minSide, int w, int h) throws IOException {
+            String path = choice.startsWith("s") ? library(choice) : PlexPhotos.path(choice);
+            if (choice.isEmpty()) {
+                int all = 0;
+                for (String[] l : libraries) all += count(library(l[0]));
+                int at = all > 0 ? random.nextInt(all) : 0;
+                for (String[] l : libraries) {
+                    path = library(l[0]);
+                    if ((at -= count(path)) < 0) break;
+                }
+            }
+            for (int depth = 0; path != null && depth < 8; depth++) {
+                int total = count(path);
+                if (total <= 0) return null;
+                // Again while it's one already drawn: an album of 45 gives its 40
+                int at = random.nextInt(total);
+                for (int i = 0; i < 50 && drawn.contains(path + "@" + at); i++) at = random.nextInt(total);
+                if (drawn.contains(path + "@" + at)) return null;
+                JSONObject answer = get(path, at, 1);
+                JSONArray list = items(answer);
+                // One item, or the whole list from a server that ignores the page
+                JSONObject m = list == null ? null : list.optJSONObject(list.length() > at ? at : 0);
+                if (m == null) return null;
+                if (!m.has("Media")) {
+                    path = PlexPhotos.path("a" + m.optString("ratingKey"));
+                    continue;
+                }
+                drawn.add(path + "@" + at);
+                return photo(answer, path, m, minSide, w, h);
+            }
+            return null;
+        }
+
+        /** An item of a list as a photo to download; null for a video, one under `minSide` or one already given. */
+        private Photo photo(JSONObject answer, String path, JSONObject m, int minSide, int w, int h) throws IOException {
+            if (!"photo".equals(m.optString("type")) || !seen.add(m.optString("ratingKey"))) return null;
+            JSONArray media = m.optJSONArray("Media");
+            JSONObject first = media == null ? null : media.optJSONObject(0);
+            JSONArray parts = first == null ? null : first.optJSONArray("Part");
+            JSONObject part = parts == null ? null : parts.optJSONObject(0);
+            String key = part == null ? "" : part.optString("key");
+            int pw = first == null ? 0 : first.optInt("width"), ph = first == null ? 0 : first.optInt("height");
+            if (!key.startsWith("/library/") || pw > 0 && ph > 0 && Math.min(pw, ph) < minSide) return null;
+            int box = PlexPhotos.box(pw, ph, w, h);
+            Photo p = new Photo();
+            p.path = "/photo/:/transcode?width=" + box + "&height=" + box + "&minSize=0&upscale=0&url=" + URLEncoder.encode(key, "UTF-8");
+            p.taken = m.optString("originallyAvailableAt");
+            p.album = m.optString("parentTitle");
+            // An album's own list may name it only once, for all of them
+            if (p.album.isEmpty() && path.startsWith("/library/metadata/")) p.album = answer.optJSONObject("MediaContainer").optString("title2");
+            return p;
+        }
+
+        /** The photo pick chose, as the JPEG the server made: never the original. */
+        void download(Photo photo, File to) throws IOException {
+            byte[] b = fetch(c, "GET", uri + photo.path, token, "image/jpeg", 30_000, MAX_BYTES);
+            if (!PlexPhotos.jpeg(b)) throw new PlexError("not a JPEG");
+            try (OutputStream out = new FileOutputStream(to)) {
+                out.write(b);
+            }
+        }
+    }
+
+    /** A photo library's lists: Metadata, or Directory for libraries (and folders, on some servers). */
+    private static JSONArray items(JSONObject o) {
+        JSONObject mc = o.optJSONObject("MediaContainer");
+        if (mc == null) return null;
+        JSONArray list = mc.optJSONArray("Metadata");
+        return list != null ? list : mc.optJSONArray("Directory");
+    }
+
     // MARK: - HTTP
 
     /**
@@ -626,18 +965,27 @@ final class Plex {
     }
 
     /** This file's own failures: their text never has an address, a token or a piece of an answer. */
-    private static final class PlexError extends IOException {
+    private static class PlexError extends IOException {
         PlexError(String message) { super(message); }
+    }
+
+    /** What was asked for isn't on the server any more. */
+    private static final class Gone extends PlexError {
+        Gone() { super("Plex returned HTTP 404"); }
     }
 
     /** Errors never carry the URL; the token is only ever in the header, which a redirect would not get either. */
     private static String request(Context c, String method, String url, String token, int timeout) throws IOException {
+        return new String(fetch(c, method, url, token, "application/json", timeout, MAX_JSON), StandardCharsets.UTF_8);
+    }
+
+    private static byte[] fetch(Context c, String method, String url, String token, String accept, int timeout, int max) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setInstanceFollowRedirects(false);
         conn.setRequestMethod(method);
         conn.setConnectTimeout(timeout);
         conn.setReadTimeout(timeout);
-        conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("Accept", accept);
         conn.setRequestProperty("X-Plex-Product", "Free My TV");
         conn.setRequestProperty("X-Plex-Version", "1.0");
         conn.setRequestProperty("X-Plex-Platform", "Android");
@@ -651,9 +999,10 @@ final class Plex {
             } catch (IOException e) {
                 throw new PlexError("can't reach Plex (" + e.getClass().getSimpleName() + ")");
             }
+            if (status == 404) throw new Gone();
             if (status < 200 || status >= 300) throw new PlexError("Plex returned HTTP " + status);
             try (InputStream in = conn.getInputStream()) {
-                return new String(readAll(in, MAX_JSON), StandardCharsets.UTF_8);
+                return readAll(in, max);
             } catch (PlexError e) {
                 throw e;
             } catch (IOException e) {
