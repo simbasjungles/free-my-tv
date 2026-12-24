@@ -312,6 +312,27 @@ var TV = (function () {
   var glasshouse = false;
   try { glasshouse = !!window.Glasshouse; } catch (e) {}
 
+  // Glasshouse launcher settings (launcher.json): the person sets them on the Glasshouse
+  // dashboard and Glasshouse keeps them in its storage. Read them here so they override
+  // the build-time config (config.properties / --generic) and reach Prefs, the picks and
+  // the rest of the home screen. window.CONFIG is the same object data.js reads, so
+  // mutating it here updates every Prefs fallback that consults it.
+  window.__fmtvGlasshousePending = false;
+  window.__fmtvGlasshouseSettings = {};
+  if (glasshouse && window.Glasshouse && window.Glasshouse.storage) {
+    window.__fmtvGlasshousePending = true;
+    window.Glasshouse.storage.all(function (err, s) {
+      window.__fmtvGlasshousePending = false;
+      s = s || {};
+      if (s.tmdbKey !== undefined) window.CONFIG.tmdbKey = String(s.tmdbKey || '');
+      if (s.language) window.CONFIG.language = String(s.language);
+      if (s.region) window.CONFIG.tmdbRegion = String(s.region);
+      if (s.nightMode !== undefined) window.CONFIG.theme = s.nightMode ? 'dark' : 'auto';
+      window.__fmtvGlasshouseSettings = s;
+      if (window.__fmtvGlasshouseInit) window.__fmtvGlasshouseInit(s);
+    });
+  }
+
   // MARK: - Samsung
 
   function samsungApps(done) {
@@ -1070,7 +1091,13 @@ var TV = (function () {
     /** The TV's own settings; done(ok). */
     settings: function (done) {
       if (samsung) samsungSettings(done);
-      else this.launch('com.palm.app.settings', null, done);
+      else if (glasshouse) {
+        // Glasshouse Home: luna:// launch is denied to plain pages, so ask Glasshouse to
+        // open the TV's settings app instead.
+        window.Glasshouse.open('app', 'com.palm.app.settings', function (err) {
+          if (done) done(!err);
+        });
+      } else this.launch('com.palm.app.settings', null, done);
     },
 
     /** The TV's model, firmware, system, IP address and this app's version, for About this TV. */

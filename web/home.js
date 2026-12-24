@@ -2312,25 +2312,42 @@
     loadApps(function () { renderShelf(); renderDrawer(); updateFocus(); Data.refresh(); });
   });
 
-  I18N.set(Prefs.language());
-  direction();
-  I18N.setClock(Prefs.clockFormat());
-  checkNight();   // now, from the last forecast: not after the TV lists its apps, with the day look until then
-  // LG's screensaver waits only when ours will show: not under a sheet (ours waits there), and not without photos.
-  TV.holdScreenSaver(function () { return !sheetOpen() && (saverMode() === 'clock' || saverPhotos().length > 0); });
-  fit();
-  renderTop();
-  applyDim();
-  applyFrame();
-  tickClock();
-  // Until Inter is in, the small clock has the fallback font's width: measured again then (and on every minute anyway).
-  window.addEventListener('load', placeButtons);
-  try { document.fonts.ready.then(placeButtons); } catch (e) {}
-  loadApps(function () {
-    renderAll();
-    restInDrawer();
-    Data.refresh();
-  });
+  function initScreen() {
+    I18N.set(Prefs.language());
+    direction();
+    I18N.setClock(Prefs.clockFormat());
+    checkNight();   // now, from the last forecast: not after the TV lists its apps, with the day look until then
+    // LG's screensaver waits only when ours will show: not under a sheet (ours waits there), and not without photos.
+    TV.holdScreenSaver(function () { return !sheetOpen() && (saverMode() === 'clock' || saverPhotos().length > 0); });
+    fit();
+    renderTop();
+    applyDim();
+    applyFrame();
+    tickClock();
+    // Until Inter is in, the small clock has the fallback font's width: measured again then (and on every minute anyway).
+    window.addEventListener('load', placeButtons);
+    try { document.fonts.ready.then(placeButtons); } catch (e) {}
+    // Glasshouse settings just loaded: re-capture the TMDB key so the picks use it.
+    if (window.__fmtvGlasshouseSettings) Data.keyChanged();
+    loadApps(function () {
+      renderAll();
+      restInDrawer();
+      Data.refresh();
+    });
+  }
+  if (window.__fmtvGlasshousePending) {
+    // Glasshouse is still loading its settings: draw once they arrive, so the language,
+    // region and TMDB key are right from the first frame instead of flashing defaults.
+    window.__fmtvGlasshouseInit = initScreen;
+    setTimeout(function () {
+      if (window.__fmtvGlasshousePending) {
+        window.__fmtvGlasshousePending = false;
+        initScreen();
+      }
+    }, 3000);
+  } else {
+    initScreen();
+  }
   setInterval(function () {
     if (resting()) return;
     checkNight();
