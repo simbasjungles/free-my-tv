@@ -837,4 +837,38 @@ final class Prefs {
     static void clearKeys() {
         if (keysFile().delete()) version++;
     }
+
+    // MARK: - Greeting, control dashboard, prayer times, and exchange rates
+
+    static String greetingName() {
+        return (app == null ? Config.GREETING_NAME : sp().getString("greeting_name", Config.GREETING_NAME)).trim();
+    }
+    static void setGreetingName(String v) { put("greeting_name", v == null ? "" : v.trim()); }
+
+    static boolean dashboard() {
+        return app != null && sp().getBoolean("dashboard", false);
+    }
+    static void setDashboard(boolean on) { put("dashboard", on); }
+
+    static boolean prayerTimes() {
+        return app == null ? Config.PRAYER_TIMES : sp().getBoolean("prayer_times", Config.PRAYER_TIMES);
+    }
+    static void setPrayerTimes(boolean on) { put("prayer_times", on); }
+
+    static String prayerMethod() {
+        String v = app == null ? Config.PRAYER_METHOD : sp().getString("prayer_method", Config.PRAYER_METHOD);
+        for (String m : PrayerTimes.METHODS) if (m.equals(v)) return v;
+        return "karachi";
+    }
+    static void setPrayerMethod(String m) { put("prayer_method", m == null ? "karachi" : m); }
+
+    static boolean prayerHanafi() {
+        return app == null ? Config.PRAYER_HANAFI : sp().getBoolean("prayer_hanafi", Config.PRAYER_HANAFI);
+    }
+    static void setPrayerHanafi(boolean on) { put("prayer_hanafi", on); }
+
+    static String rates() {
+        return (app == null ? Config.RATES : sp().getString("rates", Config.RATES)).trim();
+    }
+    static void setRates(String v) { put("rates", v == null ? "" : v.trim().toUpperCase(Locale.ROOT)); }
 }

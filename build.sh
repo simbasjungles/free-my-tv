@@ -151,6 +151,15 @@ final class Config {
     static final boolean OPEN_IN_NUVIO = $NUVIO;
     static final boolean CEC_UNMUTE = $CEC_UNMUTE;   // undo the Mute an Amlogic TV presses on the soundbar as it starts
     static final boolean OPEN_IN_LAMPA = $LAMPA;
+    static final String CCTV_URL = "$(prop cctv_url '')";
+    static final String CCTV_NAME = "$(prop cctv_name 'CCTV')";
+    static final String CCTV_SUB_URL = "$(prop cctv_sub_url '')";
+    static final String CCTV_SNAPSHOT_URL = "$(prop cctv_snapshot_url '')";
+    static final String GREETING_NAME = "$(prop greeting_name '')";
+    static final boolean PRAYER_TIMES = $( [ "$(prop prayer_times false)" = "true" ] && echo true || echo false );
+    static final String PRAYER_METHOD = "$(prop prayer_method 'karachi')";
+    static final boolean PRAYER_HANAFI = $( [ "$(prop prayer_hanafi false)" = "true" ] && echo true || echo false );
+    static final String RATES = "$(prop rates '')";
 }
 EOF
 

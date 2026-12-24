@@ -257,6 +257,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private Spring[] tileFocus = new Spring[0];
     private RectF[] tileRects = new RectF[0];
     private final Map<String, Bitmap> crispLogos = new HashMap<>();   // logos already sized for the focused tile
+    // CCTV cameras pinned at the end of the shelf
+    private final Map<String, CameraThumb> cameraThumbs = new HashMap<>();
+    private int cameraVersionSeen = -1;
+    private CameraPopup cameraPopup;
+    private String prayerLine = "";
+    private long prayerMinute = -1;
+    private int prayerPrefs = -1;
+    private final Dashboard.Host dashboardHost = new Dashboard.Host() {
+        @Override public void openInputs() { HomeView.this.openInputs(); }
+        @Override public void openCamera(String cameraId) { showCameraById(cameraId); }
+    };
     /** Each app's tile like its Apple TV icon: brand colors (top, bottom) and logo (0 = as is, 1 = white, 2 = dark). */
     private static final Map<String, int[]> TILE_STYLE = new HashMap<>();
     static {
@@ -816,6 +827,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         startStatus();
         handler.postDelayed(tick, 15_000);
         playing.start();
+        Dashboard.sync(activity, dashboardHost);
+        if (cameraVersionSeen != CameraConfig.version) {
+            cameraVersionSeen = CameraConfig.version;
+            reload();
+        } else {
+            syncCameraThumbs(false);
+        }
+        ExchangeRates.refreshIfStale(getContext(), () -> handler.post(() -> { heroDirty = true; drawerDirty = true; wake(); }));
         checkNotices();
         hiddenNow.retainAll(Prefs.watchHidden());   // Home Settings may have shown the hidden ones again
         if (Prefs.shelfRecent()) reorderRecent();
@@ -845,6 +864,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     void pause() {
         HomeApps.forgetCvteArrives(askReload);   // even a screen destroyed without ever running
+        Dashboard.detach(activity);
+        if (cameraPopup != null) {
+            cameraPopup.dismiss();
+            cameraPopup = null;
+        }
         if (!running) return;
         running = false;
         Plex.setListener(null);
@@ -1771,7 +1795,106 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         setShelf(ordered);
     }
 
-    private void setShelf(List<HomeApps.Item> list) {
+    private List<HomeApps.Item> withCameras(List<HomeApps.Item> base) {
+        List<HomeApps.Item> out = new ArrayList<>();
+        for (HomeApps.Item it : base) if (it.kind != HomeApps.CAMERA) out.add(it);
+        Context ctx = getContext();
+        String mode = CameraConfig.shelfMode(ctx);
+        if (CameraConfig.SHELF_OFF.equals(mode)) {
+            forgetRemovedThumbs(java.util.Collections.<String>emptySet());
+            return out;
+        }
+        List<CameraConfig.Camera> cams = CameraConfig.active(ctx);
+        if (cams.isEmpty()) {
+            forgetRemovedThumbs(java.util.Collections.<String>emptySet());
+            return out;
+        }
+        int limit = CameraConfig.SHELF_ALL.equals(mode) ? Math.min(cams.size(), 4) : 1;
+        Set<String> keep = new HashSet<>();
+        for (int i = 0; i < limit; i++) {
+            CameraConfig.Camera cam = cams.get(i);
+            keep.add(cam.id);
+            CameraThumb th = cameraThumbs.get(cam.id);
+            if (th == null) {
+                th = new CameraThumb(ctx, cam);
+                cameraThumbs.put(cam.id, th);
+            } else {
+                th.updateCamera(cam);
+            }
+            out.add(HomeApps.cameraItem(cam, th.cached()));
+        }
+        forgetRemovedThumbs(keep);
+        return out;
+    }
+
+    private void forgetRemovedThumbs(Set<String> keep) {
+        java.util.Iterator<Map.Entry<String, CameraThumb>> it = cameraThumbs.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, CameraThumb> e = it.next();
+            if (!keep.contains(e.getKey())) {
+                e.getValue().forget();
+                it.remove();
+            }
+        }
+    }
+
+    private void syncCameraThumbs(boolean force) {
+        if (!running || cameraThumbs.isEmpty()) return;
+        for (Map.Entry<String, CameraThumb> e : cameraThumbs.entrySet()) {
+            final String id = e.getKey();
+            e.getValue().refresh(force, bmp -> {
+                if (bmp == null) return;
+                for (HomeApps.Item item : shelf) {
+                    if (item.kind == HomeApps.CAMERA && id.equals(item.cameraId)) {
+                        item.setTile(bmp);
+                        tilesDirty = true;
+                        platter.invalidate();
+                        wake();
+                        break;
+                    }
+                }
+            });
+        }
+    }
+
+    private void showCameraById(String cameraId) {
+        if (!running) return;
+        List<CameraConfig.Camera> cams = CameraConfig.active(getContext());
+        if (cams.isEmpty()) return;
+        int idx = 0;
+        if (cameraId != null && !cameraId.isEmpty()) {
+            for (int i = 0; i < cams.size(); i++) {
+                if (cameraId.equals(cams.get(i).id)) { idx = i; break; }
+            }
+        }
+        openCameraPopup(idx, false);
+    }
+
+    private void openCameraPopup(int startIndex, boolean grid) {
+        List<CameraConfig.Camera> cams = CameraConfig.active(getContext());
+        if (cams.isEmpty()) {
+            showToast(Ui.tr("No CCTV cameras configured."));
+            return;
+        }
+        if (cameraPopup != null && cameraPopup.isShowing()) cameraPopup.dismiss();
+        cameraPopup = CameraPopup.open(activity, cams, startIndex, grid, (id, frame) -> {
+            CameraThumb th = cameraThumbs.get(id);
+            if (th == null) return;
+            Bitmap tile = th.keep(frame);
+            for (HomeApps.Item item : shelf) {
+                if (item.kind == HomeApps.CAMERA && id.equals(item.cameraId)) {
+                    item.setTile(tile);
+                    tilesDirty = true;
+                    platter.invalidate();
+                    wake();
+                    break;
+                }
+            }
+        });
+    }
+
+    private void setShelf(List<HomeApps.Item> rawList) {
+        List<HomeApps.Item> list = withCameras(rawList);
         wake();
         cancelReorder(true);    // the list changed under the move (an app installed or removed)
         tileShaders = new LinearGradient[0];
@@ -1793,6 +1916,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
         tilesDirty = true;
         platter.invalidate();
+        syncCameraThumbs(false);
     }
 
     private void layoutShelf() {
@@ -4184,7 +4308,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return;
         }
         int i = shelfIndex, j = i + dx;
-        if (j < 0 || j >= shelf.size()) return;
+        if (j < 0 || j >= shelf.size() || shelf.get(j).kind == HomeApps.CAMERA) return;
         HomeApps.Item it = shelf.get(i);
         shelf.set(i, shelf.get(j));
         shelf.set(j, it);
@@ -5465,22 +5589,53 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private void drawClock(Canvas c) {
         float x = MARGIN * k;
-        c.drawText(dateText, x - Ui.leftBearing(lDate, dateText), L_DATE_BASE * k, lDate);
+        String greeting = Prefs.greetingName();
+        String head = dateText;
+        if (!greeting.isEmpty()) {
+            int hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            String part = hr < 5 ? Ui.tr("Good Night") : hr < 12 ? Ui.tr("Good Morning")
+                    : hr < 17 ? Ui.tr("Good Afternoon") : hr < 21 ? Ui.tr("Good Evening") : Ui.tr("Good Night");
+            head = part + ", " + greeting + " · " + dateText;
+        }
+        c.drawText(head, x - Ui.leftBearing(lDate, head), L_DATE_BASE * k, lDate);
         c.drawText(clockText, x - Ui.leftBearing(lClock, clockText), L_CLOCK_BASE * k, lClock);
         HomeData.Weather wx = data.weather;
-        if (!Prefs.weather() || Double.isNaN(wx.temp)) return;
-        if (data.weatherAt != weatherLineAt || Prefs.version != weatherLinePrefs || !Ui.language.equals(weatherLineLanguage)) {
-            weatherLineAt = data.weatherAt;
-            weatherLinePrefs = Prefs.version;
-            weatherLineLanguage = Ui.language;
-            weatherLine = HomeData.degrees(wx.temp) + "  " + HomeData.condition(wx.code, wx.isDay) + "   "
-                    + HomeData.highLow(wx, "  ");
+        float base = L_WEATHER_BASE * k;
+        if (Prefs.weather() && !Double.isNaN(wx.temp)) {
+            if (data.weatherAt != weatherLineAt || Prefs.version != weatherLinePrefs || !Ui.language.equals(weatherLineLanguage)) {
+                weatherLineAt = data.weatherAt;
+                weatherLinePrefs = Prefs.version;
+                weatherLineLanguage = Ui.language;
+                weatherLine = HomeData.degrees(wx.temp) + "  " + HomeData.condition(wx.code, wx.isDay) + "   "
+                        + HomeData.highLow(wx, "  ");
+            }
+            float size = 40 * k;
+            String symbol = Symbols.weather(wx.code, wx.isDay);
+            float sw = Symbols.width(getContext(), symbol, size);
+            Symbols.draw(getContext(), c, symbol, x + sw / 2, base - Ui.halfCap(lWeather), size, lWeather.getColor());
+            c.drawText(weatherLine, x + sw + 16 * k, base, lWeather);
         }
-        float size = 40 * k, base = L_WEATHER_BASE * k;
-        String symbol = Symbols.weather(wx.code, wx.isDay);
-        float sw = Symbols.width(getContext(), symbol, size);
-        Symbols.draw(getContext(), c, symbol, x + sw / 2, base - Ui.halfCap(lWeather), size, lWeather.getColor());
-        c.drawText(weatherLine, x + sw + 16 * k, base, lWeather);
+        if (Prefs.prayerTimes()) {
+            long now = System.currentTimeMillis();
+            long minute = now / 60_000L;
+            if (minute != prayerMinute || Prefs.version != prayerPrefs) {
+                prayerMinute = minute;
+                prayerPrefs = Prefs.version;
+                try {
+                    double lat = Double.parseDouble(Prefs.latitude());
+                    double lon = Double.parseDouble(Prefs.longitude());
+                    long[] nxt = PrayerTimes.next(lat, lon, Prefs.prayerMethod(), Prefs.prayerHanafi(), now);
+                    prayerLine = Ui.trf("Next prayer: {name} · {time}", "name", PrayerTimes.name((int) nxt[0]), "time", Ui.time(nxt[1]));
+                } catch (RuntimeException e) {
+                    prayerLine = "";
+                }
+            }
+            if (!prayerLine.isEmpty()) {
+                boolean hasLine = HomeData.coinCount() > 0 || ExchangeRates.active() || playingClock != null;
+                float py = (hasLine ? L_QUOTES_BASE + 44 : L_QUOTES_BASE) * k;
+                c.drawText(prayerLine, x, py, lClockQuote);
+            }
+        }
     }
 
     /**
