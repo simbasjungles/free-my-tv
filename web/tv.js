@@ -305,12 +305,12 @@ var TV = (function () {
     try { self = window.tizen.application.getCurrentApplication().appInfo.id; } catch (e) {}
   }
 
-  // Glasshouse Home serves a custom launcher as a plain page from /home/launcher/: the appinfo permissions are not
-  // applied, so listLaunchPoints is denied. Detect that case so the page can fall back to other ways of listing apps.
+  // Glasshouse Home injects /assets/home-kit.js which exposes window.Glasshouse:
+  // catalogue() lists installed apps, open('app', id) launches one. Detect it so the
+  // page works as a Glasshouse custom launcher without PalmServiceBridge (which is
+  // only available to installed webOS apps, not to plain pages served by Glasshouse).
   var glasshouse = false;
-  try {
-    glasshouse = webos && /^\/home\/launcher\//.test(window.location.pathname || '');
-  } catch (e) {}
+  try { glasshouse = !!window.Glasshouse; } catch (e) {}
 
   // MARK: - Samsung
 
@@ -931,6 +931,20 @@ var TV = (function () {
     /** Installed apps, as the TV's launcher lists them: [{id, title, icon, color}]. */
     apps: function (done) {
       if (samsung) { samsungApps(done); return; }
+      if (glasshouse) {
+        // Glasshouse Home injects home-kit.js which exposes window.Glasshouse.catalogue() and open(). Use those
+        // instead of listLaunchPoints, which is denied to plain pages served from /home/launcher/.
+        window.Glasshouse.catalogue(function (err, c) {
+          var out = [];
+          if (c && c.apps) for (var i = 0; i < c.apps.length; i++) {
+            var a = c.apps[i];
+            if (a.id === self || HIDDEN.test(a.id)) continue;
+            out.push({id: a.id, title: a.title, icon: a.icon || '', color: '', logo: knownLogo(a.id)});
+          }
+          done(out);
+        });
+        return;
+      }
       if (!webos) {
         done(SAMPLE.map(function (s) { return {id: s[0], title: s[1], icon: '', color: s[2]}; }));
         return;
@@ -953,19 +967,6 @@ var TV = (function () {
       }
       luna('luna://com.webos.applicationManager/listLaunchPoints', {}, function (res) {
         if (res) { done(list(res)); return; }
-        // listLaunchPoints is denied when the app runs as a plain page (e.g. Glasshouse custom launcher) because the
-        // appinfo permissions were not applied at install time. Try the TV's remote control API via the local service
-        // (if installed), then directly, then the known apps one by one.
-        if (glasshouse) {
-          // As a Glasshouse custom launcher the appinfo permissions are not applied, so listLaunchPoints is denied.
-          // The io.freemytv.service is not installed either (only the web page is), so try it once and fall back
-          // to known apps at once: ssap would prompt the person to pair and can wait 90 s, leaving the page dead.
-          luna('luna://io.freemytv.service/ssap', {uri: 'com.webos.applicationManager/listLaunchPoints', clientKey: ssapKey()}, function (res2) {
-            if (res2 && res2.returnValue !== false && res2.payload) { done(list(res2.payload)); return; }
-            knownApps(done);
-          });
-          return;
-        }
         // Denied to Developer Mode apps (webOS 6 and newer): once the TV has allowed the remote control API, it lists
         // every app with its icon; until then, the known apps the TV says it has, while the TV asks once (an answer
         // only counts from the next load on, and a "no" isn't asked again).
@@ -1019,6 +1020,14 @@ var TV = (function () {
       if (params && params.link !== undefined) {
         var target = titleTarget(params.service, params.link);
         params = target ? {contentTarget: target} : null;
+      }
+      // Glasshouse Home injects home-kit.js which exposes window.Glasshouse.open(). Use that instead of
+      // luna://com.webos.applicationManager/launch, which is denied to plain pages served from /home/launcher/.
+      if (glasshouse) {
+        window.Glasshouse.open('app', id, function (err) {
+          if (done) done(!err);
+        });
+        return;
       }
       armReturn(id);
       luna('luna://com.webos.applicationManager/launch', params ? {id: id, params: params} : {id: id}, function (res) {
