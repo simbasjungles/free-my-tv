@@ -305,6 +305,13 @@ var TV = (function () {
     try { self = window.tizen.application.getCurrentApplication().appInfo.id; } catch (e) {}
   }
 
+  // Glasshouse Home serves a custom launcher as a plain page from /home/launcher/: the appinfo permissions are not
+  // applied, so listLaunchPoints is denied. Detect that case so the page can fall back to other ways of listing apps.
+  var glasshouse = false;
+  try {
+    glasshouse = webos && /^\/home\/launcher\//.test(window.location.pathname || '');
+  } catch (e) {}
+
   // MARK: - Samsung
 
   function samsungApps(done) {
@@ -946,6 +953,18 @@ var TV = (function () {
       }
       luna('luna://com.webos.applicationManager/listLaunchPoints', {}, function (res) {
         if (res) { done(list(res)); return; }
+        // listLaunchPoints is denied when the app runs as a plain page (e.g. Glasshouse custom launcher) because the
+        // appinfo permissions were not applied at install time. Try the TV's remote control API via the local service
+        // (if installed), then directly, then the known apps one by one.
+        if (glasshouse) {
+          luna('luna://io.freemytv.service/ssap', {uri: 'com.webos.applicationManager/listLaunchPoints', clientKey: ssapKey()}, function (res2) {
+            if (res2 && res2.returnValue !== false && res2.payload) { done(list(res2.payload)); return; }
+            ssap('com.webos.applicationManager/listLaunchPoints', function (res3) {
+              if (res3) done(list(res3)); else knownApps(done);
+            });
+          });
+          return;
+        }
         // Denied to Developer Mode apps (webOS 6 and newer): once the TV has allowed the remote control API, it lists
         // every app with its icon; until then, the known apps the TV says it has, while the TV asks once (an answer
         // only counts from the next load on, and a "no" isn't asked again).
