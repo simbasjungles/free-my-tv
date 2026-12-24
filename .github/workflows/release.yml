@@ -13,14 +13,12 @@ jobs:
 
       - name: Build Free My TV web app
         run: |
-          python3 webos/build.py --generic
+          python3 webos/build.py --preview --generic
 
-      - name: Create launcher ZIP
+      - name: Create launcher ZIP from built output
         run: |
-          tmp=$(mktemp -d)
-          cp -r web/* "$tmp/"
-          cp web/launcher.json "$tmp/"
-          cd "$tmp"
+          cd out/webos
+          rm -f appinfo.json
           zip -r /tmp/kilo/free-my-tv-launcher.zip .
 
       - name: Upload ZIP to release
