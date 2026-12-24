@@ -1,0 +1,30 @@
+name: Build launcher ZIP for Glasshouse
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  build-zip:
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Free My TV web app
+        run: |
+          python3 webos/build.py --generic
+
+      - name: Create launcher ZIP
+        run: |
+          tmp=$(mktemp -d)
+          cp -r web/* "$tmp/"
+          cp web/launcher.json "$tmp/"
+          cd "$tmp"
+          zip -r /tmp/kilo/free-my-tv-launcher.zip .
+
+      - name: Upload ZIP to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: /tmp/kilo/free-my-tv-launcher.zip
+          name: Free My TV Launcher ZIP for Glasshouse
