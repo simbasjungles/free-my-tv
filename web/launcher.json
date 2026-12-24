@@ -1,0 +1,105 @@
+{
+  "settings": [
+    {
+      "key": "tmdbKey",
+      "type": "text",
+      "label": "TMDB API Key",
+      "help": "Get a free key at themoviedb.org. Needed for movie/TV show picks and posters.",
+      "placeholder": "your TMDB API key",
+      "maxLength": 64,
+      "default": ""
+    },
+    {
+      "key": "language",
+      "type": "select",
+      "label": "Language",
+      "help": "Language for titles and descriptions.",
+      "options": [
+        { "value": "en", "label": "English" },
+        { "value": "pt-BR", "label": "Português (Brasil)" },
+        { "value": "es-ES", "label": "Español" },
+        { "value": "fr-FR", "label": "Français" },
+        { "value": "de-DE", "label": "Deutsch" },
+        { "value": "it-IT", "label": "Italiano" },
+        { "value": "ja-JP", "label": "日本語" },
+        { "value": "ko-KR", "label": "한국어" }
+      ],
+      "default": "en"
+    },
+    {
+      "key": "region",
+      "type": "text",
+      "label": "Region",
+      "help": "Your country/region for streaming availability.",
+      "placeholder": "BR",
+      "maxLength": 4,
+      "default": "BR"
+    },
+    {
+      "key": "watchProviders",
+      "type": "text",
+      "label": "Watch Providers",
+      "help": "Comma-separated TMDB provider IDs (e.g. 8,119,337 for Netflix, Disney+, Prime Video). Leave empty for all.",
+      "placeholder": "8, 119, 337",
+      "maxLength": 100,
+      "default": ""
+    },
+    {
+      "key": "nightMode",
+      "type": "toggle",
+      "label": "Night Mode",
+      "default": false
+    },
+    {
+      "key": "showTitles",
+      "type": "toggle",
+      "label": "Show App Titles",
+      "default": true
+    },
+    {
+      "key": "compactLayout",
+      "type": "toggle",
+      "label": "Compact Layout",
+      "default": false
+    },
+    {
+      "key": "animSpeed",
+      "type": "select",
+      "label": "Animation Speed",
+      "options": [
+        { "value": "normal", "label": "Normal" },
+        { "value": "fast", "label": "Fast" },
+        { "value": "instant", "label": "Instant" }
+      ],
+      "default": "normal"
+    },
+    {
+      "key": "scenicModeSec",
+      "type": "select",
+      "label": "Scenic Mode Auto-Enter",
+      "help": "Fade UI into the wallpaper when idle.",
+      "options": [
+        { "value": "0", "label": "Off" },
+        { "value": "30", "label": "30s" },
+        { "value": "60", "label": "1m" },
+        { "value": "180", "label": "3m" },
+        { "value": "300", "label": "5m" },
+        { "value": "600", "label": "10m" }
+      ],
+      "default": "300"
+    },
+    {
+      "key": "idleDimMin",
+      "type": "select",
+      "label": "Idle Dim",
+      "options": [
+        { "value": "0", "label": "Off" },
+        { "value": "5", "label": "5m" },
+        { "value": "10", "label": "10m" },
+        { "value": "15", "label": "15m" },
+        { "value": "30", "label": "30m" }
+      ],
+      "default": "10"
+    }
+  ]
+}
