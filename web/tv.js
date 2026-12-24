@@ -957,11 +957,12 @@ var TV = (function () {
         // appinfo permissions were not applied at install time. Try the TV's remote control API via the local service
         // (if installed), then directly, then the known apps one by one.
         if (glasshouse) {
+          // As a Glasshouse custom launcher the appinfo permissions are not applied, so listLaunchPoints is denied.
+          // The io.freemytv.service is not installed either (only the web page is), so try it once and fall back
+          // to known apps at once: ssap would prompt the person to pair and can wait 90 s, leaving the page dead.
           luna('luna://io.freemytv.service/ssap', {uri: 'com.webos.applicationManager/listLaunchPoints', clientKey: ssapKey()}, function (res2) {
             if (res2 && res2.returnValue !== false && res2.payload) { done(list(res2.payload)); return; }
-            ssap('com.webos.applicationManager/listLaunchPoints', function (res3) {
-              if (res3) done(list(res3)); else knownApps(done);
-            });
+            knownApps(done);
           });
           return;
         }
