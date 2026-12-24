@@ -317,6 +317,7 @@ var TV = (function () {
   // the build-time config (config.properties / --generic) and reach Prefs, the picks and
   // the rest of the home screen. window.CONFIG is the same object data.js reads, so
   // mutating it here updates every Prefs fallback that consults it.
+  window.__fmtvGlasshouse = glasshouse;
   window.__fmtvGlasshousePending = false;
   window.__fmtvGlasshouseSettings = {};
   if (glasshouse && window.Glasshouse && window.Glasshouse.storage) {
@@ -324,14 +325,28 @@ var TV = (function () {
     window.Glasshouse.storage.all(function (err, s) {
       window.__fmtvGlasshousePending = false;
       s = s || {};
+      window.__fmtvGlasshouseSettings = s;
+      // Apply each launcher setting to CONFIG so Prefs/data.js pick it up.
       if (s.tmdbKey !== undefined) window.CONFIG.tmdbKey = String(s.tmdbKey || '');
       if (s.language) window.CONFIG.language = String(s.language);
       if (s.region) window.CONFIG.tmdbRegion = String(s.region);
       if (s.nightMode !== undefined) window.CONFIG.theme = s.nightMode ? 'dark' : 'auto';
-      window.__fmtvGlasshouseSettings = s;
+      if (s.showTitles !== undefined) window.CONFIG.showTitles = s.showTitles;
+      if (s.compactLayout !== undefined) window.CONFIG.compactLayout = s.compactLayout;
+      if (s.animSpeed) window.CONFIG.animSpeed = String(s.animSpeed);
+      if (s.scenicModeSec !== undefined) window.CONFIG.scenicModeSec = String(s.scenicModeSec);
+      if (s.idleDimMin !== undefined) window.CONFIG.idleDimMin = String(s.idleDimMin);
       if (window.__fmtvGlasshouseInit) window.__fmtvGlasshouseInit(s);
     });
   }
+
+  /** Grava uma preferência também no armazenamento do Glasshouse (o mesmo que o dashboard edita). */
+  function glasshousePrefSet(name, value) {
+    if (glasshouse && window.Glasshouse && window.Glasshouse.storage) {
+      try { window.Glasshouse.storage.set(name, value, function () {}); } catch (e) {}
+    }
+  }
+  window.__fmtvGlasshousePrefSet = glasshousePrefSet;
 
   // MARK: - Samsung
 

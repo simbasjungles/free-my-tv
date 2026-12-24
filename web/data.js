@@ -133,7 +133,7 @@ var Prefs = (function () {
     /** The RPDB key typed on the TV (Home Settings → RPDB key), or config.properties' ('' for none). */
     rpdbKey: function () { return String(pick('rpdbKey', CONFIG.rpdbKey || '')).trim(); },
     rpdbKeyOnTV: function () { return v.rpdbKey !== undefined; },
-    setCity: function (name, lat, lon) { v.city = name; v.latitude = lat; v.longitude = lon; save(); this.version++; },
+    setCity: function (name, lat, lon) { v.city = name; v.latitude = lat; v.longitude = lon; save(); this.version++; if (window.__fmtvGlasshousePrefSet) { window.__fmtvGlasshousePrefSet('city', name); window.__fmtvGlasshousePrefSet('latitude', lat); window.__fmtvGlasshousePrefSet('longitude', lon); } },
     /** Streaming services (keys like "netflix") whose titles are left out of the picks: hide_services until switched on the TV. */
     serviceOff: function (key) { return pick('servicesOff', CONFIG.hideServices || []).indexOf(key) >= 0; },
     setServiceOff: function (key, off) {
@@ -170,7 +170,7 @@ var Prefs = (function () {
       var c = String(pick('clockFormat', CONFIG.clockFormat));
       return c === '24' || c === '12' ? c : 'auto';
     },
-    set: function (name, value) { v[name] = value; save(); this.version++; },
+    set: function (name, value) { v[name] = value; save(); this.version++; if (window.__fmtvGlasshousePrefSet) window.__fmtvGlasshousePrefSet(name, value); },
     setCoin: function (i, on) {
       var c = (pick('coins', null) || [true, true, true, true]).slice();
       c[i] = on;
