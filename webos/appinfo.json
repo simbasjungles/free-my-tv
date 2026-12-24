@@ -11,5 +11,6 @@
   "resolution": "1920x1080",
   "handlesRelaunch": true,
   "disableBackHistoryAPI": true,
-  "requiredPermissions": ["applications", "applications.launcher"]
+  "requiredPermissions": ["applications", "applications.launcher", "org.webosbrew.homechooser.applications"],
+  "appCategory": ["home"]
 }
