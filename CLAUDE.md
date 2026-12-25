@@ -176,7 +176,10 @@ stays, and Free My TV opens with a long press of a number key.
    `python3 webos/apps.py <IP>`: the TV asks them once to allow it, then build and install again. It writes
    `webos-apps.local.json` and `webos-icons.local/` (git-ignored), which only the LG build packs, never `--generic`.
    Again after they install or remove apps. Where the TV resets plain connections on port 3000 (a 2024 set, #355), it
-   uses the same API over TLS on 3001, and fetches the icons over https (#357).
+   uses the same API over TLS on 3001, and fetches the icons over https (#357). That API is on only while the TV's
+   *Settings* > *Network* > *LG Connect Apps* is: when neither port takes the connection, `apps.why` looks at both
+   again and says which it is, refused (something is at that address and the service is off) or silent (the TV has
+   another address, the computer is on another network, or a VPN on it hides the home network).
 
 ## Installing it on a Samsung TV (Tizen)
 

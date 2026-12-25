@@ -151,6 +151,28 @@ def launch_points(ip):
         ws.close()
 
 
+def why(ip):
+    """What to try when the TV didn't answer, from how its two ports answer now: refused (a device is there, nothing
+    listens) or silent (nobody there)."""
+    def state(port):
+        try:
+            socket.create_connection((ip, port), timeout=3).close()
+            return 'open'
+        except ConnectionRefusedError:
+            return 'refused'
+        except OSError:
+            return 'silent'
+    states = (state(3000), state(3001))
+    if 'open' in states:
+        return ''
+    if 'refused' in states:
+        return ('\nSomething at that address refuses the connection. If it is the TV, the service LG\'s phone app uses is '
+                'off: on the TV, Settings > Network > LG Connect Apps: On, then run this again.')
+    return ('\nNothing answers at that address. On the TV, Settings > Network shows its address now (the router may '
+            'have given it a new one). This computer must be on the same network (not a guest Wi-Fi), and a VPN on '
+            'it must let the local network through.')
+
+
 def fetch_icon(ip, url, folder, app_id):
     """The icon's file name in folder, or '' when it isn't an image on the TV itself."""
     if not url:
@@ -185,7 +207,7 @@ def main():
     try:
         points = launch_points(ip)
     except OSError as e:
-        sys.exit('Couldn\'t reach the TV at %s:3000 or 3001 (%s).' % (ip, e))
+        sys.exit('Couldn\'t reach the TV at %s:3000 or 3001 (%s).%s' % (ip, e, why(ip)))
 
     # A site pinned to the home screen is a launch point of the browser, under the browser's id (#534): one per id,
     # the app's own launch point (<id>_default) in its place.

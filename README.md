@@ -141,6 +141,7 @@ Older LG TVs (webOS 3) don't let Free My TV see their apps at all, so the shelf 
 ```bash
 python3 webos/apps.py 192.168.1.50 && python3 webos/build.py && python3 webos/install.py 192.168.1.50
 ```
+`Couldn't reach the TV`? That command talks to the service LG's phone app uses, which the TV's *Settings* → *Network* → *LG Connect Apps* turns on and off: it has to be on. The message says whether something at that address refused the connection (the service is off) or nothing answered (another address, another network, or a VPN on the computer hiding the home network).
 
 Developer Mode lasts about 40 days: open the Developer Mode app now and then and press **EXTEND**, or let your computer do it with `python3 webos/renew.py 192.168.1.50` (it needs the TV on and reachable, and the key `install.py` already saved). Run that on a schedule and you never touch EXTEND again — weekly is plenty; `webos/renew.py` shows a cron line for macOS and Linux and a Task Scheduler one for Windows. To remove Free My TV, run `python3 webos/install.py 192.168.1.50 --uninstall`.
 
