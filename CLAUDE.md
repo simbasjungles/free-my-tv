@@ -671,9 +671,12 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   `RemoteKeys` open `QuickPanelActivity`, and *Nothing* leaves the key alone (`HomeView` too, as for Hisense). On TCL's
   Android 11 the key service is off (#325), so there the row works on the home screen only. The panel is our own, over
   what's playing (a window on the left, drawn as glass since TVs turn window blur off), whose tiles open the TV's own screens
-  (TCL's Picture and Sound panels through `DISPLAY_SETTINGS` and `VIEW_SOUND_SETTINGS`; TCL Google TV 14 tested). On
-  Philips, Network asks for `com.android.tv.settings`'s `NetworkActivity` by name first: `WIFI_SETTINGS` opened the
-  whole settings on the 32PHG6918.
+  (TCL's Picture and Sound panels through `DISPLAY_SETTINGS` and `VIEW_SOUND_SETTINGS`; TCL Google TV 14 tested).
+  On TCL's Android 11 (G07_4K_GB_NF, `RP1A.200622.001`), `SOUND_SETTINGS` resolves to a `SoundActivity` that is
+  missing from `TwoPanelSettingsOverlay.apk`, so the Settings process crashes; there the Sound tile starts TCL's own
+  `com.tcl.settings.ShowWindowService` (`SHOW_WINDOW`, extra `Type=sound`) instead, which shows its working Sound
+  panel. On Philips, Network asks for `com.android.tv.settings`'s `NetworkActivity` by name first: `WIFI_SETTINGS`
+  opened the whole settings on the 32PHG6918.
   The TV button of TCL's `BT_RC813A_B4` remote (a C7L, which reports the model `Smart TV Pro`, Google TV 14) and
   `BT_RC833_U1` (a 55C805), both Bluetooth 0417:0304, sends TCL's own key 4001 (HID usage 0x000c005b, scan code 240).
   In *Original* launcherx answers it by sending `app://com.tcl.tv/epg` to `com.tcl.player.TVActivity`, and TCL's TV app

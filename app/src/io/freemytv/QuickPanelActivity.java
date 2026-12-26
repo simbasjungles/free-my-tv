@@ -15,6 +15,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
@@ -53,6 +54,7 @@ public class QuickPanelActivity extends Activity {
     }
 
     private static final String TV_SETTINGS = "com.android.tv.settings";
+    private static final String TCL_SETTINGS = "com.tcl.settings";
     private static final int INPUTS = 0;
     /** The panel in a 1920×1080 space: its size and the margin to the screen's corner. */
     private static final float W = 600, H = 800, MARGIN = 40;
@@ -85,14 +87,28 @@ public class QuickPanelActivity extends Activity {
             new Tile(Ui.tr("Display"), "tv_settings", 0xFFFF9F0A,
                     new Intent(Settings.ACTION_DISPLAY_SETTINGS).setPackage(TV_SETTINGS),
                     new Intent(Settings.ACTION_DISPLAY_SETTINGS)),
-            new Tile(Ui.tr("Sound"), "speaker", 0xFFFF375F,
-                    new Intent("com.android.tv.action.VIEW_SOUND_SETTINGS").setPackage(TV_SETTINGS),
-                    new Intent(Settings.ACTION_SOUND_SETTINGS)),
+            new Tile(Ui.tr("Sound"), "speaker", 0xFFFF375F, sound()),
             new Tile(Ui.tr("Network"), "wifi", 0xFF0A84FF, network()),
             new Tile(Ui.tr("Bluetooth"), "bluetooth", 0xFF3F7CFF, HomeApps.bluetoothScreens()),
             new Tile(Ui.tr("Accessibility"), "accessibility", 0xFF30D158, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
             new Tile(Ui.tr("Settings"), "settings", 0xFF8E8E9A, new Intent(Settings.ACTION_SETTINGS)),
         };
+    }
+
+    /**
+     * TCL's Android 11 resolves SOUND_SETTINGS to an activity its overlay APK doesn't contain, so the Settings process
+     * crashes; its own ShowWindowService shows the Sound panel instead (G07_4K_GB_NF, RP1A.200622.001). The generic
+     * intents stay as fallbacks for a build without that service.
+     */
+    private static Intent[] sound() {
+        Intent tv = new Intent("com.android.tv.action.VIEW_SOUND_SETTINGS").setPackage(TV_SETTINGS);
+        Intent settings = new Intent(Settings.ACTION_SOUND_SETTINGS);
+        if (!RemoteKeys.TCL || Build.VERSION.SDK_INT != Build.VERSION_CODES.R) return new Intent[] {tv, settings};
+        return new Intent[] {
+                new Intent(TCL_SETTINGS + ".SHOW_WINDOW")
+                        .setClassName(TCL_SETTINGS, TCL_SETTINGS + ".ShowWindowService")
+                        .putExtra("Type", "sound"),   // capital T: the key TCL's service reads
+                tv, settings};
     }
 
     /**
@@ -136,9 +152,14 @@ public class QuickPanelActivity extends Activity {
         HomeMode.holdHome(this, 6_000);   // Fire TV: TV Settings is the launcher's own window
         for (Intent intent : intents) {
             try {
+                if (intent.getComponent() != null && TCL_SETTINGS.equals(intent.getComponent().getPackageName())) {
+                    if (startService(intent) != null) return true;
+                    AppLog.w("quick panel: couldn't open " + intent + ": service not found");
+                    continue;
+                }
                 startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 return true;
-            } catch (ActivityNotFoundException | SecurityException e) {
+            } catch (ActivityNotFoundException | SecurityException | IllegalStateException e) {
                 AppLog.w("quick panel: couldn't open " + intent + ": " + e.getMessage());
             }
         }
