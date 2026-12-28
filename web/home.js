@@ -147,7 +147,7 @@
   // The TV's icons are small squares with their own background (white behind Netflix, black behind Max). Like the
   // Android app does with the TV art, the logo is lifted off it once: the background goes transparent and the rest is
   // cropped to the logo, which then fills the tile on the brand's color.
-  var lifted = {};   // icon url -> {src, bg: [r, g, b], ink: luminance histogram} or false (keep the icon as it is)
+  var lifted = {};   // icon key -> {src, bg: [r, g, b], ink: luminance histogram} or false (keep the icon as it is)
   var LIFT_SIZE = 240;
 
   // sRGB (0-255) to linear light, computed once: lift() needs it for every pixel, and old TVs are slow at Math.pow.
@@ -366,12 +366,14 @@
     if (app.icon) {
       var img = el('img', '', box), url = app.icon;
       var show = function () {
-        if (lifted[url]) { showLogo(img, box, top, bottom, lifted[url], !k); return; }
-        if (lifted[url] !== false) {
+        // LG gives the icon a new URL token in every listLaunchPoints call; app.id identifies it.
+        var key = url === app.icon ? app.id : url;
+        if (lifted[key]) { showLogo(img, box, top, bottom, lifted[key], !k); return; }
+        if (lifted[key] !== false) {
           img.onload = function () {
             img.onload = null;
-            if (lifted[url] === undefined) lifted[url] = lift(img);
-            if (lifted[url]) showLogo(img, box, top, bottom, lifted[url], !k);
+            if (lifted[key] === undefined) lifted[key] = lift(img);
+            if (lifted[key]) showLogo(img, box, top, bottom, lifted[key], !k);
           };
         }
         img.src = url;
@@ -686,7 +688,7 @@
 
   // MARK: - Shelf
 
-  var shelfFirst = 0, tileStep = 0, tileLeft = 0;
+  var shelfFirst = 0, tileStep = 0, tileLeft = 0, shelfDrawn = '';
 
   function renderShelf() {
     var n = Math.min(shelf.length, SHELF_VISIBLE), gap = 48, pad = 40;
@@ -701,26 +703,31 @@
     platter.style.height = (th + 2 * pad) + 'px';
     endAt($('quotes'), 1920 - left - width);
     var tiles = $('tiles');
-    tiles.innerHTML = '';
     tileStep = tw + gap;
     tileLeft = left;
     shelfFirst = Math.max(0, Math.min(shelfFirst, shelf.length - n));
-    for (var i = 0; i < shelf.length; i++) {
-      var t = el('div', 'tile', tiles);
-      t.style.top = (854 + 126 - th) + 'px';
-      t.style.width = tw + 'px';
-      t.style.height = th + 'px';
-      face(shelf[i], t, wordFit(shelf[i].title, tw, 30));
-      hover(t, Z.SHELF, i);
-    }
-    // More apps than fit: a small arrow inside the glass's edge on each side that has more, where no tile reaches
-    // even focused (inside the screen's safe area, as on Android).
-    platter.innerHTML = '';
-    for (var a = 0; a < 2; a++) {
-      var arrow = sym('chevron_right', platter);
-      arrow.className += (a === 1) === rtl ? ' more back' : ' more';   // the arrow at the start edge points out, toward it
-      startAt(arrow, (a ? width + 2 * pad - 14 : 14) - 8.5);
-      arrow.style.top = (pad + th / 2 - 8.5) + 'px';
+    // What the tiles are made of: a return to Home keeps the same shelf, and its tiles.
+    var sig = I18N.lang + shelf.map(function (a) { return '|' + a.id + '|' + a.title + '|' + a.color; }).join('');
+    if (sig !== shelfDrawn) {
+      shelfDrawn = sig;
+      tiles.innerHTML = '';
+      for (var i = 0; i < shelf.length; i++) {
+        var t = el('div', 'tile', tiles);
+        t.style.top = (854 + 126 - th) + 'px';
+        t.style.width = tw + 'px';
+        t.style.height = th + 'px';
+        face(shelf[i], t, wordFit(shelf[i].title, tw, 30));
+        hover(t, Z.SHELF, i);
+      }
+      // More apps than fit: a small arrow inside the glass's edge on each side that has more, where no tile reaches
+      // even focused (inside the screen's safe area, as on Android).
+      platter.innerHTML = '';
+      for (var a = 0; a < 2; a++) {
+        var arrow = sym('chevron_right', platter);
+        arrow.className += (a === 1) === rtl ? ' more back' : ' more';   // the arrow at the start edge points out, toward it
+        startAt(arrow, (a ? width + 2 * pad - 14 : 14) - 8.5);
+        arrow.style.top = (pad + th / 2 - 8.5) + 'px';
+      }
     }
     st.shelf = Math.min(st.shelf, Math.max(0, shelf.length - 1));
     placeTiles();
