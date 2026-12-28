@@ -1,6 +1,6 @@
 /*
- * A pick opened on its title (web/tv.js, with a watchmode_key): what each TV's launch call is sent for Watchmode's
- * address of the title, and which services are looked up at all (TV.takesTitle). Run by tools/test-web.sh.
+ * A pick opened on its title (web/tv.js, with a watchmode_key or Wikidata for Netflix): what each TV's launch call is
+ * sent for the title's address, and which services are looked up at all (TV.takesTitle). Run by tools/test-web.sh.
  */
 'use strict';
 var fs = require('fs'), path = require('path'), vm = require('vm');
@@ -72,7 +72,7 @@ var tv = lg([]);
 expect(tv.takesTitle('prime'), true, 'LG looks up Prime Video');
 expect(tv.takesTitle('appletv'), true, 'LG looks up Apple TV');
 expect(tv.takesTitle('disney'), false, 'LG leaves Disney+ alone');
-expect(tv.takesTitle('netflix'), false, 'LG leaves Netflix alone');
+expect(tv.takesTitle('netflix'), true, 'LG looks up Netflix');
 expect(tv.takesTitle('constructor'), false, 'not a service');
 expect(tv.takesTitle(undefined), false, 'no service');
 
@@ -94,6 +94,18 @@ expect(target('com.apple.appletv', 'appletv', 'https://tv.apple.com.example.com/
 expect(target('com.apple.appletv', 'appletv', ''), undefined, 'Apple TV: no address');
 expect(target('com.disney.disneyplus-prod', 'disney', 'https://www.disneyplus.com/series/x/abc'), undefined, 'Disney+: never sent an address');
 
+// LG Netflix: m=<title page>&source_type=4, tested on a webOS 11.2 TV (opens the exact title page).
+expect(target('netflix', 'netflix', 'https://www.netflix.com/title/80057281'),
+    'm=https://www.netflix.com/title/80057281&source_type=4', 'Netflix: the title id in its m= form');
+expect(target('netflix', 'netflix', 'https://www.netflix.com/es/title/70136118?locale=es'),
+    'm=https://www.netflix.com/title/70136118&source_type=4', 'Netflix: region path and query dropped');
+expect(target('netflix', 'netflix', 'http://netflix.com/title/80057281'),
+    'm=https://www.netflix.com/title/80057281&source_type=4', 'Netflix: plain http and bare host');
+expect(target('netflix', 'netflix', 'https://www.netflix.com/watch/80057281'), undefined, 'Netflix: a watch link is not a title id');
+expect(target('netflix', 'netflix', 'https://www.netflix.com/title/notanid'), undefined, 'Netflix: not a numeric id');
+expect(target('netflix', 'netflix', 'https://netflix.com.evil/title/80057281'), undefined, "Netflix: not Netflix's host");
+expect(target('netflix', 'netflix', ''), undefined, 'Netflix: no address');
+
 // What home.js sends for Nuvio (its own contentTarget) goes through as it is.
 var nuvio = [];
 lg(nuvio).launch('com.nuvio.tv', {contentTarget: 'nuvio://tmdb/movie/603'});
@@ -106,6 +118,7 @@ expect(JSON.stringify(plain[plain.length - 1].params), '{"id":"netflix"}', 'a pl
 var sent = [], samsung = samsungTv(sent);
 expect(samsung.takesTitle('prime'), true, 'Samsung looks up Prime Video');
 expect(samsung.takesTitle('appletv'), false, 'Samsung leaves Apple TV alone');
+expect(samsung.takesTitle('netflix'), false, 'Samsung leaves Netflix alone');
 samsung.launch('org.tizen.primevideo', {link: 'https://watch.amazon.com/detail?gti=' + GTI, service: 'prime'});
 expect(sent[0], JSON.stringify({values: GTI}), 'Samsung: the GTI under PAYLOAD');
 samsung.launch('com.apple.appletv', {link: 'https://tv.apple.com/us/show/severance/' + SHOW, service: 'appletv'});
