@@ -341,9 +341,9 @@
   /** own: the tile has the TV's color for the app, not one of SHELF's. */
   function showLogo(img, box, top, bottom, logo, own) {
     img.className = 'logo';
-    img.onload = function () { img.onload = null; fitLogo(img); };
+    img.onload = function () { img.onload = null; img.style.visibility = ''; fitLogo(img); };
     img.src = logo.src;
-    if (img.complete) fitLogo(img);
+    if (img.complete) { img.style.visibility = ''; fitLogo(img); }
     var a = rgbOf(top), z = rgbOf(bottom);
     var tileLum = (luminance(a[0], a[1], a[2]) + luminance(z[0], z[1], z[2])) / 2;
     // The tile takes the icon's background when the logo only reads on it, and when that background is the brand's
@@ -365,6 +365,8 @@
     if (wordSize) word.style.fontSize = wordSize + 'px';
     if (app.icon) {
       var img = el('img', '', box), url = app.icon;
+      // Hidden until it's ready: the TV's icon is a small square, and showing it before lift()'s logo flashes it.
+      img.style.visibility = 'hidden';
       var show = function () {
         if (lifted[url]) { showLogo(img, box, top, bottom, lifted[url], !k); return; }
         if (lifted[url] !== false) {
@@ -372,7 +374,10 @@
             img.onload = null;
             if (lifted[url] === undefined) lifted[url] = lift(img);
             if (lifted[url]) showLogo(img, box, top, bottom, lifted[url], !k);
+            else img.style.visibility = '';
           };
+        } else {
+          img.style.visibility = '';
         }
         img.src = url;
       };
