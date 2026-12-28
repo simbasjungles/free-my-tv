@@ -396,12 +396,19 @@ var TV = (function () {
    * {"values": "<GTI>"} under PAYLOAD (#483; Tizen 3 and 9). Disney+, Netflix and HBO Max take the request and open at
    * home whatever the address, the id or the operation (tried on Tizen 9, the app running or not), so the rest are
    * opened plainly, and not looked up.
-   * LG: Prime Video and Apple TV take one as the launch's contentTarget (a 2021 NANO80 on webOS 6, #585). Prime Video
-   * wants the bare GTI (the whole address opens it at home); Apple TV its tv.apple.com address, a show's as
-   * /<country>/show/<id>: Watchmode gives a series as one episode's address, with the show in showId. Disney+ opens at
-   * home there too.
+   * LG: Prime Video, Apple TV and Netflix take one as the launch's contentTarget (a 2021 NANO80 on webOS 6, #585;
+   * Netflix on a 2025 webOS 11.2 TV). Prime Video wants the bare GTI (the whole address opens it at home); Apple TV
+   * its tv.apple.com address, a show's as /<country>/show/<id>: Watchmode gives a series as one episode's address, with
+   * the show in showId; Netflix its title id in Netflix's own m= form (opening the exact title page). Disney+ opens at
+   * home there too (tried on webOS 11.2 with its title address).
    */
   function gti(link) { var m = /gti=(amzn1\.dv\.gti\.[0-9a-f-]+)/.exec(link); return m ? m[1] : ''; }
+
+  /** Netflix's own content target for a title page: the id from its /title/<id> address. */
+  function netflixTitle(link) {
+    var m = /^https?:\/\/(?:www\.)?netflix\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?title\/(\d+)(?:[/?#]|$)/i.exec(link);
+    return m ? 'm=https://www.netflix.com/title/' + m[1] + '&source_type=4' : '';
+  }
 
   function appleTitle(link) {
     var m = /^(https:\/\/tv\.apple\.com\/[a-z]{2}\/)(movie|show|episode)\/([^?#]+)(\?[^#]*)?/.exec(link);
@@ -413,7 +420,7 @@ var TV = (function () {
     return m[1] + (m[2] === 'show' ? 'show/' + id[2] : 'movie/' + m[3]);
   }
 
-  var TITLE_LINKS = samsung ? {prime: gti} : webos ? {prime: gti, appletv: appleTitle} : {};
+  var TITLE_LINKS = samsung ? {prime: gti} : webos ? {prime: gti, appletv: appleTitle, netflix: netflixTitle} : {};
 
   /** What the service's app is sent for this address, or ''. */
   function titleTarget(service, link) {

@@ -1059,8 +1059,8 @@
       rows.push({label: tr('Picks without a key'), value: Prefs.keylessPicks() ? 'TVmaze' : tr('Off'),
         step: function () { Prefs.set('keylessPicks', !Prefs.keylessPicks()); Data.keyChanged(); }});
     }
-    // Watchmode: a pick opens on its title where the TV's app takes one (TV.takesTitle: Prime Video on Samsung, Prime
-    // Video and Apple TV on LG, #585).
+    // Watchmode: a pick opens on its title where the TV's app takes one (TV.takesTitle: Prime Video on Samsung; Prime
+    // Video, Apple TV and Netflix on LG, #585).
     rows.push({label: tr('Watchmode key'), value: Prefs.watchmodeKey().length >= 4 ? '•••• ' + Prefs.watchmodeKey().slice(-4) : tr('Not set'),
       opens: true, watchmode: true, step: function (d) { if (d >= 0) openKey('watchmode'); }});
     var styles = ['off', 'bar', 'blocks', 'rounded', 'boxes', 'custom'];
@@ -1771,7 +1771,7 @@
 
   /**
    * Opens a pick's target: in Nuvio as picked, else its app, on its title where this TV's app takes one and Watchmode
-   * knows it (watchmode_key; TV.takesTitle: Prime Video on Samsung, Prime Video and Apple TV on LG).
+   * or Wikidata knows it (TV.takesTitle: Prime Video on Samsung; Prime Video, Apple TV and Netflix on LG).
    */
   function openTarget(p, target) {
     if (!target) return;

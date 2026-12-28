@@ -626,30 +626,40 @@ var Data = (function () {
 
   // MARK: - Watchmode: the title's own page in its app (watchmode_key), as on Android (Recs.findLink)
 
-  var WATCHMODE = 'https://api.watchmode.com/v1', wmRefused = false, wmRetryAt = 0;
-  var WM_KEPT = 400;   // links remembered (about 60 KB of the storage the settings and the picks share), the newest ones
+  var WATCHMODE = 'https://api.watchmode.com/v1', WIKIDATA = 'https://query.wikidata.org/sparql';
+  var wmRefused = false, wmRetryAt = 0;
+  var WM_KEPT = 400;   // links and ids remembered (about 60 KB of the storage the settings and the picks share), newest first
+
+  /** Remember a title's link (or '' for none), dropping the oldest once the cache is full. */
+  function rememberLink(id, link) {
+    var links = stored('wm') || {};
+    links[id] = link;
+    var ids = Object.keys(links);   // in the order they were looked up: the oldest go
+    for (var d = 0; d < ids.length - WM_KEPT; d++) delete links[ids[d]];
+    store('wm', links);
+  }
 
   /**
    * The pick's page in its app: done(web address or ''), within 4 s. Looked up when a pick is opened, not as it's shown:
    * the web app has no background job, and this keeps the free plan's 2,500 requests a month for what's watched (2
-   * requests a title, then remembered, '' too). Without a key, after a refused key or a failed lookup (10 min), ''.
+   * requests a title, then remembered, '' too). Without a key: on LG, Netflix's id comes from Wikidata (P1874 by the
+   * TMDB id, no key), also remembered; the rest open at home. After a refused key or a failed Watchmode lookup (10 min):
+   * ''.
    */
   function titleLink(p, done) {
-    var key = Prefs.watchmodeKey();
-    if (!key || wmRefused || !p || !p.app || !(p.id > 0) || Date.now() < wmRetryAt) { done(''); return; }
-    var links = stored('wm') || {}, id = p.kind + ':' + p.id + ':' + p.app;
+    if (!p || !p.app || !(p.id > 0)) { done(''); return; }
+    var key = Prefs.watchmodeKey(), links = stored('wm') || {}, id = p.kind + ':' + p.id + ':' + p.app;
     if (typeof links[id] === 'string') { done(links[id]); return; }
+    // No Watchmode key (or one refused / resting): LG's Netflix app still takes a title, its id from Wikidata.
+    if (p.app === 'netflix' && TV.name === 'webos' && (!key || wmRefused || Date.now() < wmRetryAt)) {
+      netflixWikidata(p, id, done);
+      return;
+    }
+    if (!key || wmRefused || Date.now() < wmRetryAt) { done(''); return; }
     var answered = false;
     function answer(link) { if (!answered) { answered = true; done(link); } }
     setTimeout(function () { answer(''); }, 4000);   // a slow answer opens the app at home; what comes later is kept
-    function keep(link) {
-      links = stored('wm') || {};
-      links[id] = link;
-      var ids = Object.keys(links);   // in the order they were looked up: the oldest go
-      for (var d = 0; d < ids.length - WM_KEPT; d++) delete links[ids[d]];
-      store('wm', links);
-      answer(link);
-    }
+    function keep(link) { rememberLink(id, link); answer(link); }
     function failed(e) {
       if (e && /rejected/.test(e.message)) wmRefused = true;   // get() calls any 401 "rejected the key"
       else wmRetryAt = Date.now() + 10 * 60000;   // quota or network: not again right away
@@ -664,6 +674,26 @@ var Data = (function () {
         if (e2) { failed(e2); return; }
         keep(sourceLink(sources || [], p.app));
       });
+    });
+  }
+
+  /**
+   * A title's Netflix page from Wikidata: P1874 (Netflix id) by TMDB's id (P4947 films, P4983 series). One small request,
+   * remembered with the other links; a miss is remembered as '', a failure isn't. done(link or '') within 4 s.
+   */
+  function netflixWikidata(p, id, done) {
+    var answered = false;
+    function answer(link) { if (!answered) { answered = true; done(link); } }
+    setTimeout(function () { answer(''); }, 4000);
+    var prop = p.kind === 'movie' ? 'P4947' : 'P4983';
+    var q = 'SELECT ?v WHERE { ?i wdt:' + prop + ' "' + p.id + '" ; wdt:P1874 ?v } LIMIT 1';
+    get(WIKIDATA + '?format=json&query=' + encodeURIComponent(q), {}, function (e, r) {
+      if (e) { answer(''); return; }   // out of reach: the app opens plainly, and the next pick tries again
+      var b = r && r.results && r.results.bindings && r.results.bindings[0];
+      var v = b && b.v && /^\d+$/.test(String(b.v.value)) ? String(b.v.value) : '';
+      var link = v ? 'https://www.netflix.com/title/' + v : '';
+      rememberLink(id, link);
+      answer(link);
     });
   }
 

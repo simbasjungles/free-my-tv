@@ -425,7 +425,7 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   sort among the other apps' rows. An app never opened from here keeps 0, and its rows come last. Watch Next pictures load
   from the TV (`content://`, `android.resource://`) and from the https addresses the apps themselves left there (Netflix and JioHotstar do, #174), only through `NetPicture`:
   https, no host on the TV or the home network (redirects checked hop by hop), `image/*`, 4 MB, 10 s, and errors that
-  never carry the address. Nothing else may be fetched from an address another app wrote. Besides those, the app talks only to TMDB, Open-Meteo, Binance, Watchmode (with a `watchmode_key`), RPDB (LG and Samsung,
+  never carry the address. Nothing else may be fetched from an address another app wrote. Besides those, the app talks only to TMDB, Open-Meteo, Binance, Watchmode (with a `watchmode_key`), Wikidata (LG, only when a Netflix pick is opened without Watchmode: its TMDB id to query.wikidata.org, no key), RPDB (LG and Samsung,
   while Home Settings > Posters with ratings isn't Off: the posters' images, by TMDB id, with RPDB's shared free keys (`RPDB_FREE`) or the person's own; a poster that doesn't load is TMDB's for the next hour, `Data.posterFailed`), your Plex
   server (with a `plex_url`), your Immich server (with `immich_server` and its key), Trakt (with a `trakt_client_id`,
   once the person signs in on the TV), Plex's account and your Plex server (once the person signs in to Plex on the
@@ -1085,9 +1085,13 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   and only when a pick is opened (`Data.titleLink`). On LG the title goes as the launch's `contentTarget` (a 2021
   NANO80, webOS 6, #585; no other webOS tried): Prime Video (`amazon`) takes the bare GTI, and opens at home with the
   whole address; Apple TV (`com.apple.appletv`) takes `https://tv.apple.com/<cc>/movie/…` or `/show/<id>`, the id from
-  `showId` when Watchmode gives an episode's address; Disney+ opens at home there too. On both, the key can be typed
-  in Home Settings > Watchmode key, the same sheet as the TMDB key's: `Prefs.watchmodeKey()` wins over
-  `CONFIG.watchmodeKey`, checked with `/status/` before it's kept. Samsung's own
+  `showId` when Watchmode gives an episode's address; Netflix (`netflix`) takes
+  `m=https://www.netflix.com/title/<id>&source_type=4` (tested on a 2025 webOS 11.2 TV: opens the exact title page);
+  Disney+ opens at home there too (its title address tried on webOS 11.2). Without a Watchmode key on LG, a Netflix
+  pick's id comes from Wikidata (P1874 by TMDB's P4947 for a film or P4983 for a series; one request to
+  query.wikidata.org, remembered with the links in `fmtv.wm`, misses too; a failed request isn't), so its pick opens
+  on the title too. On both, the key can be typed in Home Settings > Watchmode key, the same sheet as the TMDB key's:
+  `Prefs.watchmodeKey()` wins over `CONFIG.watchmodeKey`, checked with `/status/` before it's kept. Samsung's own
   data is unreliable: on Tizen 3 no app's `iconPath` loads (on Tizen 4 and 5, YouTube's and Prime Video's are a
   placeholder), so logos are bundled in `web/icons/` and keyed by app id in `SAMSUNG_ICONS` (SVGs need a width and
   height for old WebKit); some names are empty or long (`SAMSUNG_TITLES`); and Tizen 3 answers no "settings" app
