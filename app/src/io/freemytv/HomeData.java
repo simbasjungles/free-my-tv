@@ -32,7 +32,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Optional crypto prices (Binance, every 5 min) and weather/sunrise/sunset (Open-Meteo, every 30 min), cached
- * so the screen opens with numbers. Only fetched while the home screen or the screensaver is visible (the screen asks).
+ * so the screen opens with numbers. The tides (Open-Meteo's marine forecast, hourly) only with Home Settings > Tides on. Only fetched while the home screen or the screensaver is visible (the screen asks).
  * Neither source needs a key. Location and currency come from config.properties.
  */
 final class HomeData {
@@ -105,7 +105,9 @@ final class HomeData {
     private static String weatherUrl() {
         return "https://api.open-meteo.com/v1/forecast?latitude=" + Prefs.latitude() + "&longitude=" + Prefs.longitude() + WEATHER_QUERY;
     }
-    private static final long PRICES_EVERY = 5 * 60_000L, WEATHER_EVERY = 30 * 60_000L;
+    private static final long PRICES_EVERY = 5 * 60_000L, WEATHER_EVERY = 30 * 60_000L, TIDES_EVERY = 60 * 60_000L;
+    /** A place without a sea still has none in an hour: asked again only once a day. */
+    private static final long INLAND_EVERY = 24 * 60 * 60_000L;
     interface Listener { void onData(); }
 
     /** BTC, ETH and SOL; in Brazilian reais or converted from USDT, also the dollar (USDT in local currency). */
@@ -261,6 +263,13 @@ final class HomeData {
     volatile long pricesAt, weatherAt;
     volatile Weather weather = new Weather();
 
+    volatile long tidesAt;
+    /** The last answer of the marine forecast: null where it had no sea, or failed. `tidesFor` is the place it's for. */
+    private volatile Tides tides;
+    private volatile String tidesFor = "";
+    private volatile boolean fetchingTides;
+    private volatile long tidesFailedAt;
+
     private final SharedPreferences cache;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -290,11 +299,20 @@ final class HomeData {
                 weatherFor = weatherPlace();
             }
         } catch (Exception ignored) {}
+        try {
+            String t = cache.getString("tides", null);
+            if (t != null) {
+                tides = parseTides(t);
+                tidesAt = cache.getLong("tidesAt", 0);
+                tidesFor = cache.getString("tidesPlace", "");
+            }
+        } catch (Exception ignored) {}
         // As for the picks: a fetch made before the Wi-Fi is up (the TV just started) is tried again when it comes.
         try {
             ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
             if (cm != null) cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
                 @Override public void onAvailable(Network network) {
+                    tidesFailedAt = 0;   // the home screen asks again within the minute
                     if (pricesFailedAt == 0 && weatherFailedAt == 0) return;
                     pricesFailedAt = 0;
                     weatherFailedAt = 0;
@@ -381,6 +399,61 @@ final class HomeData {
                 }
             });
         }
+    }
+
+    /** The tides to show: null while off, for another city, after an answer that failed or without a sea. */
+    Tides tides() {
+        return Prefs.tides() && tidesFor.equals(weatherPlace()) ? tides : null;
+    }
+
+    /** The marine forecast has no sea at this city (known only once it was asked). */
+    boolean inland() {
+        return Prefs.tides() && tidesAt != 0 && tidesFailedAt == 0 && tides == null && tidesFor.equals(weatherPlace());
+    }
+
+    /**
+     * The marine forecast, only with Home Settings > Tides on, once an hour at most (settings changes don't ask again, only
+     * another city does). Apart from the weather: whatever comes back, or doesn't, changes nothing but the tide card.
+     */
+    void refreshTides() {
+        long now = System.currentTimeMillis();
+        String place = weatherPlace();
+        long age = now - tidesAt;
+        boolean stale = !place.equals(tidesFor) || age < 0 || age > (inland() ? INLAND_EVERY : TIDES_EVERY);
+        if (!Prefs.tides() || fetchingTides || !stale || failedRecently(tidesFailedAt, now)) return;
+        fetchingTides = true;
+        String url = "https://marine-api.open-meteo.com/v1/marine?latitude=" + Prefs.latitude() + "&longitude=" + Prefs.longitude()
+                + "&hourly=sea_level_height_msl&timezone=auto&timeformat=unixtime&forecast_days=3";
+        io.execute(() -> {
+            try {
+                String body = get(url);
+                tides = parseTides(body);
+                tidesAt = System.currentTimeMillis();
+                tidesFailedAt = 0;
+                tidesFor = place;
+                cache.edit().putString("tides", body).putLong("tidesAt", tidesAt).putString("tidesPlace", place).apply();
+            } catch (Exception e) {
+                tides = null;
+                tidesAt = 0;
+                tidesFailedAt = System.currentTimeMillis();
+                AppLog.w("tides: " + e.getMessage());
+            } finally {
+                fetchingTides = false;
+            }
+            notifyListeners();
+        });
+    }
+
+    private static Tides parseTides(String body) throws Exception {
+        JSONObject o = new JSONObject(body), hourly = o.getJSONObject("hourly");
+        JSONArray times = hourly.getJSONArray("time"), levels = hourly.getJSONArray("sea_level_height_msl");
+        long[] at = new long[times.length()];
+        double[] level = new double[at.length];
+        for (int i = 0; i < at.length; i++) {
+            at[i] = times.getLong(i);
+            level[i] = levels.isNull(i) ? Double.NaN : levels.getDouble(i);
+        }
+        return Tides.of(at, level, o.getInt("utc_offset_seconds"));
     }
 
     private static boolean failedRecently(long at, long now) {
@@ -642,6 +715,14 @@ final class HomeData {
     static String degrees(double v) {
         if (Double.isNaN(v)) return "—";
         return Math.round(fahrenheit() ? v * 9 / 5 + 32 : v) + "°";
+    }
+
+    /** "0.6 m", "−0.4 m", from the mean sea level; in feet where the temperature is in Fahrenheit. */
+    static String seaLevel(double metres) {
+        boolean feet = fahrenheit();
+        double v = Math.round((feet ? metres / 0.3048 : metres) * 10) / 10.0;
+        String n = (v < 0 ? "−" : "") + String.format(locale(), "%.1f", Math.abs(v));
+        return feet ? Ui.trf("{n} ft", "n", n) : Ui.trf("{n} m", "n", n);
     }
 
     private static boolean fahrenheit() {

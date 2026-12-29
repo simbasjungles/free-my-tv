@@ -287,7 +287,8 @@ public class SettingsActivity extends Activity {
                 // the other screens don't load HomeData for it).
                 int whyNow = (freeActive() ? 1 : 0) | (Capabilities.refused(getContext(), Capabilities.OVERLAY) ? 2 : 0)
                         | (Capabilities.refused(getContext(), Capabilities.LISTENER) ? 4 : 0)
-                        | ((screen == HOME_SETTINGS || screen == QUOTES) && dollar() ? 8 : 0);
+                        | ((screen == HOME_SETTINGS || screen == QUOTES) && dollar() ? 8 : 0)
+                        | (screen == HOME_SETTINGS && HomeData.get(getContext()).inland() ? 16 : 0);
                 if (whyNow != whyState) whyRows = null;
                 whyState = whyNow;
                 // A switch just ended: TalkBack reads how it went (the newest notice).
@@ -1065,7 +1066,7 @@ public class SettingsActivity extends Activity {
         /** Home Settings: language, temperature, theme, its two times (only with the Schedule theme), background blur,
          *  clock, my photos, sounds, top of the screen, picks, Continue Watching's apps, watch from the screensaver,
          *  Android apps, folders in All Apps, app options, status icons, Bluetooth audio, Recent Apps, at power-on, Live TV button,
-         *  burn-in protection, thick focus frame, weather, city, forecast, now playing, Home Assistant (only on builds with its address),
+         *  burn-in protection, thick focus frame, weather, city, forecast, tides, now playing, Home Assistant (only on builds with its address),
          *  quotes (its coins are on a screen of their own, QUOTES), then the small clock, export and import settings, the
          *  TMDB and Watchmode keys, updates and, once a check has brought a release's notes, What's new (the last row).
          *  These are the full list's numbers: `full` and `shownRow` convert from and to the rows on screen (the rows
@@ -1074,8 +1075,8 @@ public class SettingsActivity extends Activity {
                 SOUNDS_ROW = 8, TOP_ROW = 9, PICKS_ROW = 10, WATCH_ROW = 11, SAVER_ROW = 12, ANDROID_APPS_ROW = 13,
                 FOLDERS_ROW = 14, APP_OPTIONS_ROW = 15, STATUS_ICONS_ROW = 16, BLUETOOTH_ROW = 17, RECENTS_ROW = 18,
                 POWER_ON_ROW = 19, LIVE_BUTTON_ROW = 20, BURN_IN_ROW = 21, FOCUS_ROW = 22, WEATHER_ROW = 23, CITY_ROW = 24,
-                FORECAST_ROW = 25, PLAYING_ROW = 26, HOME_ROW = Config.HOME_ASSISTANT ? 27 : -1,
-                QUOTES_ROW = Config.HOME_ASSISTANT ? 28 : 27;
+                FORECAST_ROW = 25, TIDES_ROW = 26, PLAYING_ROW = 27, HOME_ROW = Config.HOME_ASSISTANT ? 28 : -1,
+                QUOTES_ROW = Config.HOME_ASSISTANT ? 29 : 28;
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1158,6 +1159,7 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Weather widget"));
             l.add(Ui.tr("City"));
             l.add(Ui.tr("Forecast"));
+            l.add(Ui.tr("Tides"));
             l.add(Ui.tr("Now Playing widget"));
             if (HOME_ROW >= 0) l.add("Home Assistant");
             l.add(Ui.tr("Quotes widget"));   // OK opens its screen: on or off, and its coins
@@ -1331,6 +1333,7 @@ public class SettingsActivity extends Activity {
             v[WEATHER_ROW] = onOff(Prefs.weather());
             v[CITY_ROW] = !cityStatus.isEmpty() ? cityStatus : Prefs.city().isEmpty() ? "—" : Prefs.city();
             v[FORECAST_ROW] = Prefs.forecast().equals("days") ? Ui.tr("Next days") : Ui.tr("Next hours");
+            v[TIDES_ROW] = onOff(Prefs.tides());
             v[PLAYING_ROW] = onOff(Prefs.nowPlaying());
             if (HOME_ROW >= 0) v[HOME_ROW] = onOff(HomeAssistant.on(getContext()));
             v[QUOTES_ROW] = quotesValue();   // OK opens its screen
@@ -1417,6 +1420,7 @@ public class SettingsActivity extends Activity {
                             : i == 7 ? Capabilities.NEED_ADB : null;
                 case HOME_SETTINGS:
                     return full(pickScroll + i) == PLAYING_ROW ? Capabilities.NEED_LISTENER
+                            : full(pickScroll + i) == TIDES_ROW ? Capabilities.NEED_SEA
                             : full(pickScroll + i) == HOME_ROW ? Capabilities.NEED_HOME_ASSISTANT
                             : full(pickScroll + i) == BLUETOOTH_ROW ? Capabilities.NEED_BLUETOOTH
                             : full(pickScroll + i) == POWER_ON_ROW ? Capabilities.NEED_POWER_ON
@@ -1739,8 +1743,10 @@ public class SettingsActivity extends Activity {
 
         /** Changes the focused row's value one step (OK and → go forward, ← goes back). */
         private void adjust(int dir) {
-            // Refused or without Free My TV mode, Now Playing can still be turned off (and the refusal is then forgotten).
-            boolean turnOff = screen == HOME_SETTINGS && full(pickScroll + focus) == PLAYING_ROW && Prefs.nowPlaying();
+            // Refused or without Free My TV mode, Now Playing can still be turned off (and the refusal is then forgotten),
+            // and so can Tides at a city without a sea.
+            boolean turnOff = screen == HOME_SETTINGS && (full(pickScroll + focus) == PLAYING_ROW && Prefs.nowPlaying()
+                    || full(pickScroll + focus) == TIDES_ROW && Prefs.tides());
             if (unavailable(focus) != null && !turnOff) return;
             if (screen == PICKS) {
                 if (focus == 0) {
@@ -1895,6 +1901,11 @@ public class SettingsActivity extends Activity {
                 case CITY_ROW: return;
                 case FORECAST_ROW:   // both are in memory: nothing to fetch
                     Prefs.setForecast(Prefs.forecast().equals("days") ? "hours" : "days");
+                    return;
+                case TIDES_ROW:   // asked now, so an inland city's row says so while it's still on screen
+                    Prefs.setTides(!Prefs.tides());
+                    HomeData.get(getContext()).refreshTides();
+                    whyRows = null;
                     return;
                 case PLAYING_ROW:   // the listener follows the widget: allowed while it's on, taken back when it goes off
                     Prefs.setNowPlaying(!Prefs.nowPlaying());
@@ -2981,6 +2992,7 @@ public class SettingsActivity extends Activity {
                     : screen == POWER && powerRow() != P_SHOW && unavailable(focus) == null ? Ui.tr("OK opens the list. ← → change the value.")
                     : screen == HOME_SETTINGS && full(from + focus) == POWER_ON_ROW && unavailable(focus) == null
                     ? Ui.tr("Only after a full start, not from standby.")
+                    : screen == HOME_SETTINGS && full(from + focus) == TIDES_ROW ? Ui.tr("Modelled data, not official tide tables.")
                     : screen == HOME_SETTINGS && full(from + focus) == FOLDERS_ROW ? Ui.tr("In All Apps, hold OK on an app or a folder.")
                     : screen == HOME_SETTINGS && full(from + focus) == APP_OPTIONS_ROW
                     ? Ui.tr("Hold OK on an app to stop, clear or uninstall it.")
@@ -3132,6 +3144,7 @@ public class SettingsActivity extends Activity {
                 String[] city = cities.get(pickScroll + focus);
                 Prefs.setCity(city[1], city[2], city[3]);
                 HomeData.get(c).settingsChanged();
+                HomeData.get(c).refreshTides();
                 showSettingsRow(shownRow(CITY_ROW));
             } else if (screen == PICKER && (pickFor == PICK_PHOTOS || pickFor == PICK_ALBUM)) {
                 pickPhotoSource();

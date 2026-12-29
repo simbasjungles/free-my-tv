@@ -460,6 +460,14 @@ To end it at once: `adb shell pkill -f 'freemytv-volum[e]'` and `adb shell rm -f
   number until its new one comes (`checkUnits`). Home Settings has one row for the widget (on Android `QUOTES_ROW`, the
   coins it shows); OK opens its own list: the widget on or off, then one row per coin (`SettingsView.QUOTES`, and
   `settingsPage === 'quotes'` in web/home.js).
+- *Tides* (Home Settings, off by default, #569; Google TV and Android TV only): a card in the drawer, between the weather
+  and the quotes, from Open-Meteo's marine forecast (`HomeData.refreshTides`, `marine-api.open-meteo.com`: nothing is
+  asked of it while the row is off). Its own cache, once an hour at most, by city
+  (a failure is tried again after 2 minutes, as the weather's). An answer that failed or has no sea
+  (inland, every hour is null) hides the card and never touches the weather; inland, the row is Unavailable and the
+  city is asked again only once a day. `Tides` (pure: `tests/TidesTest.java`) finds the highs and lows between the
+  hourly numbers. The card's texts and curve are made in `HomeView.layoutTides`, never while drawing. The numbers are
+  modelled, not official tide tables: the card says so.
 - Trakt (`Trakt`) needs the person's own API app: `trakt_client_id` (the Client ID only: device code
   with PKCE, so no secret is built in). Until they sign in on the Picks screen, nothing talks to `api.trakt.tv`. The
   tokens stay in `:home`'s private `trakt` preferences, are never logged and never follow a redirect, and only `:home`
