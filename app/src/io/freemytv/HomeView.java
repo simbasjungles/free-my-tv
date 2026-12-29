@@ -26,6 +26,7 @@ import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -194,7 +195,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     // At the top: tabs (0 to 2) and icon-only buttons (3 to 5); the three cards
     private int tab, topIndex, cardIndex;
-    private int widgetIndex;    // with TalkBack on, the drawer's weather (0) or quotes (1) card can take the focus
+    private int widgetIndex;    // with TalkBack on, the drawer's weather (0), quotes (1) or tide (2) card can take the focus
     private List<Recs.Pick> cards = new ArrayList<>();
     // The three tabs, then the round buttons at the top right (up to HomeApps.MAX_TOP).
     private final Spring[] topFocus = new Spring[3 + HomeApps.MAX_TOP];
@@ -317,7 +318,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private int drawerBt;              // where the Bluetooth audio tiles start (drawerHome when there are none)
     private Spring[] drawerFocus = new Spring[0];
     private RectF[] drawerRects = new RectF[0];
-    private final RectF weatherCard = new RectF(), quotesCard = new RectF();
+    private final RectF weatherCard = new RectF(), quotesCard = new RectF(), tideCard = new RectF();
     private final Spring drawer = new Spring(0.46f, 0.92f, 0);
     private boolean drawerOpen;
     private int drawerIndex;
@@ -366,7 +367,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     private Paint labelPaint, metaPaint, clockPaint, buttonPaint, capsuleText, tipPaint, quotePaint, staleQuote;
     private Paint lSmallClock;
-    private Paint rowTitle, drawerLabel, cardTitle, cardText, cardDim, cardDimRight, rainPaint, bigTemp, hourPaint, hourTemp, dayLow;
+    private Paint rowTitle, drawerLabel, cardTitle, cardText, cardDim, cardDimRight, rainPaint, bigTemp, hourPaint, hourTemp, dayLow, tideNote;
     private Paint pricePaint, changePaint, sheetTitle;
     private TextPaint titlePaint, gridLabel, toastPaint;
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -384,7 +385,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private boolean thickFocus;   // Home Settings > Thick focus frame, read at each reload (not while drawing)
     private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint veil = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), tideStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint tileFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF tmp = new RectF(), cell = new RectF(), screen = new RectF();
     private final TextPaint fitPaint = new TextPaint();
@@ -406,6 +407,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final String[] dayText = new String[5], dayMaxText = new String[5], dayMinText = new String[5];
     private boolean textDays;   // the weather card shows the next days (Home Settings → Forecast) and has them
     private final String[] priceText = new String[HomeData.COINS.length], changeText = new String[HomeData.COINS.length];
+
+    // The tide card's texts and curve, made in layoutTides, never while drawing. textTides is null while there's no card.
+    private Tides textTides;
+    private long tideMinute = -1;
+    private final String[] tideName = new String[2], tideTime = new String[2], tideLevel = new String[2], tideHour = new String[3];
+    private final float[] tideHourX = new float[3];
+    private float tideTimeX, tideLevelX, tideNowX, tideNowY;
+    private int tideTurns;
+    private boolean tideCurve, tideLevels, tideNoon;
+    private final Path tideLine = new Path(), tideFill = new Path();
 
     /** What the hero shows: a recommendation or, without any, the date, the time and the weather. */
     private static final class Hero {
@@ -692,6 +703,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             wake();
             playing.start();   // the listener allowed after the screen showed (a no-op once watching)
             data.refreshIfStale();
+            data.refreshTides();
+            if (textTides != null && System.currentTimeMillis() / 60_000 != tideMinute) {   // the dot moves, and a turn may have passed
+                layoutTides();
+                drawerDirty = true;
+            }
             recs.refreshIfStale();
             if (Prefs.topContent().equals(Prefs.TOP_CONTINUE)) Plex.refreshIfStale(getContext());   // a minute at most
             checkNotices();
@@ -795,6 +811,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             clock24 = h24;
             clockMinute = -1;
             textPrefs = -1;
+            layoutTides();
         }
         long now = SystemClock.uptimeMillis();
         // Some remotes (Xiaomi's) send one Home press as a burst of 5 to 8, and each one pauses and resumes the home
@@ -808,6 +825,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         Plex.setListener(plexChanged);
         recs.setBlur(Prefs.blur());   // Home Settings may have changed it: the backdrops are built again
         data.refreshIfStale();
+        data.refreshTides();
         recs.refreshIfStale();
         Photos.importInbox(getContext(), ownReady);   // photos a computer just sent
         ImmichPhotos.syncIfDue(getContext(), ownReady);   // or a new choice from the Immich server, every 6 hours
@@ -941,6 +959,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         updatePalette();
         checkNight(true);
         layoutStatus();
+        if (data.tides() != textTides) layoutDrawer();   // the card comes, goes or has another forecast
         heroDirty = statusDirty = drawerDirty = true;
         platter.invalidate();
     }
@@ -1105,6 +1124,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         rainPaint.setTextAlign(Paint.Align.RIGHT);
         cardDimRight = Ui.text(Ui.medium, 21 * k, 0x99FFFFFF);
         cardDimRight.setTextAlign(Paint.Align.RIGHT);
+        tideNote = Ui.text(Ui.medium, 21 * k, 0x99FFFFFF);
         bigTemp = Ui.numbers(Ui.light, 100 * k, 0xFFFFFFFF);
         hourPaint = Ui.numbers(Ui.medium, 22 * k, 0xADFFFFFF);
         hourPaint.setTextAlign(Paint.Align.CENTER);
@@ -1130,6 +1150,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         shadowDeep.setMaskFilter(new BlurMaskFilter(DEEP_BLUR * k, BlurMaskFilter.Blur.NORMAL));
         halo.setMaskFilter(new BlurMaskFilter(22 * k, BlurMaskFilter.Blur.NORMAL));
         border.setStyle(Paint.Style.STROKE);
+        tideStroke.setStyle(Paint.Style.STROKE);
         border.setStrokeWidth(2 * k);
         ring.setStyle(Paint.Style.STROKE);
         rim.setStyle(Paint.Style.STROKE);
@@ -2271,8 +2292,21 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         // A card that is off gives its room to the other one.
         weatherCard.set(left, cardsTop, qt ? split - 16 * k : right, cardsTop + CARDS_H * k);
         quotesCard.set(wx ? split + 16 * k : left, cardsTop, right, cardsTop + CARDS_H * k);
+        if (data.tides() != null) {   // between the two; without one of them, in its place
+            if (wx && qt) {
+                weatherCard.right = left + 800 * k;
+                quotesCard.left = right - 516 * k;
+                tideCard.set(weatherCard.right + 32 * k, cardsTop, quotesCard.left - 32 * k, cardsTop + CARDS_H * k);
+            } else {
+                if (wx) weatherCard.right = split - 16 * k;
+                if (qt) quotesCard.left = split + 16 * k;
+                tideCard.set(wx ? split + 16 * k : left, cardsTop, qt ? split - 16 * k : right, cardsTop + CARDS_H * k);
+            }
+            snap(tideCard);
+        }
         snap(weatherCard);
         snap(quotesCard);
+        layoutTides();
         // The symbols at their sizes at rest and focused: drawing them never scales one.
         for (HomeApps.Item it : drawerItems) {
             Symbols.warm(getContext(), it.symbol, 34 * k);
@@ -2414,6 +2448,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         cardText.setColor(drawerInk(0.95f));
         cardDim.setColor(tone(L_DIM, 0xADFFFFFF));
         cardDimRight.setColor(tone(L_FAINT, 0x99FFFFFF));
+        tideNote.setColor(tone(L_FAINT, 0x99FFFFFF));
         bigTemp.setColor(drawerInk(1));
         hourPaint.setColor(tone(L_DIM, 0xADFFFFFF));
         hourTemp.setColor(drawerInk(0.95f));
@@ -2429,6 +2464,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int i = 0; i < drawerItems.size(); i++) if (i != top) drawDrawerTile(c, i);
         if (top >= 0) drawDrawerTile(c, top);
         if (Prefs.weather()) drawWeatherCard(c, weatherCard);
+        if (textTides != null) drawTideCard(c, tideCard);
         if (Prefs.quotes() && HomeData.active().length > 0) drawQuotesCard(c, quotesCard);
     }
 
@@ -2499,8 +2535,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         c.drawRoundRect(split - k, r.top + 34 * k, split + k, r.bottom - 34 * k, k, k, fill);
         float hx = split + 30 * k;
         if (textDays) {
-            float hw = (r.right - 30 * k - hx) / 5;
-            for (int i = 0; i < wx.days.size() && i < 5; i++) {
+            int n = Math.min(5, (int) ((r.right - 30 * k - hx) / (84 * k)));   // fewer beside both other cards
+            float hw = (r.right - 30 * k - hx) / n;
+            for (int i = 0; i < wx.days.size() && i < n; i++) {
                 float hc = hx + hw * (i + 0.5f);
                 c.drawText(dayText[i], hc, r.top + 96 * k, hourPaint);
                 Symbols.draw(getContext(), c, Symbols.weather(wx.dayCode.get(i), true), hc, r.top + 142 * k, 30 * k, drawerInk(0.9f));
@@ -2511,8 +2548,9 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 c.drawText(dayMinText[i], left + maxW + gap + minW / 2, r.top + 196 * k, dayLow);
             }
         } else {
-            float hw = (r.right - 30 * k - hx) / 6;
-            for (int i = 0; i < wx.hours.size() && i < 6; i++) {
+            int n = Math.min(6, (int) ((r.right - 30 * k - hx) / (84 * k)));
+            float hw = (r.right - 30 * k - hx) / n;
+            for (int i = 0; i < wx.hours.size() && i < n; i++) {
                 float hc = hx + hw * (i + 0.5f);
                 c.drawText(hourText[i], hc, r.top + 96 * k, hourPaint);
                 Symbols.draw(getContext(), c, Symbols.weather(wx.hourCode.get(i), wx.hourDay.get(i)), hc, r.top + 142 * k, 30 * k, drawerInk(0.9f));
@@ -2520,8 +2558,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
         }
         float sx = hx, base = r.top + 258 * k;
-        if (wx.sunrise != 0) sx = sunItem(c, "sunrise", sunriseText, sx, base) + 36 * k;
-        if (wx.sunset != 0) sunItem(c, "sunset", sunsetText, sx, base);
+        // Beside both other cards there may be room for one: the next of the two.
+        boolean both = textTides == null || hx + 2 * (Symbols.width(getContext(), "sunset", 22 * k) + 10 * k) + 36 * k
+                + cardDim.measureText(sunriseText) + cardDim.measureText(sunsetText) <= r.right - 30 * k;
+        boolean night = HomeData.isNight("auto", System.currentTimeMillis(), wx.sunrise, wx.sunset, 0, 0);
+        if (wx.sunrise != 0 && (both || night)) sx = sunItem(c, "sunrise", sunriseText, sx, base) + 36 * k;
+        if (wx.sunset != 0 && (both || !night)) sunItem(c, "sunset", sunsetText, sx, base);
     }
 
     private void refreshDrawerText() {
@@ -2575,6 +2617,106 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return x + sw + 10 * k + cardDim.measureText(label);
     }
 
+    /** The tides at the city's coast: the next high and low, in the order they come, and today's curve with a dot at now. */
+    private void drawTideCard(Canvas c, RectF r) {
+        drawerCard(c, r);
+        if (Ui.LEGACY) tideSnapshot.draw(c, r, drawerCardsKey(), cc -> drawTides(cc, r));
+        else drawTides(c, r);
+    }
+
+    /** A card beside both others is narrow: its curve goes under the texts instead of beside them. */
+    private boolean tidesNarrow() {
+        return tideCard.width() < 560 * k;
+    }
+
+    /**
+     * The tide card's texts and curve, for this forecast, minute, language and size. Only from the layout, new data and
+     * the minute's tick.
+     */
+    private void layoutTides() {
+        Tides t = textTides = data.tides();
+        if (t == null || cardDim == null) return;
+        long now = System.currentTimeMillis();
+        tideMinute = now / 60_000;
+        int high = t.next(true, now), low = t.next(false, now);
+        int first = high < 0 || low >= 0 && low < high ? low : high, second = first == high ? low : high;
+        tideTurns = 0;
+        float x = tideCard.left + 34 * k, nameW = 0, timeW = 0;
+        for (int turn : new int[] {first, second}) {
+            if (turn < 0) continue;
+            int i = tideTurns++;
+            tideName[i] = t.turnHigh[turn] ? Ui.tr("tide|High") : Ui.tr("tide|Low");
+            tideTime[i] = "~" + Ui.time(Tides.around(t.turnAt[turn]));
+            tideLevel[i] = HomeData.seaLevel(t.turnLevel[turn]);
+            nameW = Math.max(nameW, cardDim.measureText(tideName[i]));
+            timeW = Math.max(timeW, hourTemp.measureText(tideTime[i]));
+        }
+        tideTimeX = x + nameW + 16 * k;
+        tideLevelX = tideTimeX + timeW + 16 * k;
+        float levelW = 0;
+        for (int i = 0; i < tideTurns; i++) levelW = Math.max(levelW, cardDim.measureText(tideLevel[i]));
+        tideLevels = tideLevelX + levelW <= tideCard.right - 30 * k;   // long words in a narrow card: the times matter more
+        tideLine.rewind();
+        tideFill.rewind();
+        int day = t.day(now);
+        tideCurve = day >= 0;
+        if (!tideCurve) return;
+        boolean narrow = tidesNarrow();
+        float left = narrow ? x : x + 380 * k, right = tideCard.right - 34 * k;
+        float top = tideCard.top + (narrow ? 156 : 96) * k, bottom = tideCard.top + (narrow ? 204 : 196) * k;
+        double min = Double.MAX_VALUE, max = -Double.MAX_VALUE;
+        for (int i = day; i <= day + 24; i++) {
+            min = Math.min(min, t.level[i]);
+            max = Math.max(max, t.level[i]);
+        }
+        double scale = (bottom - top) / Math.max(0.2, max - min);   // a sea that hardly moves stays nearly flat
+        float step = (right - left) / 24;
+        tideLine.moveTo(left, (float) (bottom - (t.level[day] - min) * scale));
+        for (int i = day; i < day + 24; i++) {
+            float x0 = left + (i - day) * step;
+            tideLine.cubicTo(x0 + step / 3, (float) (bottom - (t.level[i] + t.slope(i) / 3 - min) * scale),
+                    x0 + step * 2 / 3, (float) (bottom - (t.level[i + 1] - t.slope(i + 1) / 3 - min) * scale),
+                    x0 + step, (float) (bottom - (t.level[i + 1] - min) * scale));
+        }
+        tideFill.set(tideLine);
+        tideFill.lineTo(right, bottom + 8 * k);
+        tideFill.lineTo(left, bottom + 8 * k);
+        tideFill.close();
+        tideNowX = left + (now - t.at[day]) / 3_600_000f * step;
+        tideNowY = (float) (bottom - (t.levelAt(now) - min) * scale);
+        for (int i = 0; i < 3; i++) {
+            tideHour[i] = HomeData.hour(t.at[day + 6 * (i + 1)]);
+            tideHourX[i] = left + 6 * (i + 1) * step;
+        }
+        tideNoon = hourPaint.measureText(tideHour[1]) + 14 * k <= 6 * step;   // "06 Uhr", "18 Uhr" alone where three would touch
+    }
+
+    private void drawTides(Canvas c, RectF r) {
+        float x = r.left + 34 * k;
+        boolean narrow = tidesNarrow();
+        c.drawText(Ui.tr("Tides"), x, r.top + 54 * k, cardTitle);
+        for (int i = 0; i < tideTurns; i++) {
+            float base = r.top + (narrow ? 98 + 36 * i : 120 + 52 * i) * k;
+            c.drawText(tideName[i], x, base, cardDim);
+            hourTemp.setTextAlign(Paint.Align.LEFT);
+            c.drawText(tideTime[i], tideTimeX, base, hourTemp);
+            hourTemp.setTextAlign(Paint.Align.CENTER);
+            if (tideLevels) c.drawText(tideLevel[i], tideLevelX, base, cardDim);
+        }
+        if (tideCurve) {
+            fill.setShader(null);
+            fill.setColor(tone(0x14000000, 0x1FFFFFFF));
+            c.drawPath(tideFill, fill);
+            tideStroke.setStrokeWidth(3 * k);
+            tideStroke.setColor(tone(L_DIM, 0xB3FFFFFF));
+            c.drawPath(tideLine, tideStroke);
+            fill.setColor(drawerInk(1));
+            c.drawCircle(tideNowX, tideNowY, 7 * k, fill);
+            for (int i = 0; i < 3; i++) if (i != 1 || tideNoon) c.drawText(tideHour[i], tideHourX[i], r.top + (narrow ? 236 : 232) * k, hourPaint);
+        }
+        c.drawText(Ui.tr("Modelled, not official"), x, r.top + (narrow ? 272 : 258) * k, tideNote);
+    }
+
     /** Prices in the configured currency with the 24 h change (green/red, like Apple's Stocks app). */
     private void drawQuotesCard(Canvas c, RectF r) {
         drawerCard(c, r);
@@ -2587,7 +2729,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
      * sunrise and sunset, "12 min ago").
      */
     private String drawerCardsKey() {
-        return data.weatherAt + "|" + data.pricesAt + "|" + Prefs.version + "|" + Ui.language + "|"
+        return data.weatherAt + "|" + data.pricesAt + "|" + data.tidesAt + "|" + Prefs.version + "|" + Ui.language + "|"
                 + Float.floatToIntBits(dark()) + "|" + System.currentTimeMillis() / 60_000;
     }
 
@@ -2617,7 +2759,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
     }
 
-    private final Snapshot weatherSnapshot = new Snapshot(), quotesSnapshot = new Snapshot();
+    private final Snapshot weatherSnapshot = new Snapshot(), quotesSnapshot = new Snapshot(), tideSnapshot = new Snapshot();
 
     private void drawPrices(Canvas c, RectF r) {
         float x = r.left + 34 * k, right = r.right - 34 * k;
@@ -4333,7 +4475,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     // MARK: - TalkBack: every reachable item as a virtual node (Spoken). Id = group * 1000 + index + 1.
 
-    /** The drawer's weather (0) and quotes (1) cards: read by TalkBack, never focused by the remote. */
+    /** The drawer's weather (0), quotes (1) and tide (2) cards: read by TalkBack, never focused by the remote. */
     private static final int GRID = 9, WIDGETS = 8, MENU_ITEMS = 10, RECENT_CARDS = 11, WATCH_NOTE = 12;
 
     private boolean recentsOpen() {
@@ -4368,6 +4510,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int i = shelfFirst; i < Math.min(shelf.size(), shelfFirst + shelfVisible); i++) out.add(a11yId(Z_SHELF, i));
         for (int i = 0; i < drawerItems.size(); i++) out.add(a11yId(Z_DRAWER, i));
         if (drawerOpen && Prefs.weather()) out.add(a11yId(WIDGETS, 0));
+        if (drawerOpen && textTides != null) out.add(a11yId(WIDGETS, 2));
         if (drawerOpen && Prefs.quotes() && HomeData.active().length > 0) out.add(a11yId(WIDGETS, 1));
     }
 
@@ -4405,7 +4548,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 }
                 return label(shelf, i);
             case Z_DRAWER: return label(drawerItems, i);
-            case WIDGETS: return i == 0 ? weatherText() : quotesText();
+            case WIDGETS: return i == 0 ? weatherText() : i == 1 ? quotesText() : tidesText();
             case WATCH_NOTE: {
                 String note = continueMode() ? spokenWatchNote() : null;
                 return note == null ? "" : note;
@@ -4476,7 +4619,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 break;
             case WIDGETS:
                 if (!drawerOpen) return false;
-                a11yRect.set(i == 0 ? weatherCard : quotesCard);
+                a11yRect.set(i == 0 ? weatherCard : i == 1 ? quotesCard : tideCard);
                 dy = 0;
                 break;
             default:
@@ -4522,11 +4665,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
     }
 
-    /** The drawer's widgets that are on (0 weather, 1 quotes), with the drawer open. */
+    /** The drawer's widgets that are on (0 weather, 2 tides, 1 quotes, as on screen), with the drawer open. */
     private List<Integer> widgets() {
         List<Integer> out = new ArrayList<>();
         if (!drawerOpen) return out;
         if (Prefs.weather()) out.add(0);
+        if (textTides != null) out.add(2);
         if (Prefs.quotes() && HomeData.active().length > 0) out.add(1);
         return out;
     }
@@ -4665,6 +4809,21 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (wx.sunrise != 0) s.append(' ').append(Ui.trf("talkback|Sunrise {time}", "time", Ui.time(wx.sunrise))).append('.');
         if (wx.sunset != 0) s.append(' ').append(Ui.trf("Sunset {time}", "time", Ui.time(wx.sunset))).append('.');
         return s.toString();
+    }
+
+    /** The tide card as TalkBack reads it: the next high and low, in the order they come. */
+    private String tidesText() {
+        Tides t = data.tides();
+        StringBuilder s = new StringBuilder(Ui.tr("Tides")).append('.');
+        long now = System.currentTimeMillis();
+        int high = t == null ? -1 : t.next(true, now), low = t == null ? -1 : t.next(false, now);
+        for (int turn : new int[] {Math.min(high, low), Math.max(high, low)}) {
+            if (turn < 0) continue;
+            String time = Ui.time(Tides.around(t.turnAt[turn])), height = HomeData.seaLevel(t.turnLevel[turn]);
+            s.append(' ').append(t.turnHigh[turn] ? Ui.trf("High tide around {time}, {height}.", "time", time, "height", height)
+                    : Ui.trf("Low tide around {time}, {height}.", "time", time, "height", height));
+        }
+        return s.append(' ').append(Ui.tr("Modelled data, not official tide tables.")).toString();
     }
 
     /** The quotes card as TalkBack reads it: each coin with its price and 24 h change. */

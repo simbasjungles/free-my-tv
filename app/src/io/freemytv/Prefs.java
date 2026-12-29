@@ -451,6 +451,10 @@ final class Prefs {
     static String forecast() { return "days".equals(sp().getString("forecast", "hours")) ? "days" : "hours"; }
     static void setForecast(String v) { put("forecast", v); }
 
+    /** The drawer's tide card. Off until turned on: only then is Open-Meteo's marine address asked. */
+    static boolean tides() { return sp().getBoolean("tides", false); }
+    static void setTides(boolean on) { put("tides", on); }
+
     static boolean nowPlaying() { return sp().getBoolean("nowPlaying", false); }
     static void setNowPlaying(boolean on) {   // committed: the main process reads it right away to allow the listener
         sp().edit().putBoolean("nowPlaying", on).commit();
