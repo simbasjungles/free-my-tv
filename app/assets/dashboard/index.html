@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Free My TV Control</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:#0b0e14;color:#f5f5f7;padding:18px 16px 40px}
+.wrap{max-width:460px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+h1{font-size:20px;margin:0;font-weight:700}
+.sub{font-size:12px;color:#8e97a8}
+.card{background:#151a24;border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:16px;margin-bottom:14px}
+.card h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8e97a8;margin:0 0 12px}
+.stats{display:flex;flex-wrap:wrap;gap:10px}
+.stat{flex:1 1 46%;background:#0e121a;border-radius:12px;padding:10px 12px}
+.stat .k{font-size:11px;color:#7f8899}
+.stat .v{font-size:15px;font-weight:600;margin-top:3px}
+.bar{height:5px;background:#262d3d;border-radius:99px;margin-top:7px;overflow:hidden}
+.bar>i{display:block;height:100%;background:#30d158;border-radius:99px}
+.dpad{display:flex;flex-direction:column;align-items:center;gap:10px;margin:6px 0 14px}
+.row{display:flex;gap:10px;justify-content:center;width:100%}
+button{font:inherit;color:#f5f5f7;background:#222836;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 14px;font-weight:600;cursor:pointer}
+button:active{transform:scale(.96);background:#323b4f}
+.dpad button{width:76px;height:56px;font-size:18px}
+.dpad .ok{background:#f5f5f7;color:#111;border-color:#fff}
+.grid2{display:flex;flex-wrap:wrap;gap:8px}
+.grid2 button{flex:1 1 30%;font-size:13px;padding:11px 8px}
+.cams{display:flex;flex-direction:column;gap:10px}
+.cam{display:flex;gap:12px;align-items:center;background:#0e121a;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:10px}
+.cam img{width:112px;height:63px;object-fit:cover;border-radius:8px;background:#1b2230;flex-shrink:0}
+.cam .meta{flex:1;min-width:0}
+.cam .name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cam .st{font-size:11px;color:#8e97a8;margin-top:3px}
+.cam button{padding:9px 14px;font-size:13px;background:#f5f5f7;color:#111}
+.inp{display:flex;gap:8px}
+input{flex:1;padding:11px 12px;border-radius:10px;border:1px solid #2f3748;background:#0e121a;color:#fff;font-size:14px}
+.pair{max-width:340px;margin:60px auto;text-align:center}
+.pair input{text-align:center;font-size:26px;letter-spacing:.3em;margin:14px 0;width:100%}
+.pair button{width:100%;background:#fff;color:#111;padding:13px}
+.err{color:#ff6b6b;font-size:13px;margin-top:8px;min-height:18px}
+.danger{background:#3a181b;color:#ffb4b4;border-color:#5c262b}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="pairView" class="card pair" style="display:none">
+    <h1>Pair with TV</h1>
+    <div class="sub">Enter the 4-digit code shown in Free My TV Settings &rarr; TV Status &rarr; Control page.</div>
+    <input id="code" inputmode="numeric" maxlength="4" placeholder="0000">
+    <button onclick="pair()">Pair</button>
+    <div id="pairErr" class="err"></div>
+  </div>
+
+  <div id="appView" style="display:none">
+    <header>
+      <div>
+        <h1 id="tvModel">Free My TV</h1>
+        <div class="sub" id="tvSub">Connecting…</div>
+      </div>
+      <button onclick="key('POWER')" title="Power">⏻</button>
+    </header>
+
+    <div class="card">
+      <h2>Remote</h2>
+      <div class="dpad">
+        <div class="row"><button onclick="key('DPAD_UP')">▲</button></div>
+        <div class="row">
+          <button onclick="key('DPAD_LEFT')">◀</button>
+          <button class="ok" onclick="key('DPAD_CENTER')">OK</button>
+          <button onclick="key('DPAD_RIGHT')">▶</button>
+        </div>
+        <div class="row"><button onclick="key('DPAD_DOWN')">▼</button></div>
+      </div>
+      <div class="grid2">
+        <button onclick="key('BACK')">Back</button>
+        <button onclick="key('HOME')">Home</button>
+        <button onclick="key('MENU')">Menu</button>
+        <button onclick="key('VOLUME_DOWN')">Vol −</button>
+        <button onclick="key('VOLUME_MUTE')">Mute</button>
+        <button onclick="key('VOLUME_UP')">Vol +</button>
+        <button onclick="key('MEDIA_REWIND')">⏪</button>
+        <button onclick="key('MEDIA_PLAY_PAUSE')">⏯</button>
+        <button onclick="key('MEDIA_FAST_FORWARD')">⏩</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Type to TV</h2>
+      <div class="inp">
+        <input id="txt" placeholder="Search or text…">
+        <button onclick="sendText()">Send</button>
+      </div>
+    </div>
+
+    <div class="card" id="camCard" style="display:none">
+      <h2>CCTV Cameras</h2>
+      <div class="cams" id="cams"></div>
+    </div>
+
+    <div class="card">
+      <h2>Open</h2>
+      <div class="grid2" id="apps"></div>
+    </div>
+
+    <div class="card">
+      <h2>TV Status</h2>
+      <div class="stats">
+        <div class="stat"><div class="k">Memory</div><div class="v" id="memV">—</div><div class="bar"><i id="memB" style="width:0%"></i></div></div>
+        <div class="stat"><div class="k">Storage</div><div class="v" id="dskV">—</div><div class="bar"><i id="dskB" style="width:0%"></i></div></div>
+        <div class="stat"><div class="k">Uptime</div><div class="v" id="upV">—</div></div>
+        <div class="stat"><div class="k">CPU / Network</div><div class="v" id="cpuV">—</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Care</h2>
+      <div class="grid2">
+        <button onclick="care('free')">Free memory</button>
+        <button onclick="care('cache')">Clear caches</button>
+        <button onclick="care('home')">Restart home</button>
+        <button onclick="care('sleep30')">Sleep 30m</button>
+        <button onclick="care('sleepOff')">Sleep off</button>
+        <button class="danger" onclick="if(confirm('Reboot the TV?'))care('reboot')">Reboot</button>
+      </div>
+      <div class="sub" id="careMsg" style="margin-top:10px"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let token = localStorage.getItem('fmt_dash_token') || '';
+const $ = id => document.getElementById(id);
+function buzz(){ if(navigator.vibrate) try{ navigator.vibrate(15); }catch(e){} }
+function gb(b){ return (b/1073741824).toFixed(2)+' GB'; }
+function upStr(ms){
+  const m=Math.floor(ms/60000), d=Math.floor(m/1440), h=Math.floor((m%1440)/60), mm=m%60;
+  return d>0 ? d+'d '+h+'h' : h>0 ? h+'h '+mm+'m' : mm+'m';
+}
+async function api(path, opts={}){
+  opts.headers = Object.assign({'X-Token': token}, opts.headers||{});
+  const r = await fetch('/api/'+path, opts);
+  if(r.status===401 && path!=='pair'){
+    token=''; localStorage.removeItem('fmt_dash_token'); showPair(); throw new Error('unauthorized');
+  }
+  return r.json();
+}
+function showPair(){ $('pairView').style.display='block'; $('appView').style.display='none'; }
+function showApp(){ $('pairView').style.display='none'; $('appView').style.display='block'; poll(); }
+async function pair(){
+  $('pairErr').textContent='';
+  try{
+    const d = await api('pair?code='+encodeURIComponent($('code').value.trim()));
+    if(d.token){ token=d.token; localStorage.setItem('fmt_dash_token', token); showApp(); }
+    else $('pairErr').textContent = 'Wrong code';
+  }catch(e){ $('pairErr').textContent='Connection error'; }
+}
+async function key(c){ buzz(); try{ await api('key?code='+c); }catch(e){} }
+async function sendText(){
+  const v = $('txt').value.trim(); if(!v) return;
+  buzz(); try{ await api('text',{method:'POST',body:v}); $('txt').value=''; }catch(e){}
+}
+async function openId(id){ buzz(); try{ await api('open?id='+encodeURIComponent(id)); }catch(e){} }
+async function care(what){
+  buzz(); $('careMsg').textContent='Working…';
+  try{
+    const r = await api('care?what='+what);
+    $('careMsg').textContent = r.stopped!==undefined ? ('Stopped '+r.stopped+' background apps.') : 'Done.';
+    setTimeout(poll, 700);
+  }catch(e){ $('careMsg').textContent='Failed.'; }
+}
+async function poll(){
+  if(!token) return;
+  try{
+    const s = await api('status');
+    $('tvModel').textContent = s.model || 'Free My TV';
+    $('tvSub').textContent = (s.front ? 'In front: '+s.front+' · ' : '') + 'Android '+s.android;
+    const mp = s.memTotal ? Math.round(100*s.memUsed/s.memTotal) : 0;
+    $('memV').textContent = mp+'% ('+gb(s.memUsed)+')';
+    $('memB').style.width = mp+'%';
+    $('memB').style.background = mp>=85 ? '#ff9f0a' : '#30d158';
+    const dp = s.diskTotal ? Math.round(100*(s.diskTotal-s.diskFree)/s.diskTotal) : 0;
+    $('dskV').textContent = gb(s.diskFree)+' free';
+    $('dskB').style.width = dp+'%';
+    $('upV').textContent = upStr(s.uptime);
+    $('cpuV').textContent = (s.cpu>=0 ? s.cpu+'% · ' : '') + (s.signal||'');
+    const apps = $('apps'); apps.innerHTML='';
+    (s.apps||[]).forEach(a=>{
+      const b=document.createElement('button'); b.textContent=a.label; b.onclick=()=>openId(a.id); apps.appendChild(b);
+    });
+    const cams = s.cameras||[];
+    $('camCard').style.display = cams.length ? 'block' : 'none';
+    if(cams.length){
+      const box = $('cams'); box.innerHTML='';
+      cams.forEach(c=>{
+        const row=document.createElement('div'); row.className='cam';
+        const img=document.createElement('img');
+        if(c.hasStill) img.src='/api/camera/still?id='+encodeURIComponent(c.id)+'&token='+encodeURIComponent(token)+'&t='+Math.floor(Date.now()/15000);
+        const meta=document.createElement('div'); meta.className='meta';
+        meta.innerHTML='<div class="name"></div><div class="st"></div>';
+        meta.querySelector('.name').textContent=c.name;
+        meta.querySelector('.st').textContent=c.checked ? (c.online?'Online':'Offline') : 'Ready';
+        const btn=document.createElement('button'); btn.textContent='Live'; btn.onclick=()=>openId('cam:'+c.id);
+        row.appendChild(img); row.appendChild(meta); row.appendChild(btn); box.appendChild(row);
+      });
+    }
+  }catch(e){}
+}
+document.addEventListener('keydown', e=>{
+  if(document.activeElement.tagName==='INPUT') return;
+  const m={ArrowUp:'DPAD_UP',ArrowDown:'DPAD_DOWN',ArrowLeft:'DPAD_LEFT',ArrowRight:'DPAD_RIGHT',Enter:'DPAD_CENTER',Escape:'BACK'};
+  if(m[e.key]){ e.preventDefault(); key(m[e.key]); }
+});
+if(token) showApp(); else showPair();
+setInterval(()=>{ if(token) poll(); }, 5000);
+</script>
+</body>
+</html>

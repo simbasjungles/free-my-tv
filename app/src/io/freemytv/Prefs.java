@@ -837,4 +837,105 @@ final class Prefs {
     static void clearKeys() {
         if (keysFile().delete()) version++;
     }
+
+    // MARK: - Greeting, control dashboard, prayer times, and exchange rates
+
+    static String greetingName() {
+        return (app == null ? Config.GREETING_NAME : sp().getString("greeting_name", Config.GREETING_NAME)).trim();
+    }
+    static void setGreetingName(String v) { put("greeting_name", v == null ? "" : v.trim()); }
+
+    static boolean dashboard() {
+        return app != null && sp().getBoolean("dashboard", false);
+    }
+    static void setDashboard(boolean on) { put("dashboard", on); }
+
+    static boolean prayerTimes() {
+        return app == null ? Config.PRAYER_TIMES : sp().getBoolean("prayer_times", Config.PRAYER_TIMES);
+    }
+    static void setPrayerTimes(boolean on) { put("prayer_times", on); }
+
+    static String prayerMethod() {
+        String v = app == null ? Config.PRAYER_METHOD : sp().getString("prayer_method", Config.PRAYER_METHOD);
+        for (String m : PrayerTimes.METHODS) if (m.equals(v)) return v;
+        return "karachi";
+    }
+    static void setPrayerMethod(String m) { put("prayer_method", m == null ? "karachi" : m); }
+
+    static boolean prayerHanafi() {
+        return app == null ? Config.PRAYER_HANAFI : sp().getBoolean("prayer_hanafi", Config.PRAYER_HANAFI);
+    }
+    static void setPrayerHanafi(boolean on) { put("prayer_hanafi", on); }
+
+    static String rates() {
+        return (app == null ? Config.RATES : sp().getString("rates", Config.RATES)).trim();
+    }
+    static void setRates(String v) { put("rates", v == null ? "" : v.trim().toUpperCase(Locale.ROOT)); }
+
+    // MARK: - Weatherglass themes (Live wallpaper Ink Mountains, Lite aurora, Sky preview, Glass, Clock size)
+
+    static final String[] WALLPAPERS = {"original", "ink", "lite"};
+    static final String[] SKY_WEATHERS = {"live", "clear", "partly", "cloudy", "drizzle", "rain", "storm", "haze"};
+    private static final int[] SKY_CODES = {-1, 0, 2, 3, 53, 61, 95, 45};
+    static final String[] SKY_TIMES = {"live", "sunrise", "morning", "noon", "afternoon", "golden", "sunset", "dusk", "night"};
+    private static final float[] SKY_TIME_HOURS = {-1, 5.75f, 7.5f, 12, 15.3f, 16.9f, 17.7f, 18.4f, 21.5f};
+    static final String[] GLASS_STYLES = {"frosted", "clear"};
+    static final String[] LIVE_LOOKS = {"auto", "light", "dark"};
+    static final String[] CLOCK_SIZES = {"small", "medium", "large"};
+
+    static String wallpaper() {
+        String def = Config.WEATHER_WALLPAPER ? "ink" : "original";
+        String v = app == null ? def : sp().getString("wallpaper", def);
+        return "ink".equals(v) || "lite".equals(v) ? v : "original";
+    }
+    static void setWallpaper(String v) { put("wallpaper", "ink".equals(v) || "lite".equals(v) ? v : "original"); }
+
+    static boolean wallpaperMotion() {
+        return app == null ? Config.WEATHER_MOTION : sp().getBoolean("wallpaperMotion", Config.WEATHER_MOTION);
+    }
+    static void setWallpaperMotion(boolean on) { put("wallpaperMotion", on); }
+
+    static String skyWeather() {
+        String v = app == null ? "live" : sp().getString("skyWeather", "live");
+        return java.util.Arrays.asList(SKY_WEATHERS).contains(v) ? v : "live";
+    }
+    static void setSkyWeather(String v) { put("skyWeather", v); }
+
+    static int skyWeatherCode() {
+        int at = java.util.Arrays.asList(SKY_WEATHERS).indexOf(skyWeather());
+        return at <= 0 ? Integer.MIN_VALUE : SKY_CODES[at];
+    }
+
+    static String skyTime() {
+        String v = app == null ? "live" : sp().getString("skyTime", "live");
+        return java.util.Arrays.asList(SKY_TIMES).contains(v) ? v : "live";
+    }
+    static void setSkyTime(String v) { put("skyTime", v); }
+
+    static float skyTimeHour() {
+        return SKY_TIME_HOURS[Math.max(0, java.util.Arrays.asList(SKY_TIMES).indexOf(skyTime()))];
+    }
+
+    static String glassStyle() {
+        String v = app == null ? "frosted" : sp().getString("glassStyle", "frosted");
+        return "clear".equals(v) ? "clear" : "frosted";
+    }
+    static void setGlassStyle(String v) { put("glassStyle", "clear".equals(v) ? "clear" : "frosted"); }
+
+    static String liveLook() {
+        String v = app == null ? "auto" : sp().getString("liveLook", "auto");
+        return "light".equals(v) || "dark".equals(v) ? v : "auto";
+    }
+    static void setLiveLook(String v) { put("liveLook", "light".equals(v) || "dark".equals(v) ? v : "auto"); }
+
+    static String clockWidgetSize() {
+        String v = app == null ? "large" : sp().getString("clockWidgetSize", "large");
+        return "small".equals(v) || "medium".equals(v) ? v : "large";
+    }
+    static void setClockWidgetSize(String v) { put("clockWidgetSize", "small".equals(v) || "medium".equals(v) ? v : "large"); }
+
+    static float clockWidgetScale() {
+        String v = clockWidgetSize();
+        return "small".equals(v) ? 0.76f : "medium".equals(v) ? 0.88f : 1f;
+    }
 }

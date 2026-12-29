@@ -2,18 +2,34 @@
 
 <img src="docs/assets/icon-512.png" width="96" alt="">
 
-# Free My TV
+# Free My TV Enhanced
 
-**A fast, ad-free home screen for Google TV, LG and Samsung TVs.**
+**A fast, ad-free home screen for Google TV and Android TV — combining [Free My TV](https://github.com/simbasjungles/free-my-tv) with [Weatherglass TV](https://github.com/faizaldjoo/weatherglass-tv) and enhanced multi-camera CCTV.**
 
-Trending picks from your own apps, the weather at a glance, and a look that follows the sunset.<br>
-Open source. Built with Claude Code. One button to undo.
+Live weather sky, Lite aurora theme, multi-camera RTSP CCTV (popup, fullscreen, 2×2 grid & QR setup), TV diagnostics, optional LAN phone control, offline prayer times, and daily FX rates.<br>
+Open source. Zero ads. One button to undo.
 
 [**freemytv.io**](https://freemytv.io) · [Install](#install) · [LG TVs](#lg-tvs-webos) · [Samsung TVs](#samsung-tvs-tizen) · [Any TV](#any-tv) · [Make it yours](#make-it-yours)
 
 <img src=".github/preview.webp" width="880" alt="The Free My TV home screen: a glass shelf of apps, trending picks, and a drawer with the weather and crypto prices">
 
 </div>
+
+## Enhanced Highlights
+
+- **Multi-Camera CCTV System** (*Settings → CCTV Cameras*):
+  - Up to **8 RTSP cameras** stored privately on the TV (credentials are masked in the UI and excluded from unencrypted backups).
+  - Pure-Java **RTSP/RTP client** supporting H.264 & H.265, Basic & Digest MD5 authentication, vendor sub-stream auto-detection (Eyesec, Hikvision, Dahua/Amcrest, Reolink, Tapo/Vigi, Uniview/Axis), and **HTTP/HTTPS JPEG snapshot** previews.
+  - **Built-in live viewer** with floating popup & edge-to-edge fullscreen modes (no VLC required), exponential-backoff auto-reconnect, `◀`/`▶` camera switching, **`▲`/`▼` 2×2 overview grid**, rotation (`0°/90°/180°/270°`), live HUD, and auto-close timer.
+  - **Hold OK on a CCTV shelf tile** for quick actions (*Live popup*, *Fullscreen*, *All cameras*, *VLC*, *Refresh still*, *CCTV Cameras*).
+  - **QR-code phone setup** to paste long RTSP URLs from your phone, plus a built-in **Test connection** probe (codec, auth type, resolution, latency).
+- **Weatherglass Themes & Sky Preview** (*Settings → Weatherglass Theme*):
+  - **Three themes:** *Original* (Free My TV), *Live wallpaper* (painted **Ink Mountains** following real weather and sunrise/sunset with clouds, rain, raindrops on glass, lightning, fog, stars, and parallax), and *Lite* (ultra-low-memory static aurora with live RAM/storage/CPU stats capsule).
+  - **Sky preview** for any weather and time of day, **Sky motion**, **Wallpaper look** (*Auto* / *Light* / *Dark*), **Glass style** (*Frosted* / *Transparent*), and **Clock widget size** (*Small* / *Medium* / *Large*).
+  - Full-color glass weather icons, city location pin, and animated waving-hand greeting.
+- **TV Status & Care Actions** (*Settings → TV Status*): Live RAM (with app PSS share), storage, uptime, Wi-Fi/Ethernet signal (bars, dBm, band), ADB-sampled CPU %, plus *Free memory*, *Clear caches*, *Restart home screen*, and double-OK *Reboot TV*.
+- **Optional LAN Control Page** (*off by default*): Pair your phone with a 4-digit code at `http://<TV_IP>:8765` for a remote D-pad, text input, TV status, app launcher, care actions, and multi-camera CCTV previews.
+- **Offline Prayer Times & Daily FX Rates** (*off by default*): Zero-network prayer calculator with **6 global methods** (Karachi, MWL, ISNA, Umm al-Qura, Egyptian, Kemenag), optional Hanafi Asr, and a 5-prayer drawer card; plus optional daily exchange rates from `frankfurter.dev` with green/red change dots.
 
 ## What you get
 
@@ -432,7 +448,11 @@ Ideas, fixes and reports from your TV are welcome: [CONTRIBUTING.md](CONTRIBUTIN
 
 ## Credits
 
-- Built with [Claude Code](https://claude.com/claude-code).
+- Built upon **[Free My TV](https://github.com/simbasjungles/free-my-tv)** by [@simbasjungles](https://github.com/simbasjungles) (MIT) — the core ad-free launcher, Google TV / webOS / Tizen architecture, safety watchdog, and home screen features.
+- Features and visual themes adapted from **[Weatherglass TV](https://github.com/faizaldjoo/weatherglass-tv)** by [@faizaldjoo](https://github.com/faizaldjoo) (`xACTDx`, MIT) — Ink Mountains live weather sky, weather icons, Lite theme, RTSP CCTV concept, Prayer Times, Exchange Rates, Greeting, TV Status, and LAN control dashboard.
+- Daily exchange rates by [Frankfurter](https://frankfurter.dev/) (ECB reference rates).
+- Waving hand & supplemental icons from [Phosphor Icons](https://phosphoricons.com) (MIT).
+- Original Free My TV was built with [Claude Code](https://claude.com/claude-code).
 - The LG version builds on what [@danielthejoker18](https://github.com/danielthejoker18) found in [FreeMyTvWebOS](https://github.com/danielthejoker18/FreeMyTvWebOS) (MIT): installing through Developer Mode and opening apps through the TV's service bus.
 - On Samsung TVs it installs with [TizenBrew Installer](https://github.com/reisxd/TizenBrewInstaller) by [@reisxd](https://github.com/reisxd).
 - This product uses the TMDB API but is not endorsed or certified by [TMDB](https://www.themoviedb.org/).

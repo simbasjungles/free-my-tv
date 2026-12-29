@@ -109,6 +109,14 @@ final class Ui {
     }
 
     private static final String FONT = "fonts/InterVariable.ttf";
+    static final long WAVE_MS = 1600;
+
+    /** The greeting hand's tilt in degrees, `ms` into a wave (0 outside it). */
+    static float waveAngle(long ms) {
+        if (ms <= 0 || ms >= WAVE_MS) return 0;
+        float t = ms / (float) WAVE_MS;
+        return (float) (16 * Math.sin(t * 2 * Math.PI * 2.5) * (1 - t) + 4 * Math.sin(t * Math.PI));
+    }
 
     // MARK: - Text in the viewer's language
 

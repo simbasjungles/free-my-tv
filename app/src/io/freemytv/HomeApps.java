@@ -74,6 +74,8 @@ final class HomeApps {
     static final int BLUETOOTH = 10;
     /** A folder in All Apps: `children` are its apps. */
     static final int FOLDER = 12;
+    /** A CCTV camera tile on the shelf (opened live in CameraPopup). */
+    static final int CAMERA = 13;
     /** Image size of each card (16:9; on screen it shows up to ~330 px wide). */
     static final int TILE_W = 384, TILE_H = 216;
 
@@ -92,12 +94,25 @@ final class HomeApps {
         boolean connected = true;
         HomeAssistant.Control control;   // HOME_ASSISTANT: the entity it shows and calls
         String address;     // BLUETOOTH: the device's address; `connected` says whether it is
+        String cameraId;    // CAMERA: CameraConfig.Camera.id
         List<Item> children;   // FOLDER: the apps in it
 
         void setTile(Bitmap b) {
             tile = b;
             tileShader = b == null ? null : new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         }
+    }
+
+    /** Shelf item for a CCTV camera (opens CameraPopup on OK). */
+    static Item cameraItem(CameraConfig.Camera cam, Bitmap tile) {
+        Item it = new Item();
+        it.kind = CAMERA;
+        it.key = "cctv:" + cam.id;
+        it.cameraId = cam.id;
+        it.label = cam.displayName();
+        it.uri = cam.url;
+        it.setTile(tile != null ? tile : CameraThumb.placeholder(cam.displayName(), CameraThumb.statusOf(cam.id)));
+        return it;
     }
 
     /**
