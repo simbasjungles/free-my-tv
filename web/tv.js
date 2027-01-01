@@ -347,6 +347,8 @@ var TV = (function () {
     if (SAMSUNG_ICONS[a.id] || byName) icon = SAMSUNG_ICONS[a.id] || byName;
     var dial = key === 'netflix' ? 'Netflix' : key === 'youtube' ? 'YouTube' : /^(amazon)?primevideo$/.test(key) ? 'Amazon' : '';
     if (dial) samsungDial[a.id] = dial;
+    // JioHotstar's iconPath is Tizen's pinwheel too (a 2024 QA43LS03D), and there's no free logo to bundle: its name.
+    if (/hotstar$/.test(key)) return {id: a.id, title: title, icon: '', color: '#1F3A8A'};
     return {id: a.id, title: title, icon: icon, color: ''};
   }
 
